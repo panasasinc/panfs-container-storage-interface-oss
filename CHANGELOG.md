@@ -97,6 +97,9 @@ the [compatibility matrix](README.md#compatibility) lists them, but this reposit
   each one. `make uninstall` removes them in the reverse order. The uninstall targets use `helm uninstall` for a part
   that has a Helm release, delete the `PanfsStorageClass` and `PanfsNetwork` resources while the operator still
   runs, and succeed when a part is already absent.
+- The deploy and uninstall logic of the `Makefile` is in the scripts `scripts/driver.sh`, `scripts/tenant-operator.sh`,
+  `scripts/tenant.sh` and `scripts/storageclass.sh`, with the commands `info`, `check`, `deploy` and `uninstall`.
+  `make info` prints and checks the settings of every part.
 - The GitHub workflows build, scan, release and clean up the image `panfs-tenant-operator` next to the driver image,
   and the deploy workflow installs the operator before it creates the StorageClass.
 - The controller reads the mount address (`rmlist`) of the tenant network from PanAPI and passes it to the node.
@@ -110,6 +113,10 @@ the [compatibility matrix](README.md#compatibility) lists them, but this reposit
 
 ### Removed
 
+- The `Makefile` targets `deploy-driver-info`, `deploy-storageclass-info`, `deploy-driver-ns-prereq`,
+  `deploy-driver-with-helm`, `deploy-driver-with-manifest`, `deploy-storageclass-with-helm`,
+  and `deploy-storageclass-with-manifest`. `deploy-driver` and `deploy-storageclass`
+  choose Helm or the manifest with `USE_HELM`, and `make info` prints the settings.
 - **Breaking:** volume encryption. The parameter `panfs.csi.vdura.com/encryption`, the Secret key `kmip_config_data`
   and the encryption guide are removed, because PanAPI has no encryption setting for a volume.
 - The parameters `panfs.csi.vdura.com/description` and `panfs.csi.vdura.com/recovery`. The driver rejects them;

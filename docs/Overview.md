@@ -124,5 +124,6 @@ graph LR
 ## References
 
 - [Makefile](../Makefile): Automation targets.
+- [scripts](../scripts): The deploy and uninstall scripts that the `Makefile` runs, one for each part.
 - [Usage-Guide.md](./Usage-Guide.md): Workload deployment guides.
 - [KMM.md](./KMM.md): KMM setup and management.
