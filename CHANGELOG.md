@@ -43,7 +43,8 @@ the [compatibility matrix](README.md#compatibility) lists them, but this reposit
   `TENANT_OPERATOR_IMAGE`, `DFC_REGISTRY` and `DFC_VERSION` are set. A missing operator is a warning, not an error.
   Every `PanfsNetwork` must be Ready on all its nodes; `make verify` prints the description of each one, with the
   overlay address and state of every node and the events of the operator and the node pods. Every `PanfsStorageClass`
-  must be Ready; `make verify` prints its description too, with its parameters and its `PanfsNetwork`.
+  must be Ready, and its StorageClass must exist and use the driver; `make verify` lists the StorageClasses of the
+  driver and prints the description of each `PanfsStorageClass`, with its parameters and its `PanfsNetwork`.
 - `make status` shows what is deployed in the cluster: cert-manager, the KMM engine, the driver, the DFC kernel
   module, the PanFS Tenant Operator, every `PanfsNetwork` and `PanfsStorageClass`, and the volumes of the driver.
 - The `Makefile` targets `deploy-k8s-prereq` (Certificate Manager, then the KMM engine) and `uninstall-k8s-prereq`

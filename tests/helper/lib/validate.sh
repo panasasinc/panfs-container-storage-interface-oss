@@ -51,6 +51,7 @@ print_list() {
 
 errors=0
 NS="csi-panfs"
+CSI_DRIVER_NAME="com.vdura.csi.panfs"
 
 print "${BOLD}\nCSI Driver Health Validation${RESET}\n"
 
@@ -297,22 +298,35 @@ fi
 if [ -n "${operator_deployed}" ] && kubectl get crd panfsstorageclasses.panfs.vdura.com >/dev/null 2>&1; then
     print "\n${BOLD}PanfsStorageClasses...${RESET}"
     print "\n  Checks:\n"
-    psc_list=$(kubectl get panfsstorageclasses --all-namespaces -o jsonpath='{range .items[*]}{.metadata.namespace} {.metadata.name} {.status.phase}{"\n"}{end}' 2>/dev/null)
+    # Fields separated by "|", because the phase and the StorageClass are empty until the operator has handled it.
+    psc_list=$(kubectl get panfsstorageclasses --all-namespaces -o jsonpath='{range .items[*]}{.metadata.namespace}|{.metadata.name}|{.status.phase}|{.status.storageClass}{"\n"}{end}' 2>/dev/null)
     if [ -z "${psc_list}" ]; then
         print "    ${YELLOW}⚠ No PanfsStorageClass found. Deploy one with make deploy-storageclass.${RESET}"
     else
-        print "    ${GREEN}✔ PanfsStorageClasses in the cluster: $(grep -c . <<<"${psc_list}")${RESET}"
-        while read -r psc_ns psc_name phase; do
-            if [ "${phase}" = "Ready" ]; then
-                print "    ${GREEN}✔ PanfsStorageClass ${psc_ns}/${psc_name} is Ready${RESET}"
-            else
+        while IFS='|' read -r psc_ns psc_name phase sc_name; do
+            if [ "${phase}" != "Ready" ]; then
                 print "    ${RED}✘ PanfsStorageClass ${psc_ns}/${psc_name} is ${phase:-not ready}${RESET}"
+                errors=$((errors+1))
+                continue
+            fi
+            provisioner=$(kubectl get storageclass "${sc_name}" -o jsonpath='{.provisioner}' 2>/dev/null)
+            if [ "${provisioner}" = "${CSI_DRIVER_NAME}" ]; then
+                default_sc=$(kubectl get storageclass "${sc_name}" -o jsonpath='{.metadata.annotations.storageclass\.kubernetes\.io/is-default-class}' 2>/dev/null)
+                [ "${default_sc}" = "true" ] && default_sc=" (default)" || default_sc=""
+                print "    ${GREEN}✔ PanfsStorageClass ${psc_ns}/${psc_name} is Ready: StorageClass ${sc_name}${default_sc} uses ${CSI_DRIVER_NAME}${RESET}"
+            elif [ -z "${provisioner}" ]; then
+                print "    ${RED}✘ PanfsStorageClass ${psc_ns}/${psc_name} is Ready, but its StorageClass '${sc_name}' is missing${RESET}"
+                errors=$((errors+1))
+            else
+                print "    ${RED}✘ StorageClass ${sc_name} of PanfsStorageClass ${psc_ns}/${psc_name} uses ${provisioner}, not ${CSI_DRIVER_NAME}${RESET}"
                 errors=$((errors+1))
             fi
         done <<<"${psc_list}"
 
         print "\n  Details:"
-        while read -r psc_ns psc_name _; do
+        print "\n    StorageClasses of the driver:"
+        kubectl get storageclass 2>/dev/null | awk -v driver="${CSI_DRIVER_NAME}" 'NR == 1 || $0 ~ " " driver " "' | sed 's/^/      /'
+        while IFS='|' read -r psc_ns psc_name _; do
             print "\n    PanfsStorageClass ${psc_ns}/${psc_name}:"
             kubectl describe panfsstorageclass -n "${psc_ns}" "${psc_name}" 2>&1 | sed 's/^/      /'
         done <<<"${psc_list}"
