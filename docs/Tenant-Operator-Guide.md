@@ -224,6 +224,14 @@ helm uninstall panfs-tenant-operator --namespace csi-panfs
 kubectl delete crd panfsnetworks.panfs.vdura.com panfsstorageclasses.panfs.vdura.com
 ```
 
+`make uninstall-tenant-operator` does the same. It deletes every `PanfsStorageClass` and `PanfsNetwork` that is left,
+and stops with a message when some are left but the operator does not run. It removes the operator with
+`helm uninstall` when it has a Helm release, and with the static manifest otherwise, and then deletes both
+resource definitions.
+
+`make uninstall` removes the whole stack in the reverse order of `make deploy-csi`: the StorageClass, the tenant of
+`TENANT_NAMESPACE`, the operator and the driver. It stops first when PersistentVolumes of the driver exist.
+
 ## Troubleshooting
 
 Start with the health check and these four commands. They answer most questions.

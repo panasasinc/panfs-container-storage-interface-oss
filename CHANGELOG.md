@@ -34,6 +34,8 @@ the [compatibility matrix](README.md#compatibility) lists them, but this reposit
 - **Breaking:** the `Makefile` variables `REALM_API`, `REALM_TOKEN`, `REALM_CA_CERT` and `STORAGESET`, and the inputs
   `realm_api`, `realm_token` and `storageset` of the deploy workflow, replace the SSH ones.
   `make deploy-storageclass` creates the realm Secret and a `PanfsStorageClass`, so it needs `make deploy-tenant-operator` first.
+- `make uninstall-driver` uses `helm uninstall` when the driver has a Helm release. It no longer deletes every Helm
+  release record in the namespace `csi-panfs`, which also removed the record of the operator.
 - The CSI volume ID of a new volume is the PanAPI volume id. The volume name goes to the node in the volume context.
   A PersistentVolume of an earlier version, whose volume ID is the volume name, still works.
 - `panfs.csi.vdura.com/storageset` is optional. A number is the id of the storageset and other text is its name.
@@ -88,6 +90,13 @@ the [compatibility matrix](README.md#compatibility) lists them, but this reposit
   and the `PanfsNetwork`. It checks that the PanFS Tenant operator is installed before it creates anything.
 - The `Makefile` targets `build-tenant-operator-image`, `deploy-tenant-operator`, `uninstall-tenant-operator`
   and `manifest-tenant-operator`, and the variable `TENANT_OPERATOR_IMAGE`.
+- The `Makefile` targets `deploy-tenant` and `uninstall-tenant`, and the variables `TENANT_NAMESPACE` and
+  `TENANT_NODE_SELECTOR`: a namespace, a realm Secret and a `PanfsNetwork` for one tenant. With `TENANT_NAMESPACE`,
+  `make deploy-storageclass` puts the `PanfsStorageClass` into the namespace of the tenant.
+- `make deploy-csi` deploys the driver, the operator, the tenant and the StorageClass, in this order, and waits for
+  each one. `make uninstall` removes them in the reverse order. The uninstall targets use `helm uninstall` for a part
+  that has a Helm release, delete the `PanfsStorageClass` and `PanfsNetwork` resources while the operator still
+  runs, and succeed when a part is already absent.
 - The GitHub workflows build, scan, release and clean up the image `panfs-tenant-operator` next to the driver image,
   and the deploy workflow installs the operator before it creates the StorageClass.
 - The controller reads the mount address (`rmlist`) of the tenant network from PanAPI and passes it to the node.

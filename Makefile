@@ -54,6 +54,9 @@ help:
 	@printf "    REALM_CA_CERT                            Optional PEM certificate of the CA that signed the realm certificate.\n"
 	@printf "    REALM_INSECURE_SKIP_TLS_VERIFY           Set to true to skip the verification of the realm certificate (test realms only).\n"
 	@printf "    STORAGESET                               Optional id or name of the storageset that holds new volumes (default: the first one of the tenant).\n\n"
+	@printf "  $(BOLD)$(GREEN)[Tenant Settings]$(RESET)\n"
+	@printf "    TENANT_NAMESPACE                         Namespace, name and Helm release of the PanfsNetwork of the tenant. Leave it empty for a realm without tenant networks.\n"
+	@printf "    TENANT_NODE_SELECTOR                     Optional label key=value that selects the nodes of the tenant (default: all nodes).\n\n"
 	@printf "  $(BOLD)$(GREEN)[Storage Class Settings]$(RESET)\n"
 	@printf "    STORAGE_CLASS_NAME                       Name of the storage class to deploy (default: $(STORAGE_CLASS_NAME)).\n"
 	@printf "    SET_STORAGECLASS_DEFAULT                 Boolean indicating if the storage class is set as default (default: true if STORAGE_CLASS_NAME is $(STORAGE_CLASS_NAME)).\n\n"
@@ -61,7 +64,21 @@ help:
 # Defaults:
 USE_HELM ?= false
 
+# The tenant: its namespace, its PanfsNetwork and its Helm release all have this name.
+# Leave it empty for a realm that is reachable without a tenant network.
+TENANT_NAMESPACE ?=
+# Optional label key=value that selects the nodes of the tenant, for example panfs.vdura.com/tenant=acme.
+TENANT_NODE_SELECTOR ?=
+TENANT_NODE_LABEL_KEY = $(firstword $(subst =, ,$(TENANT_NODE_SELECTOR)))
+TENANT_NODE_LABEL_VALUE = $(patsubst $(TENANT_NODE_LABEL_KEY)=%,%,$(TENANT_NODE_SELECTOR))
+# The realm Secret of the tenant. Its name differs from the release name, so that it never collides with a Secret
+# that an earlier release of the tenant chart created.
+TENANT_SECRET_NAME = $(TENANT_NAMESPACE)-realm
+
 STORAGE_CLASS_NAME ?= csi-panfs-storage-class
+# With a tenant, the PanfsStorageClass goes into the namespace of the PanfsNetwork and uses its Secret.
+# Without one, it gets a namespace and a realm Secret of its own, both named after the StorageClass.
+STORAGE_CLASS_NAMESPACE = $(or $(TENANT_NAMESPACE),$(STORAGE_CLASS_NAME))
 ifeq ($(STORAGE_CLASS_NAME),csi-panfs-storage-class)
 SET_STORAGECLASS_DEFAULT := true
 else
@@ -193,7 +210,11 @@ deploy-kmm-engine: deploy-cert-manager ## Deploy Kernel Module Management Engine
 	@printf "$(GREEN)Successfully deployed Kernel Module Management Engine$(RESET)\n\n"
 
 .PHONY: deploy-csi
-deploy-csi: deploy-driver deploy-storageclass ## Deploy the complete PanFS CSI solution (driver, DFC module, and storage class)
+deploy-csi: deploy-driver-info deploy-tenant-info deploy-storageclass-info ## Deploy the driver, the Tenant Operator, the tenant (with TENANT_NAMESPACE) and the storage class, in this order
+	@$(MAKE) deploy-driver
+	@$(MAKE) deploy-tenant-operator
+	@$(MAKE) deploy-tenant
+	@$(MAKE) deploy-storageclass
 
 .PHONY: deploy-driver-ns-prereq
 deploy-driver-ns-prereq: ## Create namespace and image pull secret for the PanFS CSI Driver
@@ -203,8 +224,8 @@ deploy-driver-ns-prereq: ## Create namespace and image pull secret for the PanFS
 	kubectl label namespace csi-panfs pod-security.kubernetes.io/enforce=privileged --overwrite
 	@printf "$(GREEN)Labeled namespace 'csi-panfs' with pod-security.kubernetes.io/enforce=privileged$(RESET)\n\n"
 
-.PHONY: deploy-driver-info deploy-storageclass-info
-info: deploy-driver-info deploy-storageclass-info
+.PHONY: info
+info: deploy-driver-info deploy-tenant-info deploy-storageclass-info
 
 .PHONY: deploy-driver-info
 deploy-driver-info: ## Display information about the PanFS CSI Driver to be installed
@@ -261,8 +282,12 @@ deploy-driver-with-manifest:
 	@printf "$(GREEN)Successfully deployed PanFS CSI Driver using manifest file deploy/k8s/csi-driver/template-csi-panfs.yaml$(RESET)\n\n"
 
 .PHONY: deploy-driver
-deploy-driver: deploy-driver-info ## Deploy PanFS CSI Driver (Includes DFC)
-	@([ "$(USE_HELM)" = "true" ] || [ "$(DFC_VERSION)" = "stub" ]) && make deploy-driver-with-helm || make deploy-driver-with-manifest
+deploy-driver: deploy-driver-info deploy-driver-ns-prereq ## Deploy PanFS CSI Driver (Includes DFC)
+	@if [ "$(USE_HELM)" = "true" ] || [ "$(DFC_VERSION)" = "stub" ]; then \
+		$(MAKE) deploy-driver-with-helm; \
+	else \
+		$(MAKE) deploy-driver-with-manifest; \
+	fi
 	@printf "$(BOLD)Waiting for PanFS CSI Driver to be enrolled...$(RESET)\n"
 	@timeout 15m bash tests/helper/lib/wait.sh
 	@printf "$(GREEN)PanFS CSI Driver is successfully enrolled!$(RESET)\n\n"
@@ -274,14 +299,18 @@ deploy-storageclass-info: ## Display information about the PanFS CSI Storage Cla
 	@printf "\n$(BOLD)Storage Class settings defined through environment variables:$(RESET)\n"
 	@printf "  %-25s "%s"\n" "STORAGE_CLASS_NAME:" "$(shell [ -n '$(STORAGE_CLASS_NAME)' ] && echo $(STORAGE_CLASS_NAME) || echo "$(RED)unknown$(RESET)")"
 	@printf "  %-25s "%s"\n" "SET_STORAGECLASS_DEFAULT:" "$(shell [ -n '$(SET_STORAGECLASS_DEFAULT)' ] && echo $(SET_STORAGECLASS_DEFAULT) || echo "$(RED)unknown$(RESET)")"
-	@printf "\n$(BOLD)PanFS Realm credentials defined through environment variables:$(RESET)\n"
-	@printf "  %-25s "%s"\n" "REALM_API:" "$(shell [ -n '$(REALM_API)' ] && echo $(REALM_API) || echo "$(RED)unknown$(RESET)")"
-	@printf "  %-25s "%s"\n" "REALM_TOKEN:" "$(shell [ -n '$(REALM_TOKEN)' ] && echo "*****" || echo "$(RED)unknown$(RESET)")"
+	@printf "  %-25s "%s"\n" "Namespace:" "$(STORAGE_CLASS_NAMESPACE)"
 	@printf "  %-25s "%s"\n" "STORAGESET:" "$(shell [ -n '$(STORAGESET)' ] && echo '$(STORAGESET)' || echo "(the first storageset of the tenant)")"
-
-	@if [ -z "$(REALM_API)" ] || [ -z "$(REALM_TOKEN)" ]; then \
-		printf '\nPlease set the above environment variables before deploying the storage class.\n'; \
-		exit 1; \
+	@if [ -n "$(TENANT_NAMESPACE)" ]; then \
+		printf "  %-25s %s\n" "Realm Secret:" "the Secret of the PanfsNetwork in '$(TENANT_NAMESPACE)'"; \
+	else \
+		printf "\n$(BOLD)PanFS Realm credentials defined through environment variables:$(RESET)\n"; \
+		printf "  %-25s "%s"\n" "REALM_API:" "$(shell [ -n '$(REALM_API)' ] && echo $(REALM_API) || echo "$(RED)unknown$(RESET)")"; \
+		printf "  %-25s "%s"\n" "REALM_TOKEN:" "$(shell [ -n '$(REALM_TOKEN)' ] && echo "*****" || echo "$(RED)unknown$(RESET)")"; \
+		if [ -z "$(REALM_API)" ] || [ -z "$(REALM_TOKEN)" ]; then \
+			printf '\nPlease set the above environment variables before deploying the storage class.\n'; \
+			exit 1; \
+		fi; \
 	fi
 
 	@if [ -z "$(STORAGE_CLASS_NAME)" ] || [ -z "$(SET_STORAGECLASS_DEFAULT)" ]; then \
@@ -305,25 +334,86 @@ deploy-tenant-operator: ## Deploy the PanFS Tenant Operator into the namespace o
 	@kubectl -n csi-panfs rollout status deployment/panfs-tenant-operator --timeout=5m
 	@printf "$(GREEN)Successfully deployed PanFS Tenant Operator$(RESET)\n\n"
 
-# The realm Secret of the StorageClass. The values are read from the environment by the shell, so that the token
-# and a certificate of several lines are never part of a command line that make expands.
-.PHONY: deploy-storageclass-secret
-deploy-storageclass-secret:
-	@printf "$(BOLD)Creating namespace '$(STORAGE_CLASS_NAME)' and the realm Secret '$(STORAGE_CLASS_NAME)'...$(RESET)\n"
-	@kubectl create namespace $(STORAGE_CLASS_NAME) --dry-run=client -o yaml | kubectl apply -f -
+# A realm Secret with the keys api and token, in REALM_SECRET_NAMESPACE with the name REALM_SECRET_NAME.
+# The values are read from the environment by the shell, so that the token and a certificate of several lines
+# are never part of a command line that make expands.
+.PHONY: deploy-realm-secret
+deploy-realm-secret:
+	@printf "$(BOLD)Creating namespace '$(REALM_SECRET_NAMESPACE)' and the realm Secret '$(REALM_SECRET_NAME)'...$(RESET)\n"
+	@kubectl create namespace $(REALM_SECRET_NAMESPACE) --dry-run=client -o yaml | kubectl apply -f -
 	@set -e; \
 	set -- --from-literal=api="$${REALM_API}" --from-literal=token="$${REALM_TOKEN}"; \
 	if [ -n "$${REALM_CA_CERT:-}" ]; then set -- "$$@" --from-literal=ca_cert="$${REALM_CA_CERT}"; fi; \
 	if [ "$${REALM_INSECURE_SKIP_TLS_VERIFY:-}" = "true" ]; then set -- "$$@" --from-literal=insecure_skip_tls_verify=true; fi; \
-	kubectl -n $(STORAGE_CLASS_NAME) create secret generic $(STORAGE_CLASS_NAME) "$$@" --dry-run=client -o yaml | \
+	kubectl -n $(REALM_SECRET_NAMESPACE) create secret generic $(REALM_SECRET_NAME) "$$@" --dry-run=client -o yaml | \
 	kubectl apply -f -
+
+.PHONY: deploy-tenant-info
+deploy-tenant-info: ## Display information about the tenant (PanfsNetwork) to be deployed
+	@printf "$(BOLD)Tenant settings defined through environment variables:$(RESET)\n"
+	@printf "  %-25s %s\n" "TENANT_NAMESPACE:" "$(if $(TENANT_NAMESPACE),\"$(TENANT_NAMESPACE)\",(not set: no tenant network))"
+	@if [ -n "$(TENANT_NAMESPACE)" ]; then \
+		printf "  %-25s %s\n" "TENANT_NODE_SELECTOR:" "$(if $(TENANT_NODE_SELECTOR),\"$(TENANT_NODE_SELECTOR)\",(not set: all nodes))"; \
+		printf "  %-25s "%s"\n" "REALM_API:" "$(shell [ -n '$(REALM_API)' ] && echo $(REALM_API) || echo "$(RED)unknown$(RESET)")"; \
+		printf "  %-25s "%s"\n" "REALM_TOKEN:" "$(shell [ -n '$(REALM_TOKEN)' ] && echo "*****" || echo "$(RED)unknown$(RESET)")"; \
+		if [ -z "$(REALM_API)" ] || [ -z "$(REALM_TOKEN)" ]; then \
+			printf '\nPlease set the above environment variables before deploying the tenant.\n'; \
+			exit 1; \
+		fi; \
+		if [ -n "$(TENANT_NODE_SELECTOR)" ] && [ "$(TENANT_NODE_LABEL_KEY)=$(TENANT_NODE_LABEL_VALUE)" != "$(TENANT_NODE_SELECTOR)" ]; then \
+			printf '\nTENANT_NODE_SELECTOR must have the form key=value.\n'; \
+			exit 1; \
+		fi; \
+	fi
+	@printf "\n"
+
+.PHONY: deploy-tenant-with-helm
+deploy-tenant-with-helm:
+	@printf "$(BOLD)Deploying PanfsNetwork '$(TENANT_NAMESPACE)' with Helm since USE_HELM is set...$(RESET)\n"
+	@helm upgrade --install $(TENANT_NAMESPACE) charts/panfs-tenant \
+		--namespace $(TENANT_NAMESPACE) \
+		--set existingSecret=$(TENANT_SECRET_NAME) \
+		$(if $(TENANT_NODE_SELECTOR),--set-string 'nodeSelector.$(subst .,\.,$(TENANT_NODE_LABEL_KEY))=$(TENANT_NODE_LABEL_VALUE)') \
+		--wait
+
+.PHONY: deploy-tenant-with-manifest
+deploy-tenant-with-manifest:
+	@printf "$(BOLD)Deploying PanfsNetwork '$(TENANT_NAMESPACE)' using manifest file...$(RESET)\n"
+	@sed -e 's|<NAME>|$(TENANT_NAMESPACE)|g' \
+		-e 's|<TENANT_NAMESPACE>|$(TENANT_NAMESPACE)|g' \
+		-e 's|<SECRET_NAME>|$(TENANT_SECRET_NAME)|g' \
+		$(if $(TENANT_NODE_SELECTOR),-e 's|<LABEL_KEY>: <LABEL_VALUE>|$(TENANT_NODE_LABEL_KEY): "$(TENANT_NODE_LABEL_VALUE)"|',-e '/^  nodeSelector:$$/d' -e '/<LABEL_KEY>/d') \
+		deploy/k8s/tenant-operator/template-panfsnetwork.yaml | \
+	kubectl apply -f -
+
+.PHONY: deploy-tenant
+deploy-tenant: deploy-tenant-info ## Deploy the tenant of TENANT_NAMESPACE: a namespace, a realm Secret and a PanfsNetwork (needs the PanFS Tenant Operator)
+	@if [ -z "$(TENANT_NAMESPACE)" ]; then \
+		printf "$(YELLOW)TENANT_NAMESPACE is not set: no tenant to deploy$(RESET)\n\n"; \
+	else \
+		$(MAKE) deploy-realm-secret REALM_SECRET_NAMESPACE=$(TENANT_NAMESPACE) REALM_SECRET_NAME=$(TENANT_SECRET_NAME) && \
+		kubectl label namespace $(TENANT_NAMESPACE) pod-security.kubernetes.io/enforce=privileged --overwrite && \
+		if [ "$(USE_HELM)" = "true" ]; then \
+			$(MAKE) deploy-tenant-with-helm; \
+		else \
+			$(MAKE) deploy-tenant-with-manifest; \
+		fi && \
+		printf "$(BOLD)Waiting for PanfsNetwork '$(TENANT_NAMESPACE)' to be Ready...$(RESET)\n" && \
+		{ kubectl -n $(TENANT_NAMESPACE) wait panfsnetwork/$(TENANT_NAMESPACE) \
+			--for=jsonpath='{.status.phase}'=Ready --timeout=5m || { \
+			kubectl -n $(TENANT_NAMESPACE) describe panfsnetwork/$(TENANT_NAMESPACE); \
+			exit 1; \
+		}; } && \
+		kubectl -n $(TENANT_NAMESPACE) get panfsnetwork $(TENANT_NAMESPACE) && \
+		printf "$(GREEN)Successfully deployed PanfsNetwork '$(TENANT_NAMESPACE)'$(RESET)\n\n"; \
+	fi
 
 .PHONY: deploy-storageclass-with-helm
 deploy-storageclass-with-helm:
 	@printf "$(BOLD)Deploying PanfsStorageClass '$(STORAGE_CLASS_NAME)' with Helm since USE_HELM is set...$(RESET)\n"
 	@helm upgrade --install $(STORAGE_CLASS_NAME) charts/panfs-storageclass \
-		--namespace $(STORAGE_CLASS_NAME) \
-		--set realmSecretName=$(STORAGE_CLASS_NAME) \
+		--namespace $(STORAGE_CLASS_NAMESPACE) \
+		$(if $(TENANT_NAMESPACE),,--set realmSecretName=$(STORAGE_CLASS_NAME)) \
 		--set default=$(SET_STORAGECLASS_DEFAULT) \
 		$(if $(STORAGESET),--set-string 'parameters.panfs\.csi\.vdura\.com/storageset=$(STORAGESET)') \
 		--wait
@@ -332,24 +422,27 @@ deploy-storageclass-with-helm:
 deploy-storageclass-with-manifest:
 	@printf "$(BOLD)Deploying PanfsStorageClass '$(STORAGE_CLASS_NAME)' using manifest file...$(RESET)\n"
 	@sed -e 's|<STORAGE_CLASS_NAME>|$(STORAGE_CLASS_NAME)|g' \
-		-e 's|<NAMESPACE>|$(STORAGE_CLASS_NAME)|g' \
-		-e 's|# realmSecretName: <SECRET_NAME>|realmSecretName: $(STORAGE_CLASS_NAME)|' \
+		-e 's|<NAMESPACE>|$(STORAGE_CLASS_NAMESPACE)|g' \
+		$(if $(TENANT_NAMESPACE),,-e 's|# realmSecretName: <SECRET_NAME>|realmSecretName: $(STORAGE_CLASS_NAME)|') \
 		-e 's|default: false|default: $(SET_STORAGECLASS_DEFAULT)|' \
 		$(if $(STORAGESET),-e 's|# \(panfs.csi.vdura.com/storageset: \)"<STORAGESET>"|\1"$(STORAGESET)"|') \
 		deploy/k8s/storage-class/template-panfsstorageclass.yaml | \
 	kubectl apply -f -
 
 .PHONY: deploy-storageclass
-deploy-storageclass: deploy-storageclass-info deploy-storageclass-secret ## Deploy a PanFS StorageClass: a realm Secret and a PanfsStorageClass (needs the PanFS Tenant Operator)
+deploy-storageclass: deploy-storageclass-info ## Deploy a PanFS StorageClass: a PanfsStorageClass in TENANT_NAMESPACE, or with a realm Secret of its own (needs the PanFS Tenant Operator)
+	@if [ -z "$(TENANT_NAMESPACE)" ]; then \
+		$(MAKE) deploy-realm-secret REALM_SECRET_NAMESPACE=$(STORAGE_CLASS_NAME) REALM_SECRET_NAME=$(STORAGE_CLASS_NAME); \
+	fi
 	@if [ "$(USE_HELM)" = "true" ]; then \
-		make deploy-storageclass-with-helm; \
+		$(MAKE) deploy-storageclass-with-helm; \
 	else \
-		make deploy-storageclass-with-manifest; \
+		$(MAKE) deploy-storageclass-with-manifest; \
 	fi
 	@printf "$(BOLD)Waiting for the PanFS Tenant Operator to create StorageClass '$(STORAGE_CLASS_NAME)'...$(RESET)\n"
-	@kubectl -n $(STORAGE_CLASS_NAME) wait panfsstorageclass/$(STORAGE_CLASS_NAME) \
+	@kubectl -n $(STORAGE_CLASS_NAMESPACE) wait panfsstorageclass/$(STORAGE_CLASS_NAME) \
 		--for=jsonpath='{.status.phase}'=Ready --timeout=2m || { \
-		kubectl -n $(STORAGE_CLASS_NAME) describe panfsstorageclass/$(STORAGE_CLASS_NAME); \
+		kubectl -n $(STORAGE_CLASS_NAMESPACE) describe panfsstorageclass/$(STORAGE_CLASS_NAME); \
 		exit 1; \
 	}
 
@@ -365,7 +458,13 @@ validate: verify           ## Alias for verify
 verify: deploy-driver-info ## Verify the installation of the PanFS CSI Driver and its components
 	@CSI_IMAGE=$(CSI_IMAGE) DFC_VERSION=$(DFC_VERSION) bash tests/helper/lib/validate.sh
 
-## [Uninstall CSI Driver and Storage Class]
+## [Uninstall]
+
+# Every uninstall target removes a part with Helm when a Helm release of it exists, and with kubectl otherwise,
+# whatever USE_HELM says. It touches only the release of its own part, and it succeeds when the part is absent.
+PANFS_CRDS = panfsstorageclasses.panfs.vdura.com panfsnetworks.panfs.vdura.com
+UNINSTALL_TIMEOUT ?= 10m
+
 .PHONY: uninstall-check
 uninstall-check: ## Check if it is safe to uninstall the PanFS CSI Storage Class
 	@if kubectl get pv -o jsonpath='{range .items[?(@.metadata.annotations.pv\.kubernetes\.io/provisioned-by=="com.vdura.csi.panfs")]}{.metadata.name}{end}' | grep -q .; then \
@@ -376,29 +475,80 @@ uninstall-check: ## Check if it is safe to uninstall the PanFS CSI Storage Class
 		exit 1; \
 	fi
 
-.PHONY: uninstall-driver
-uninstall-driver: ## Uninstall the PanFS CSI Driver
-	@kubectl delete -f deploy/k8s/csi-driver/template-csi-panfs.yaml --ignore-not-found
-	@kubectl delete secret -n csi-panfs -l owner=helm
-	@kubectl label node -l node-role.kubernetes.io/worker= node.kubernetes.io/csi-driver.panfs.ready- --overwrite;
-	@printf "$(GREEN)Successfully uninstalled PanFS CSI Driver$(RESET)\n\n"
-
 .PHONY: uninstall-storageclass
-uninstall-storageclass: ## Uninstall the PanFS CSI Storage Class
-	@kubectl -n $(STORAGE_CLASS_NAME) delete panfsstorageclass $(STORAGE_CLASS_NAME) --ignore-not-found
-	@kubectl delete namespace $(STORAGE_CLASS_NAME) --ignore-not-found
+uninstall-storageclass: ## Uninstall the PanFS CSI Storage Class (and its namespace and Secret when it has no tenant)
+	@printf "$(BOLD)Uninstalling PanfsStorageClass '$(STORAGE_CLASS_NAME)' from namespace '$(STORAGE_CLASS_NAMESPACE)'...$(RESET)\n"
+	@if helm status $(STORAGE_CLASS_NAME) --namespace $(STORAGE_CLASS_NAMESPACE) >/dev/null 2>&1; then \
+		helm uninstall $(STORAGE_CLASS_NAME) --namespace $(STORAGE_CLASS_NAMESPACE) \
+			--wait --cascade foreground --timeout $(UNINSTALL_TIMEOUT); \
+	elif kubectl get crd panfsstorageclasses.panfs.vdura.com >/dev/null 2>&1; then \
+		kubectl -n $(STORAGE_CLASS_NAMESPACE) delete panfsstorageclass $(STORAGE_CLASS_NAME) \
+			--ignore-not-found --timeout=$(UNINSTALL_TIMEOUT); \
+	fi
+	@if [ -z "$(TENANT_NAMESPACE)" ]; then \
+		kubectl delete namespace $(STORAGE_CLASS_NAME) --ignore-not-found --timeout=$(UNINSTALL_TIMEOUT); \
+	fi
 	@printf "$(GREEN)Successfully uninstalled PanFS CSI Storage Class '$(STORAGE_CLASS_NAME)'$(RESET)\n\n"
 
+.PHONY: uninstall-tenant
+uninstall-tenant: ## Uninstall the tenant of TENANT_NAMESPACE: its PanfsNetwork, then its namespace; remove its StorageClasses first
+	@if [ -z "$(TENANT_NAMESPACE)" ]; then \
+		printf "$(YELLOW)TENANT_NAMESPACE is not set: no tenant to uninstall$(RESET)\n\n"; \
+		exit 0; \
+	fi; \
+	printf "$(BOLD)Uninstalling PanfsNetwork '$(TENANT_NAMESPACE)'...$(RESET)\n"; \
+	if helm status $(TENANT_NAMESPACE) --namespace $(TENANT_NAMESPACE) >/dev/null 2>&1; then \
+		helm uninstall $(TENANT_NAMESPACE) --namespace $(TENANT_NAMESPACE) \
+			--wait --cascade foreground --timeout $(UNINSTALL_TIMEOUT) || exit 1; \
+	elif kubectl get crd panfsnetworks.panfs.vdura.com >/dev/null 2>&1; then \
+		kubectl -n $(TENANT_NAMESPACE) delete panfsnetwork $(TENANT_NAMESPACE) \
+			--ignore-not-found --timeout=$(UNINSTALL_TIMEOUT) || exit 1; \
+	fi; \
+	kubectl delete namespace $(TENANT_NAMESPACE) --ignore-not-found --timeout=$(UNINSTALL_TIMEOUT) || exit 1; \
+	printf "$(GREEN)Successfully uninstalled PanfsNetwork '$(TENANT_NAMESPACE)'$(RESET)\n\n"
+
+# The operator removes the finalizers of the PanfsStorageClasses and the PanfsNetworks. So every one of them that
+# is left is deleted first, while the operator runs; deleting the resource definitions afterwards does not hang.
 .PHONY: uninstall-tenant-operator
-uninstall-tenant-operator: ## Uninstall the PanFS Tenant Operator; delete the PanfsNetworks and the PanfsStorageClasses first
-	@kubectl delete -f deploy/k8s/tenant-operator/panfs-tenant-operator.yaml --ignore-not-found
+uninstall-tenant-operator: ## Uninstall the PanFS Tenant Operator and its CRDs; deletes every PanfsStorageClass and PanfsNetwork left first
+	@printf "$(BOLD)Uninstalling PanFS Tenant Operator...$(RESET)\n"
+	@for crd in $(PANFS_CRDS); do \
+		kubectl get crd $$crd >/dev/null 2>&1 || continue; \
+		kind=$${crd%%.*}; \
+		kubectl get $$kind --all-namespaces --no-headers 2>/dev/null | grep -q . || continue; \
+		if ! kubectl -n csi-panfs get deployment panfs-tenant-operator >/dev/null 2>&1; then \
+			printf "$(RED)Error: $$kind resources are left, and the PanFS Tenant Operator that removes their finalizers is not running.$(RESET)\n"; \
+			printf "Deploy the operator again (make deploy-tenant-operator), then run this target again.\n"; \
+			exit 1; \
+		fi; \
+		printf "Deleting every $$kind that is left:\n"; \
+		kubectl delete $$kind --all --all-namespaces --timeout=$(UNINSTALL_TIMEOUT) || exit 1; \
+	done
+	@if helm status panfs-tenant-operator --namespace csi-panfs >/dev/null 2>&1; then \
+		helm uninstall panfs-tenant-operator --namespace csi-panfs --wait --timeout $(UNINSTALL_TIMEOUT); \
+	else \
+		kubectl delete -f deploy/k8s/tenant-operator/panfs-tenant-operator.yaml --ignore-not-found --timeout=$(UNINSTALL_TIMEOUT); \
+	fi
+	@kubectl delete crd $(PANFS_CRDS) --ignore-not-found --timeout=$(UNINSTALL_TIMEOUT)
 	@printf "$(GREEN)Successfully uninstalled PanFS Tenant Operator$(RESET)\n\n"
 
+.PHONY: uninstall-driver
+uninstall-driver: ## Uninstall the PanFS CSI Driver
+	@printf "$(BOLD)Uninstalling PanFS CSI Driver...$(RESET)\n"
+	@if helm status csi-panfs --namespace csi-panfs >/dev/null 2>&1; then \
+		helm uninstall csi-panfs --namespace csi-panfs --wait --timeout $(UNINSTALL_TIMEOUT); \
+	else \
+		kubectl delete -f deploy/k8s/csi-driver/template-csi-panfs.yaml --ignore-not-found --timeout=$(UNINSTALL_TIMEOUT); \
+	fi
+	@kubectl label node -l node-role.kubernetes.io/worker= node.kubernetes.io/csi-driver.panfs.ready-
+	@printf "$(GREEN)Successfully uninstalled PanFS CSI Driver$(RESET)\n\n"
+
 .PHONY: uninstall
-uninstall: uninstall-check ## Uninstall the PanFS Storage Class, the Tenant Operator and the CSI Driver
-	@make uninstall-storageclass
-	@make uninstall-tenant-operator
-	@make uninstall-driver
+uninstall: uninstall-check ## Uninstall in the reverse order of deploy-csi: storage class, tenant (with TENANT_NAMESPACE), Tenant Operator, driver
+	@$(MAKE) uninstall-storageclass
+	@$(MAKE) uninstall-tenant
+	@$(MAKE) uninstall-tenant-operator
+	@$(MAKE) uninstall-driver
 
 .PHONY: uninstall-kmm
 uninstall-kmm: ## Uninstall the Kernel Module Management Engine
