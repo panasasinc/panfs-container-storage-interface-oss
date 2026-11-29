@@ -30,28 +30,31 @@ help:
 	@printf "  make $(BLUE)<targets>$(RESET)\n\n"
 	@printf "$(BOLD)Targets:$(RESET)\n"
 	@awk -v bold='$(BOLD)' -v blue='$(BLUE)' -v reset='$(RESET)' -f scripts/make-help.awk Makefile
-	@printf "\n$(BOLD)Environment Variables:$(RESET)\n\n"
-	@printf "  $(BOLD)$(GREEN)[Build/Deploy Settings]$(RESET)\n"
-	@printf "    TEST_IMAGE                               Full image name for the test image (for sanity tests).\n"
-	@printf "    CSI_IMAGE                                Full image name for the PanFS CSI Driver (default: $(CSI_IMAGE)).\n"
-	@printf "    TENANT_OPERATOR_IMAGE                    Full image name for the PanFS Tenant Operator (default: $(TENANT_OPERATOR_IMAGE)).\n"
-	@printf "    DFC_IMAGE                                Full image name for the Kernel Module Management image.\n"
-	@printf "    DFC_VERSION                              Version of the DFC to deploy (stub: test module, deployed with Helm, without KMM).\n"
-	@printf "    DFC_REGISTRY                             Registry of the DFC and KMM module images.\n"
-	@printf "    USE_HELM                                 Use Helm for deployment (true) or manifest (false) (default: $(USE_HELM)).\n"
-	@printf "    IMAGE_PULL_SECRET_NAME                   Name of the image pull secret for the registry (default: $(IMAGE_PULL_SECRET_NAME)).\n\n"
-	@printf "  $(BOLD)$(GREEN)[Realm Settings]$(RESET)\n"
-	@printf "    REALM_API                                PanAPI address of the PanFS realm (e.g., "panfs.example.com" or "https://panfs.example.com").\n"
-	@printf "    REALM_TOKEN                              PanAPI service account token.\n"
-	@printf "    REALM_CA_CERT                            Optional PEM certificate of the CA that signed the realm certificate.\n"
-	@printf "    REALM_INSECURE_SKIP_TLS_VERIFY           Set to true to skip the verification of the realm certificate (test realms only).\n"
-	@printf "    STORAGESET                               Optional id or name of the storageset that holds new volumes (default: the first one of the tenant).\n\n"
-	@printf "  $(BOLD)$(GREEN)[Tenant Settings]$(RESET)\n"
-	@printf "    TENANT_NAMESPACE                         Namespace, name and Helm release of the PanfsNetwork of the tenant. Leave it empty for a realm without tenant networks.\n"
-	@printf "    TENANT_NODE_SELECTOR                     Optional label key=value that selects the nodes of the tenant (default: all nodes).\n\n"
-	@printf "  $(BOLD)$(GREEN)[Storage Class Settings]$(RESET)\n"
-	@printf "    STORAGE_CLASS_NAME                       Name of the storage class to deploy (default: $(STORAGE_CLASS_NAME)).\n"
-	@printf "    SET_STORAGECLASS_DEFAULT                 Boolean indicating if the storage class is set as default (default: true if STORAGE_CLASS_NAME is $(STORAGE_CLASS_NAME)).\n\n"
+	@printf "\n$(BOLD)Environment Variables:$(RESET)\n"
+	@printf "\n  $(BOLD)[Images]$(RESET)\n"
+	@printf "    $(BLUE)%-40s$(RESET) %s\n" "CSI_IMAGE" "Image of the PanFS CSI Driver (default: $(CSI_IMAGE))"
+	@printf "    $(BLUE)%-40s$(RESET) %s\n" "TENANT_OPERATOR_IMAGE" "Image of the PanFS Tenant Operator (default: $(TENANT_OPERATOR_IMAGE))"
+	@printf "    $(BLUE)%-40s$(RESET) %s\n" "TEST_IMAGE" "Image of the csi-sanity tests (default: $(TEST_IMAGE))"
+	@printf "    $(BLUE)%-40s$(RESET) %s\n" "DFC_IMAGE" "Image that build-dfc-image builds from the stub DFC"
+	@printf "    $(BLUE)%-40s$(RESET) %s\n" "IMAGE_PULL_SECRET_NAME" "Optional Secret that pulls the images from a private registry"
+	@printf "\n  $(BOLD)[Deploy Settings]$(RESET)\n"
+	@printf "    $(BLUE)%-40s$(RESET) %s\n" "USE_HELM" "true deploys with the Helm charts, false with the manifests (default: $(USE_HELM))"
+	@printf "    $(BLUE)%-40s$(RESET) %s\n" "DFC_VERSION" "Version of the DFC kernel module; stub deploys a test module with Helm and without KMM"
+	@printf "    $(BLUE)%-40s$(RESET) %s\n" "DFC_REGISTRY" "Registry of the DFC and KMM module images"
+	@printf "    $(BLUE)%-40s$(RESET) %s\n" "UNINSTALL_TIMEOUT" "How long an uninstall waits for each part (default: 10m)"
+	@printf "\n  $(BOLD)[Realm Settings]$(RESET)\n"
+	@printf "    $(BLUE)%-40s$(RESET) %s\n" "REALM_API" "PanAPI address of the realm, for example panfs.example.com or https://panfs.example.com"
+	@printf "    $(BLUE)%-40s$(RESET) %s\n" "REALM_TOKEN" "PanAPI service account token"
+	@printf "    $(BLUE)%-40s$(RESET) %s\n" "REALM_CA_CERT" "Optional PEM certificate of the CA that signed the realm certificate"
+	@printf "    $(BLUE)%-40s$(RESET) %s\n" "REALM_INSECURE_SKIP_TLS_VERIFY" "true skips the check of the realm certificate (test realms only)"
+	@printf "\n  $(BOLD)[Tenant Settings]$(RESET)\n"
+	@printf "    $(BLUE)%-40s$(RESET) %s\n" "TENANT_NAMESPACE" "Namespace, PanfsNetwork and Helm release of the tenant; empty for a realm without tenant networks"
+	@printf "    $(BLUE)%-40s$(RESET) %s\n" "TENANT_NODE_SELECTOR" "Optional label key=value that selects the nodes of the tenant (default: all nodes)"
+	@printf "\n  $(BOLD)[Storage Class Settings]$(RESET)\n"
+	@printf "    $(BLUE)%-40s$(RESET) %s\n" "STORAGE_CLASS_NAME" "Name of the StorageClass (default: csi-panfs-storage-class)"
+	@printf "    $(BLUE)%-40s$(RESET) %s\n" "SET_STORAGECLASS_DEFAULT" "true makes it the default StorageClass (default: true only for csi-panfs-storage-class)"
+	@printf "    $(BLUE)%-40s$(RESET) %s\n" "STORAGESET" "Optional id or name of the storageset for new volumes (default: the first one of the tenant)"
+	@printf "\n"
 
 # Defaults:
 USE_HELM ?= false
@@ -76,9 +79,9 @@ TENANT_OPERATOR_IMAGE ?= ghcr.io/panasasinc/panfs-container-storage-interface-os
 # The deploy and uninstall scripts in scripts/ read their settings from the environment.
 export USE_HELM CSI_IMAGE DFC_VERSION DFC_REGISTRY IMAGE_PULL_SECRET_NAME TENANT_OPERATOR_IMAGE
 export TENANT_NAMESPACE TENANT_NODE_SELECTOR STORAGE_CLASS_NAME SET_STORAGECLASS_DEFAULT STORAGESET
-export REALM_API REALM_TOKEN REALM_CA_CERT REALM_INSECURE_SKIP_TLS_VERIFY
+export REALM_API REALM_TOKEN REALM_CA_CERT REALM_INSECURE_SKIP_TLS_VERIFY UNINSTALL_TIMEOUT
 
-## [Build Driver and DFC Images]
+## [Build]
 
 .PHONY: compile-driver-bin
 compile-driver-bin: ## Compile the PanFS CSI Driver binary
@@ -88,13 +91,13 @@ compile-driver-bin: ## Compile the PanFS CSI Driver binary
 	@printf "$(GREEN)Successfully compiled PanFS CSI Driver binary$(RESET)\n\n"
 
 .PHONY: build
-build: build-driver-image build-dfc-image ## Build both the PanFS CSI Driver and DFC images
+build: build-driver-image build-dfc-image ## Build the images of the driver and the stub DFC
 
 APP_VERSION ?= $(shell git describe --tags --always --dirty)
 BUILD_DATE ?= $(shell date -u +'%Y-%m-%dT%H:%M:%SZ')
 
 .PHONY: build-driver-image
-build-driver-image: ## Build the PanFS CSI Driver Docker image
+build-driver-image: ##> Build the PanFS CSI Driver image as CSI_IMAGE
 	@if [ -z "$(CSI_IMAGE)" ]; then \
 		printf "$(RED)CSI_IMAGE is not set$(RESET)\n"; \
 		exit 1; \
@@ -106,8 +109,18 @@ build-driver-image: ## Build the PanFS CSI Driver Docker image
 		.
 	@printf "$(GREEN)Successfully built PanFS CSI Driver Docker image: $(CSI_IMAGE)$(RESET)\n\n"
 
+.PHONY: build-dfc-image
+build-dfc-image: ##> Build the stub DFC image (a test kernel module) as DFC_IMAGE
+	@printf "$(BOLD)Building the stub DFC image...$(RESET)\n"
+	@if [ -z "$(DFC_IMAGE)" ]; then \
+		printf "$(RED)DFC_IMAGE is not set$(RESET)\n"; \
+		exit 1; \
+	fi
+	docker build -t $(DFC_IMAGE) -f dfc/Dockerfile.stub dfc/
+	@printf "$(GREEN)Successfully built the stub DFC image: $(DFC_IMAGE)$(RESET)\n\n"
+
 .PHONY: build-tenant-operator-image
-build-tenant-operator-image: ## Build the PanFS Tenant Operator Docker image
+build-tenant-operator-image: ## Build the PanFS Tenant Operator image as TENANT_OPERATOR_IMAGE
 	@if [ -z "$(TENANT_OPERATOR_IMAGE)" ]; then \
 		printf "$(RED)TENANT_OPERATOR_IMAGE is not set$(RESET)\n"; \
 		exit 1; \
@@ -122,18 +135,10 @@ build-tenant-operator-image: ## Build the PanFS Tenant Operator Docker image
 		.
 	@printf "$(GREEN)Successfully built PanFS Tenant Operator Docker image: $(TENANT_OPERATOR_IMAGE)$(RESET)\n\n"
 
-.PHONY: build-dfc-image
-build-dfc-image: ## Build the Kernel Module Management Docker image
-	@printf "$(BOLD)Building Kernel Module Management Docker image...$(RESET)\n"
-	@if [ -z "$(DFC_IMAGE)" ]; then \
-		printf "$(RED)DFC_IMAGE is not set$(RESET)\n"; \
-		exit 1; \
-	fi
-	docker build -t $(DFC_IMAGE) -f dfc/Dockerfile.stub dfc/
-	@printf "$(GREEN)Successfully built Kernel Module Management Docker image: $(DFC_IMAGE)$(RESET)\n\n"
+## [Test]
 
 .PHONY: build-test-image
-build-test-image: ## Build the test image for the PanFS CSI Driver
+build-test-image: ## Build the csi-sanity test image as TEST_IMAGE
 	@printf "$(BOLD)Building test image for the PanFS CSI Driver...$(RESET)\n"
 	@if [ -z "$(TEST_IMAGE)" ]; then \
 		printf "$(RED)Error: TEST_IMAGE is not set$(RESET)\n"; \
@@ -145,13 +150,13 @@ build-test-image: ## Build the test image for the PanFS CSI Driver
 	@printf "$(GREEN)Successfully built test image for the PanFS CSI Driver$(RESET)\n\n"
 
 .PHONY: run-unit-tests
-run-unit-tests: ## Run unit tests for the PanFS CSI Driver
+run-unit-tests: ## Run the unit tests of the driver in a Go container
 	@printf "$(BOLD)Running unit tests for the PanFS CSI Driver...$(RESET)\n"
 	docker run --rm -v $(shell pwd):$(shell pwd) -w $(shell pwd) golang:1.27 go test -v -race ./pkg/...
 	@printf "$(GREEN)Successfully ran unit tests for the PanFS CSI Driver$(RESET)\n\n"
 
 .PHONY: coverage
-coverage: ## Get code coverage report
+coverage: ## Run the tests and write a coverage report to coverage.html
 	docker run --rm -v $(shell pwd):$(shell pwd) -w $(shell pwd) golang:1.27 bash -c ' \
 		go test -coverprofile=coverage.out ./...; \
 		go tool cover -html=coverage.out -o coverage.html \
@@ -159,7 +164,7 @@ coverage: ## Get code coverage report
 	@printf "$(GREEN)Successfully generated code coverage report$(RESET)\n\n"
 
 .PHONY: sanity-check
-sanity-check: ## Run smoke tests using csi-sanity
+sanity-check: ## Run csi-sanity against CSI_IMAGE with Docker Compose (needs TEST_IMAGE)
 	@printf '$(BOLD)Smoke tests using csi-sanity:$(RESET)\n'
 	@printf '  %-25s "%s"\n' "CSI_IMAGE:" "$(shell [ -n '$(CSI_IMAGE)' ] && echo $(CSI_IMAGE) || echo "$(RED)unknown$(RESET)")"
 	@printf '  %-25s "%s"\n' "TEST_IMAGE:" "$(shell [ -n '$(TEST_IMAGE)' ] && echo $(TEST_IMAGE) || echo "$(RED)unknown$(RESET)")"
@@ -206,7 +211,7 @@ deploy-kmm-engine: deploy-cert-manager ##> Deploy Kernel Module Management Engin
 # A target marked with "##>" is a step of the target above it; `make help` prints it indented under that target.
 
 .PHONY: deploy-csi-all
-deploy-csi-all: ## Check every setting, then deploy these four parts in this order
+deploy-csi-all: ## Check every setting, then deploy the whole stack in this order
 	@scripts/driver.sh check
 	@scripts/tenant-operator.sh check
 	@scripts/tenant.sh check
@@ -242,19 +247,24 @@ info: ## Display the settings of every part, and check them
 	@scripts/storageclass.sh info
 
 .PHONY: validate verify
-validate: verify           ## Alias for verify
-verify: ## Verify the installation of the PanFS CSI Driver and its components
+verify: ## Check that the driver and its components run
 	@scripts/driver.sh info
 	@CSI_IMAGE=$(CSI_IMAGE) DFC_VERSION=$(DFC_VERSION) bash tests/helper/lib/validate.sh
+
+validate: verify ## Same as verify
 
 ## [Uninstall]
 
 .PHONY: uninstall-csi-all
-uninstall-csi-all: uninstall-check ## Stop while PersistentVolumes of the driver exist, then uninstall in the reverse order of deploy-csi-all
+uninstall-csi-all: uninstall-check ## Uninstall the whole stack in the reverse order of deploy-csi-all
 	@$(MAKE) --no-print-directory uninstall-storageclass
 	@$(MAKE) --no-print-directory uninstall-tenant
 	@$(MAKE) --no-print-directory uninstall-tenant-operator
 	@$(MAKE) --no-print-directory uninstall-csi-driver
+
+.PHONY: uninstall-check
+uninstall-check: ##> Stop while PersistentVolumes of the PanFS CSI Driver exist
+	@scripts/driver.sh check-volumes
 
 .PHONY: uninstall-storageclass
 uninstall-storageclass: ##> Uninstall the PanfsStorageClass (and its own namespace when it has no tenant)
@@ -265,19 +275,15 @@ uninstall-tenant: ##> Uninstall the tenant of TENANT_NAMESPACE: its PanfsNetwork
 	@scripts/tenant.sh uninstall
 
 .PHONY: uninstall-tenant-operator
-uninstall-tenant-operator: ##> Uninstall the PanFS Tenant Operator and its CRDs (deletes every PanfsStorageClass and PanfsNetwork left first)
+uninstall-tenant-operator: ##> Uninstall the PanFS Tenant Operator and its CRDs, after the resources left
 	@scripts/tenant-operator.sh uninstall
 
 .PHONY: uninstall-csi-driver
 uninstall-csi-driver: ##> Uninstall the PanFS CSI Driver
 	@scripts/driver.sh uninstall
 
-.PHONY: uninstall-check
-uninstall-check: ## Check that no PersistentVolume of the PanFS CSI Driver exists
-	@scripts/driver.sh check-volumes
-
 .PHONY: uninstall-k8s-prereq
-uninstall-k8s-prereq: ## Uninstall the cluster prerequisites of the driver, in the reverse order of deploy-k8s-prereq
+uninstall-k8s-prereq: ## Uninstall the cluster prerequisites in the reverse order of deploy-k8s-prereq
 	@$(MAKE) --no-print-directory uninstall-kmm
 	@$(MAKE) --no-print-directory uninstall-cert-manager
 
@@ -293,8 +299,18 @@ uninstall-cert-manager: ##> Uninstall the Certificate Manager
 
 ## [Prepare to Release]
 
+.PHONY: manifests
+manifests: manifest-driver manifest-tenant-operator ## Generate both sets of manifests, then the chart readmes (needs helm-docs)
+	@if command -v helm-docs >/dev/null 2>&1; then \
+		helm-docs --template-files Readme.md.gotmpl --output-file Readme.md; \
+	else \
+		printf "$(RED)Error: helm-docs not found, skipping documentation generation$(RESET)\n"; \
+		exit 1; \
+	fi
+	@printf "$(GREEN)Successfully generated documentation for the charts$(RESET)\n\n"
+
 .PHONY: manifest-driver
-manifest-driver: ## Generate manifests for the PanFS CSI Driver
+manifest-driver: ##> Generate the manifests of the PanFS CSI Driver into deploy/k8s/csi-driver
 	@printf "$(BOLD)Generating manifests for the PanFS CSI Driver...$(RESET)\n"
 	@mkdir -p deploy/k8s/csi-driver/
 	helm template csi-panfs charts/panfs-csi-driver --namespace csi-panfs --set dfc.version="1.2.3-4 # Update with the desired DFC release version" > deploy/k8s/csi-driver/example-csi-panfs.yaml
@@ -305,7 +321,7 @@ manifest-driver: ## Generate manifests for the PanFS CSI Driver
 	@printf "$(GREEN)Successfully generated manifests for the PanFS CSI Driver$(RESET)\n\n"
 
 .PHONY: manifest-tenant-operator
-manifest-tenant-operator: ## Generate manifests for the PanFS Tenant Operator
+manifest-tenant-operator: ##> Generate the manifest of the PanFS Tenant Operator into deploy/k8s/tenant-operator
 	@printf "$(BOLD)Generating manifests for the PanFS Tenant Operator...$(RESET)\n"
 	@mkdir -p deploy/k8s/tenant-operator/
 	helm template panfs-tenant-operator charts/panfs-tenant-operator --include-crds \
@@ -313,16 +329,6 @@ manifest-tenant-operator: ## Generate manifests for the PanFS Tenant Operator
 		grep -v '^# Source:' > deploy/k8s/tenant-operator/panfs-tenant-operator.yaml
 	@printf "$(GREEN)Successfully generated manifests for the PanFS Tenant Operator$(RESET)\n\n"
 
-.PHONY: manifests
-manifests: manifest-driver manifest-tenant-operator ## Generate manifests for the PanFS CSI Driver and the Tenant Operator, and the chart readmes
-	@if command -v helm-docs >/dev/null 2>&1; then \
-		helm-docs --template-files Readme.md.gotmpl --output-file Readme.md; \
-	else \
-		printf "$(RED)Error: helm-docs not found, skipping documentation generation$(RESET)\n"; \
-		exit 1; \
-	fi
-	@printf "$(GREEN)Successfully generated documentation for the charts$(RESET)\n\n"
-
 .PHONY: check-version
-check-version: ## Check that charts, manifests and docs use one driver version (VERSION=X.Y.Z, default: chart appVersion)
+check-version: ## Check that charts, manifests and docs use one version (VERSION=X.Y.Z, default: chart appVersion)
 	@bash tests/helper/lib/check-version.sh '$(VERSION)'
