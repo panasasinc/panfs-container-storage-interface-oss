@@ -217,7 +217,7 @@ spec:
         - name: StorageClass
           type: string
           jsonPath: .status.storageClass
-        - name: Tenant-Network
+        - name: PanfsNetwork
           type: string
           jsonPath: .status.panfsNetwork
         - name: Phase

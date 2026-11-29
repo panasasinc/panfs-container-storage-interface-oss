@@ -428,8 +428,8 @@ kubectl get panfsstorageclasses -A
 ```
 
 ```text
-NAMESPACE   NAME           STORAGECLASS   TENANT-NETWORK   PHASE   AGE
-acme        acme-storage   acme-storage   acme             Ready   1m
+NAMESPACE   NAME           STORAGECLASS   PANFSNETWORK   PHASE   AGE
+acme        acme-storage   acme-storage   acme           Ready   1m
 ```
 
 Every volume of this StorageClass is bound to the nodes where the tenant network works: its PersistentVolume

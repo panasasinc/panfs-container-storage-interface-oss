@@ -182,8 +182,8 @@ kubectl get storageclass acme-storage
 `helm test` passes when the resource reaches the phase `Ready`. A healthy resource looks like this:
 
 ```text
-NAMESPACE   NAME           STORAGECLASS   TENANT-NETWORK   PHASE   AGE
-acme        acme-storage   acme-storage   acme             Ready   1m
+NAMESPACE   NAME           STORAGECLASS   PANFSNETWORK   PHASE   AGE
+acme        acme-storage   acme-storage   acme           Ready   1m
 ```
 
 To prove the whole chain, create a claim and a pod that writes to the volume:

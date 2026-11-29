@@ -394,8 +394,8 @@ kubectl get sc <STORAGE_CLASS_NAME>
 ```
 Expected output:
 ```
-NAMESPACE   NAME                      STORAGECLASS              TENANT-NETWORK   PHASE   AGE
-acme        csi-panfs-storage-class   csi-panfs-storage-class   acme             Ready   1m
+NAMESPACE   NAME                      STORAGECLASS              PANFSNETWORK   PHASE   AGE
+acme        csi-panfs-storage-class   csi-panfs-storage-class   acme           Ready   1m
 
 NAME                      PROVISIONER           RECLAIMPOLICY   VOLUMEBINDINGMODE   ALLOWVOLUMEEXPANSION   AGE
 csi-panfs-storage-class   com.vdura.csi.panfs   Delete          Immediate           true                   1m
