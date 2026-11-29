@@ -38,8 +38,9 @@ the [compatibility matrix](README.md#compatibility) lists them, but this reposit
   `deploy-csi-all`, `deploy-csi-driver`, `uninstall-csi-all` and `uninstall-csi-driver`. `make help` shows the steps
   of `deploy-csi-all` and `uninstall-csi-all` as a tree under them.
 - `make build` also builds the PanFS Tenant Operator image (`build-tenant-operator-image`).
-- `make verify` no longer needs `DFC_VERSION` and `DFC_REGISTRY`. It checks the health of the driver, and compares
-  the images only when `CSI_IMAGE`, `DFC_REGISTRY` and `DFC_VERSION` are set.
+- `make verify` no longer needs `DFC_VERSION` and `DFC_REGISTRY`. It checks the health of the driver and of the PanFS
+  Tenant Operator (its pods and its two resource definitions), and compares the images only when `CSI_IMAGE`,
+  `TENANT_OPERATOR_IMAGE`, `DFC_REGISTRY` and `DFC_VERSION` are set. A missing operator is a warning, not an error.
 - `make status` shows what is deployed in the cluster: cert-manager, the KMM engine, the driver, the DFC kernel
   module, the PanFS Tenant Operator, every `PanfsNetwork` and `PanfsStorageClass`, and the volumes of the driver.
 - The `Makefile` targets `deploy-k8s-prereq` (Certificate Manager, then the KMM engine) and `uninstall-k8s-prereq`

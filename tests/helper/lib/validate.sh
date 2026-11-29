@@ -15,7 +15,7 @@
 
 # Purpose:
 # This script validates the health and deployment status of the PanFS CSI Driver components
-# (Controller, Node, and Kernel Module) in a Kubernetes cluster. It checks for resource presence,
+# (Controller, Node, Kernel Module, and the PanFS Tenant Operator) in a Kubernetes cluster. It checks for resource presence,
 # readiness, image versions, and provides a summary of any detected issues.
 
 # Create a safe temporary directory
@@ -205,11 +205,74 @@ else
     done
 fi
 
+## Tenant Operator
+# The operator is optional for the driver: a CI job verifies the driver before it deploys the operator, so a missing
+# operator is a warning. When it is deployed, it must be healthy and its two resource definitions must exist.
+print "\n${BOLD}Tenant Operator health...${RESET}"
+print "\n  Checks:\n"
+if ! kubectl get deploy -n "${NS}" panfs-tenant-operator >/dev/null 2>&1; then
+    print "    ${YELLOW}⚠ Tenant Operator deployment not found. Skipping operator checks (it is needed for PanfsNetwork and PanfsStorageClass).${RESET}"
+else
+    operator_deployed="true"
+    operator_ready=$(kubectl get deploy -n "${NS}" panfs-tenant-operator -o jsonpath='{.status.readyReplicas}' 2>/dev/null)
+    [ -z "$operator_ready" ] && operator_ready="0"
+    operator_expected=$(kubectl get deploy -n "${NS}" panfs-tenant-operator -o jsonpath='{.status.replicas}' 2>/dev/null)
+    [ -z "$operator_expected" ] && operator_expected="0"
+
+    if [ "$operator_ready" = "$operator_expected" ] && [ "$operator_ready" != "0" ]; then
+        print "    ${GREEN}✔ Tenant Operator deployment is healthy ($operator_ready/$operator_expected Ready)${RESET}"
+    else
+        print "    ${RED}✘ Tenant Operator deployment is NOT healthy ($operator_ready/$operator_expected Ready)${RESET}"
+        errors=$((errors+1))
+    fi
+
+    bad_operator_pods=$(kubectl get pods -n "${NS}" -l app=panfs-tenant-operator --no-headers 2>/dev/null | awk '{split($2, a, "/");if (a[1] != a[2] || $3 != "Running")print}')
+    if [ -z "$bad_operator_pods" ] && [ "$operator_ready" != "0" ]; then
+        print "    ${GREEN}✔ All Tenant Operator pods Running & Ready${RESET}"
+    else
+        print "    ${RED}✘ Some Tenant Operator pods are not ready${RESET}"
+        errors=$((errors+1))
+    fi
+
+    for crd in panfsnetworks.panfs.vdura.com panfsstorageclasses.panfs.vdura.com; do
+        if kubectl get crd "${crd}" >/dev/null 2>&1; then
+            print "    ${GREEN}✔ Resource definition ${crd} is installed${RESET}"
+        else
+            print "    ${RED}✘ Resource definition ${crd} is missing${RESET}"
+            errors=$((errors+1))
+        fi
+    done
+
+    if [ -n "${TENANT_OPERATOR_IMAGE}" ] && [ "$operator_ready" != "0" ]; then
+        operator_image=$(kubectl get deploy -n "${NS}" panfs-tenant-operator -o jsonpath='{.spec.template.spec.containers[?(@.name=="operator")].image}' 2>/dev/null)
+        if [ "${operator_image}" != "${TENANT_OPERATOR_IMAGE}" ]; then
+            print "    ${RED}✘ Tenant Operator image mismatch. Expected: ${TENANT_OPERATOR_IMAGE}, Found: ${operator_image}${RESET}"
+            errors=$((errors+1))
+        else
+            print "    ${GREEN}✔ Tenant Operator image matches expected: ${BOLD}${TENANT_OPERATOR_IMAGE}${RESET}"
+        fi
+    elif [ "$operator_ready" != "0" ]; then
+        print "    ${CYAN}⚠ Please set TENANT_OPERATOR_IMAGE environment variable to validate the Tenant Operator image.${RESET}"
+    fi
+
+    print "\n  Details:"
+    print "\n    Pods status:"
+    kubectl get pods -n "${NS}" -l app=panfs-tenant-operator 2>&1 | sed 's/^/      /'
+    if [ -n "$bad_operator_pods" ] || [ "$operator_ready" = "0" ]; then
+        print "\n    Last log lines:"
+        kubectl logs -n "${NS}" deployment/panfs-tenant-operator --tail=20 2>&1 | sed 's/^/      /'
+    fi
+fi
+
 ## Final verdict
 print "\n${BOLD}Validation Status:${RESET}"
 if [ "$errors" -eq 0 ]; then
     if [ -n "${csi_controller_deployed}" ] && [ -n "${csi_node_deployed}" ]; then
-        print "  ${GREEN}✔ All checks passed. Safe to deploy the StorageClass.${RESET}"
+        if [ -n "${operator_deployed}" ]; then
+            print "  ${GREEN}✔ All checks passed. Safe to deploy the StorageClass.${RESET}"
+        else
+            print "  ${GREEN}✔ All checks passed.${RESET} Deploy the Tenant Operator before the StorageClass."
+        fi
         exit 0
     else
         if [ -n "${csi_controller_deployed}" ] || [ -n "${csi_node_deployed}" ]; then

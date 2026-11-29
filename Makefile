@@ -243,12 +243,13 @@ deploy-storageclass: ##> Deploy a PanfsStorageClass, in TENANT_NAMESPACE or with
 status: ## Show what is deployed in the cluster now, and whether each part is ready
 	@scripts/status.sh
 
-# verify compares the images only with the settings that you give, never with the default CSI_IMAGE of this file.
+# verify compares the images only with the settings that you give, never with the default images of this file.
 VERIFY_CSI_IMAGE = $(if $(filter file,$(origin CSI_IMAGE)),,$(CSI_IMAGE))
+VERIFY_TENANT_OPERATOR_IMAGE = $(if $(filter file,$(origin TENANT_OPERATOR_IMAGE)),,$(TENANT_OPERATOR_IMAGE))
 
 .PHONY: verify
-verify: ## Check the health of the driver; with CSI_IMAGE, DFC_REGISTRY and DFC_VERSION, check its images too
-	@CSI_IMAGE='$(VERIFY_CSI_IMAGE)' bash tests/helper/lib/validate.sh
+verify: ## Check the health of the driver and the Tenant Operator, and their images when the image settings are set
+	@CSI_IMAGE='$(VERIFY_CSI_IMAGE)' TENANT_OPERATOR_IMAGE='$(VERIFY_TENANT_OPERATOR_IMAGE)' bash tests/helper/lib/validate.sh
 
 ## [Uninstall]
 
