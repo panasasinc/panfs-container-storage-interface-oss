@@ -12,11 +12,11 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# Everything is optional. In the namespace of a TenantNetwork, the defaults give a working StorageClass.
+# Everything is optional. In the namespace of a PanfsNetwork, the defaults give a working StorageClass.
 
-# -- Only for a realm that is reachable without a tenant network, in a namespace without a `TenantNetwork`:
+# -- Only for a realm that is reachable without a tenant network, in a namespace without a `PanfsNetwork`:
 # name of a Secret in the namespace of the release with the keys `api` and `token`, and optionally `ca_cert`.
-# Leave it empty in the namespace of a `TenantNetwork`: the operator uses the Secret of the `TenantNetwork`.
+# Leave it empty in the namespace of a `PanfsNetwork`: the operator uses the Secret of the `PanfsNetwork`.
 realmSecretName: ""
 
 # -- PanFS parameters of new volumes, for example `panfs.csi.vdura.com/layout`. Without them the defaults of the driver apply.
@@ -54,7 +54,7 @@ test:
   # -- How long the test waits for the phase `Ready`
   timeout: 120s
 
-# -- Check the cluster before anything is created: the namespace has a `TenantNetwork` that is `Ready` (for a new release),
+# -- Check the cluster before anything is created: the namespace has a `PanfsNetwork` that is `Ready` (for a new release),
 # or `realmSecretName` is set and it has none; the Secret exists with the keys `api` and `token`; and no other
 # StorageClass has the name of the release. The install stops with a message otherwise.
 # Helm reads these objects with your permissions.

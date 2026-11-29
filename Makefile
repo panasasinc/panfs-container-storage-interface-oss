@@ -390,7 +390,7 @@ uninstall-storageclass: ## Uninstall the PanFS CSI Storage Class
 	@printf "$(GREEN)Successfully uninstalled PanFS CSI Storage Class '$(STORAGE_CLASS_NAME)'$(RESET)\n\n"
 
 .PHONY: uninstall-tenant-operator
-uninstall-tenant-operator: ## Uninstall the PanFS Tenant Operator; delete the TenantNetworks and the PanfsStorageClasses first
+uninstall-tenant-operator: ## Uninstall the PanFS Tenant Operator; delete the PanfsNetworks and the PanfsStorageClasses first
 	@kubectl delete -f deploy/k8s/tenant-operator/panfs-tenant-operator.yaml --ignore-not-found
 	@printf "$(GREEN)Successfully uninstalled PanFS Tenant Operator$(RESET)\n\n"
 

@@ -9,21 +9,21 @@ The official CSI Driver for integrating **PanFS** storage with Container Orchest
 
 For more details on specific topics, refer to the following documents:
 
-| Document                                                    | Description                                                                                                                             |
-|:------------------------------------------------------------|:----------------------------------------------------------------------------------------------------------------------------------------|
-| [Overview](./docs/Overview.md)                              | Architecture of the driver: controller and node services, sidecars, KMM integration, and operational workflow                           |
-| [Usage Guide](./docs/Usage-Guide.md)                        | Deploying workloads with PanFS volumes: RWX/RWO deployments, StatefulSets, and static provisioning examples                             |
-| [Tenant Operator Guide](./docs/Tenant-Operator-Guide.md)    | Installing, checking and troubleshooting the PanFS Tenant operator, with diagrams of how the charts fit together                        |
-| [Tenant Guide](./docs/Tenant-Guide.md)                      | Putting nodes on the network of a PanFS tenant: deployment, checks, and troubleshooting of `TenantNetwork`                              |
-| [StorageClass Guide](./docs/StorageClass-Guide.md)          | Creating a StorageClass with `PanfsStorageClass`: deployment, checks, and troubleshooting from the claim to the mount                   |
-| [Tenant Operator](./charts/panfs-tenant-operator/Readme.md) | The operator of the `TenantNetwork` and `PanfsStorageClass` resources: tenant networks (VXLAN, VLAN), StorageClasses, status and events |
-| [Tenant Chart](./charts/panfs-tenant/Readme.md)             | Setting up one PanFS tenant with Helm: the Secret with the realm connection and the `TenantNetwork` in one release                      |
-| [StorageClass Chart](./charts/panfs-storageclass/Readme.md) | Creating a StorageClass with Helm: one `PanfsStorageClass` per release, and the PanFS volume parameters                                 |
-| [KMM](./docs/KMM.md)                                        | Installing and configuring the Kernel Module Management (KMM) engine to load the PanFS kernel module on worker nodes                    |
-| [SELinux](./docs/SELinux.md)                                | Configuring SELinux across the OS, container runtime, Kubernetes, and CSI driver layers                                                 |
-| [Upgrade](./docs/Upgrade.md)                                | Upgrading the CSI driver, KMM module, and StorageClass, including validation and rollback procedures                                    |
-| [Troubleshooting](./docs/Troubleshooting.md)                | Diagnosing and resolving common issues: installation, volume mounting, KMM, authentication, and networking                              |
-| [Diagnostic](./docs/Diagnostic.md)                          | Collecting diagnostic data to submit to VDURA Technical Support                                                                         |
+| Document                                                    | Description                                                                                                                            |
+|:------------------------------------------------------------|:---------------------------------------------------------------------------------------------------------------------------------------|
+| [Overview](./docs/Overview.md)                              | Architecture of the driver: controller and node services, sidecars, KMM integration, and operational workflow                          |
+| [Usage Guide](./docs/Usage-Guide.md)                        | Deploying workloads with PanFS volumes: RWX/RWO deployments, StatefulSets, and static provisioning examples                            |
+| [Tenant Operator Guide](./docs/Tenant-Operator-Guide.md)    | Installing, checking and troubleshooting the PanFS Tenant operator, with diagrams of how the charts fit together                       |
+| [Tenant Guide](./docs/Tenant-Guide.md)                      | Putting nodes on the network of a PanFS tenant: deployment, checks, and troubleshooting of `PanfsNetwork`                              |
+| [StorageClass Guide](./docs/StorageClass-Guide.md)          | Creating a StorageClass with `PanfsStorageClass`: deployment, checks, and troubleshooting from the claim to the mount                  |
+| [Tenant Operator](./charts/panfs-tenant-operator/Readme.md) | The operator of the `PanfsNetwork` and `PanfsStorageClass` resources: tenant networks (VXLAN, VLAN), StorageClasses, status and events |
+| [Tenant Chart](./charts/panfs-tenant/Readme.md)             | Setting up one PanFS tenant with Helm: the Secret with the realm connection and the `PanfsNetwork` in one release                      |
+| [StorageClass Chart](./charts/panfs-storageclass/Readme.md) | Creating a StorageClass with Helm: one `PanfsStorageClass` per release, and the PanFS volume parameters                                |
+| [KMM](./docs/KMM.md)                                        | Installing and configuring the Kernel Module Management (KMM) engine to load the PanFS kernel module on worker nodes                   |
+| [SELinux](./docs/SELinux.md)                                | Configuring SELinux across the OS, container runtime, Kubernetes, and CSI driver layers                                                |
+| [Upgrade](./docs/Upgrade.md)                                | Upgrading the CSI driver, KMM module, and StorageClass, including validation and rollback procedures                                   |
+| [Troubleshooting](./docs/Troubleshooting.md)                | Diagnosing and resolving common issues: installation, volume mounting, KMM, authentication, and networking                             |
+| [Diagnostic](./docs/Diagnostic.md)                          | Collecting diagnostic data to submit to VDURA Technical Support                                                                        |
 
 ## Contents
 
@@ -282,7 +282,7 @@ The PanFS Tenant operator runs once per cluster, in the namespace of the driver.
 
 | Resource            | What the operator does for it                                                 |
 |:--------------------|:------------------------------------------------------------------------------|
-| `TenantNetwork`     | Puts the nodes that you choose on the network of a tenant (step 4)            |
+| `PanfsNetwork`      | Puts the nodes that you choose on the network of a tenant (step 4)            |
 | `PanfsStorageClass` | Creates a StorageClass of the driver and gives the driver its Secret (step 5) |
 
 ```bash
@@ -298,7 +298,7 @@ Skip this step when the worker nodes already reach the mount address of the real
 
 A volume of a tenant is reachable only from the network of that tenant.
 The operator puts the nodes that you choose on that network, and it marks the nodes that are ready.
-For each tenant you create one small resource, a `TenantNetwork`, that names the Secret with the PanAPI address
+For each tenant you create one small resource, a `PanfsNetwork`, that names the Secret with the PanAPI address
 and the token of the tenant. You do not name the tenant: the operator reads it from the token.
 
 Two node labels are involved:
@@ -324,9 +324,9 @@ kubectl -n <TENANT_NAMESPACE> create secret generic <SECRET_NAME> \
 # Without a node selector in the next step, all nodes of the cluster are used, the control plane nodes included.
 kubectl label node <NODE_NAME> <LABEL_KEY>=<LABEL_VALUE>
 
-# Ask for the tenant network. In deploy/k8s/tenant-operator/template-tenantnetwork.yaml, replace <NAME>,
+# Ask for the tenant network. In deploy/k8s/tenant-operator/template-panfsnetwork.yaml, replace <NAME>,
 # <TENANT_NAMESPACE>, <SECRET_NAME>, <LABEL_KEY> and <LABEL_VALUE> first.
-kubectl apply -f deploy/k8s/tenant-operator/template-tenantnetwork.yaml
+kubectl apply -f deploy/k8s/tenant-operator/template-panfsnetwork.yaml
 ```
 
   * `<REALM_API>`: The PanAPI address of the PanFS realm: a host name (HTTPS is used) or a full `https://` or `http://` URL
@@ -342,8 +342,8 @@ so a host that poses as the realm can read the token. Use it for test realms onl
 ##### 4.2 Check the result
 
 ```bash
-kubectl get tenantnetworks -A
-kubectl -n <TENANT_NAMESPACE> describe tenantnetwork <NAME>
+kubectl get panfsnetworks -A
+kubectl -n <TENANT_NAMESPACE> describe panfsnetwork <NAME>
 ```
 
 ```text
@@ -353,7 +353,7 @@ acme        acme-network   acme     3       3       Ready   1m
 
 The phase must become `Ready`. The status lists every node with its state and its address on the tenant network,
 and the events say what happened on each node. A ready node has the label
-`panfs.vdura.com/tenant-network=<TENANT_NAMESPACE>`: the value is the namespace of the `TenantNetwork`.
+`panfs.vdura.com/tenant-network=<TENANT_NAMESPACE>`: the value is the namespace of the `PanfsNetwork`.
 
 ---
 
@@ -363,8 +363,8 @@ A StorageClass of the driver is a `PanfsStorageClass` resource. The operator cre
 of the resource. It fills in the provisioner and the references to the realm Secret, and it lets the CSI controller
 read the Secret.
 
-**With a tenant network**, create the resource in the namespace of the `TenantNetwork`. Only a name is required:
-the operator finds the `TenantNetwork` of the namespace and uses its Secret.
+**With a tenant network**, create the resource in the namespace of the `PanfsNetwork`. Only a name is required:
+the operator finds the `PanfsNetwork` of the namespace and uses its Secret.
 
 ```bash
 # In deploy/k8s/storage-class/template-panfsstorageclass.yaml, replace <STORAGE_CLASS_NAME> and <NAMESPACE>
@@ -375,7 +375,7 @@ kubectl apply -f deploy/k8s/storage-class/template-panfsstorageclass.yaml
 Every volume of this StorageClass is bound to the nodes where the tenant network works, so Kubernetes places
 every pod that uses the volume on a ready node. A workload needs no node selector.
 
-**Without a tenant network**, create a namespace and a Secret as in step 4.1, without the `TenantNetwork`.
+**Without a tenant network**, create a namespace and a Secret as in step 4.1, without the `PanfsNetwork`.
 In the template, also remove the `#` before `realmSecretName` and replace `<SECRET_NAME>`.
 The volumes are then not bound to nodes.
 
@@ -416,10 +416,10 @@ The fields and the status are described in the
 ##### With Helm
 
 Three charts do steps 3 to 5: the [operator chart](./charts/panfs-tenant-operator/Readme.md), installed once;
-the [tenant chart](./charts/panfs-tenant/Readme.md), one release per tenant, which creates the Secret and the `TenantNetwork`;
+the [tenant chart](./charts/panfs-tenant/Readme.md), one release per tenant, which creates the Secret and the `PanfsNetwork`;
 and the [StorageClass chart](./charts/panfs-storageclass/Readme.md), one release per StorageClass.
 The tenant chart and the StorageClass chart check first that the operator is installed. The StorageClass chart
-also checks its namespace: the `TenantNetwork` must be `Ready`, and its Secret must exist.
+also checks its namespace: the `PanfsNetwork` must be `Ready`, and its Secret must exist.
 The name of a StorageClass release is the name of the StorageClass.
 
 ```bash
@@ -434,7 +434,7 @@ helm upgrade --install <TENANT_NAMESPACE> charts/panfs-tenant \
     --set nodeSelector.<LABEL_KEY>=<LABEL_VALUE>
 
 # The StorageClass chart installs only when the tenant network is Ready
-kubectl -n <TENANT_NAMESPACE> wait tenantnetwork/<TENANT_NAMESPACE> \
+kubectl -n <TENANT_NAMESPACE> wait panfsnetwork/<TENANT_NAMESPACE> \
     --for=jsonpath='{.status.phase}'=Ready --timeout=5m
 
 helm upgrade --install <STORAGE_CLASS_NAME> charts/panfs-storageclass \
@@ -446,7 +446,7 @@ helm test <STORAGE_CLASS_NAME> --namespace <TENANT_NAMESPACE>
 
 With an `https://` address, the operator and the node pods check the certificate of the realm. For a certificate
 that is signed by a private CA, add `--set-file realm.caCert=ca.pem`. For a realm whose certificate cannot be
-verified at all, for example because it has no subject alternative name, the `TenantNetwork` shows the phase `Error`
+verified at all, for example because it has no subject alternative name, the `PanfsNetwork` shows the phase `Error`
 with the reason and a hint. Switch the check off then:
 
 ```bash
@@ -499,14 +499,14 @@ Before deleting the driver, you must ensure no running applications are actively
 
 ### Remove the StorageClasses, the Tenant Networks and the Operator
 
-Delete every `PanfsStorageClass` and every `TenantNetwork` while the operator runs, and a `TenantNetwork` before
-the Secret that it names. The delete of a `TenantNetwork` waits until the pods have taken the nodes off the tenant
+Delete every `PanfsStorageClass` and every `PanfsNetwork` while the operator runs, and a `PanfsNetwork` before
+the Secret that it names. The delete of a `PanfsNetwork` waits until the pods have taken the nodes off the tenant
 network: the ready label and the tenant interface are removed, and the nodes are detached from the subnet in the realm.
 
 ```bash
 # Per namespace: the StorageClasses first, then the network, then the Secret with the realm credentials
 kubectl -n <NAMESPACE> delete panfsstorageclass --all
-kubectl -n <NAMESPACE> delete tenantnetwork --all
+kubectl -n <NAMESPACE> delete panfsnetwork --all
 kubectl -n <NAMESPACE> delete secret <SECRET_NAME>
 
 # After the last one: the operator and the two resource definitions
@@ -515,7 +515,7 @@ kubectl delete -f deploy/k8s/tenant-operator/panfs-tenant-operator.yaml
 
 With Helm, uninstall the StorageClass releases and the tenant releases first, then the operator release, and delete
 the resource definitions, which Helm does not remove:
-`kubectl delete crd tenantnetworks.panfs.vdura.com panfsstorageclasses.panfs.vdura.com`.
+`kubectl delete crd panfsnetworks.panfs.vdura.com panfsstorageclasses.panfs.vdura.com`.
 
 A StorageClass that was created without the operator, from a plain manifest of an earlier version, is deleted
 with that manifest: `kubectl delete -f <your-storage-class-manifest>.yaml`.

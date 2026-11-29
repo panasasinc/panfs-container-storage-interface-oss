@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# Image of panfs-tenant-operator: the PanFS tenant operator, which serves the TenantNetwork and the PanfsStorageClass
+# Image of panfs-tenant-operator: the PanFS tenant operator, which serves the PanfsNetwork and the PanfsStorageClass
 # resources. The pods that it creates on the nodes of a tenant network run the same image.
 
 # Set the Go version to use (default: 1.27)
@@ -50,7 +50,7 @@ ARG GIT_COMMIT
 
 # OCI labels for Open Container Initiative compliance
 LABEL org.opencontainers.image.title="PanFS Tenant Operator" \
-      org.opencontainers.image.description="Serves the TenantNetwork and PanfsStorageClass resources and puts Kubernetes nodes on the network of a PanFS tenant" \
+      org.opencontainers.image.description="Serves the PanfsNetwork and PanfsStorageClass resources and puts Kubernetes nodes on the network of a PanFS tenant" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.created="${BUILD_DATE}" \
       org.opencontainers.image.revision="${GIT_COMMIT}" \

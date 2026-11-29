@@ -14,7 +14,7 @@
   # limitations under the License.
 */}}
 {{- /*
-  "helm test <release>" runs the pod below: it waits until the TenantNetwork of the release is Ready.
+  "helm test <release>" runs the pod below: it waits until the PanfsNetwork of the release is Ready.
   The pod is a test hook, so the install does not start it. Its ServiceAccount and its permission are plain
   resources of the release: a hook resource is not removed by "helm uninstall", and these three must not stay behind.
 */}}
@@ -35,7 +35,7 @@ metadata:
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2025 VDURA Inc.
 
-# The test pod may read the TenantNetwork of this release, and nothing else
+# The test pod may read the PanfsNetwork of this release, and nothing else
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
@@ -46,7 +46,7 @@ metadata:
     product: com.vdura.csi.panfs
 rules:
   - apiGroups: ["panfs.vdura.com"]
-    resources: ["tenantnetworks"]
+    resources: ["panfsnetworks"]
     resourceNames: ["{{ .Release.Name }}"]
     verbs: ["get", "list", "watch"]
 ---
@@ -73,7 +73,7 @@ roleRef:
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2025 VDURA Inc.
 
-# Test pod: passes when the TenantNetwork {{ .Release.Name }} reaches the phase Ready in time.
+# Test pod: passes when the PanfsNetwork {{ .Release.Name }} reaches the phase Ready in time.
 # A pod that passed is deleted; a pod that failed stays until the next test, so that its log can be read.
 apiVersion: v1
 kind: Pod
@@ -102,7 +102,7 @@ spec:
         - kubectl
         - wait
         - --namespace={{ .Release.Namespace }}
-        - tenantnetwork/{{ .Release.Name }}
+        - panfsnetwork/{{ .Release.Name }}
         - --for=jsonpath={.status.phase}=Ready
         - --timeout={{ .Values.test.timeout }}
       securityContext:

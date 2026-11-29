@@ -382,12 +382,12 @@ Only on a cluster with the PanFS Tenant operator. The script collects the same i
 
 ```bash
 # Resource definitions, the operator and its log
-kubectl get crd tenantnetworks.panfs.vdura.com panfsstorageclasses.panfs.vdura.com
+kubectl get crd panfsnetworks.panfs.vdura.com panfsstorageclasses.panfs.vdura.com
 kubectl -n csi-panfs logs deployment/panfs-tenant-operator --tail=2000
 
 # Tenant networks: phase, nodes, events, and the logs of the node pods
-kubectl get tenantnetworks -A -o wide
-kubectl -n <TENANT_NAMESPACE> describe tenantnetwork <NAME>
+kubectl get panfsnetworks -A -o wide
+kubectl -n <TENANT_NAMESPACE> describe panfsnetwork <NAME>
 kubectl -n <TENANT_NAMESPACE> logs -l panfs.vdura.com/tenant-network-name=<NAME> --prefix --tail=300
 kubectl get nodes --label-columns panfs.vdura.com/tenant,panfs.vdura.com/tenant-network
 

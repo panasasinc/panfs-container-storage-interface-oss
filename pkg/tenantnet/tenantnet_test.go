@@ -440,7 +440,7 @@ func TestReconcilerReportsEventsAndNodeAnnotations(t *testing.T) {
 	api := &fakeAPI{network: &panapi.TenantNetwork{TenantName: "acme", SubnetID: "s1", Directors: []string{"192.168.0.2"}}}
 	run := &fakeRunner{outputs: map[string]string{readLinks: matchingLink, readFDB: matchingFDB}}
 	r, kube := newTestReconciler(t, api, run)
-	r.Events = NewTenantNetworkEvents(kube, "tenant-ns", "acme", "uid-1", "panfs-tenant-network", "node-1", r.Log)
+	r.Events = NewPanfsNetworkEvents(kube, "tenant-ns", "acme", "uid-1", "panfs-tenant-network", "node-1", r.Log)
 	annotations := func() map[string]string {
 		node, err := kube.CoreV1().Nodes().Get(ctx, "node-1", metav1.GetOptions{})
 		require.NoError(t, err)
@@ -457,7 +457,7 @@ func TestReconcilerReportsEventsAndNodeAnnotations(t *testing.T) {
 
 	events, err := kube.CoreV1().Events("tenant-ns").List(ctx, metav1.ListOptions{})
 	require.NoError(t, err)
-	assert.Equal(t, TenantNetworkKind, events.Items[0].InvolvedObject.Kind)
+	assert.Equal(t, PanfsNetworkKind, events.Items[0].InvolvedObject.Kind)
 	assert.Equal(t, "acme", events.Items[0].InvolvedObject.Name)
 	assert.Equal(t, "node-1", events.Items[0].Source.Host)
 
@@ -529,7 +529,7 @@ func TestReconcilerWarnsAboutAStartingNodeOnlyAfterASecondFailure(t *testing.T) 
 		failures: map[string]error{"ping": errors.New("timeout")},
 	}
 	r, kube := newTestReconciler(t, api, run)
-	r.Events = NewTenantNetworkEvents(kube, "tenant-ns", "acme", "uid-1", "panfs-tenant-network", "node-1", r.Log)
+	r.Events = NewPanfsNetworkEvents(kube, "tenant-ns", "acme", "uid-1", "panfs-tenant-network", "node-1", r.Log)
 
 	// The first check of a new interface often fails: no warning yet.
 	r.step(ctx)
@@ -684,7 +684,7 @@ func TestReconcilerOnAVLANSegment(t *testing.T) {
 	api := &vlanAPI{fakeAPI{network: &panapi.TenantNetwork{TenantName: "acme", SubnetID: "s1", Directors: []string{"192.168.0.2"}}}}
 	run := &fakeRunner{outputs: map[string]string{readLinks: hostLinks}}
 	r, kube := newTestReconciler(t, api, run)
-	r.Events = NewTenantNetworkEvents(kube, "tenant-ns", "acme", "uid-1", "panfs-tenant-network", "node-1", r.Log)
+	r.Events = NewPanfsNetworkEvents(kube, "tenant-ns", "acme", "uid-1", "panfs-tenant-network", "node-1", r.Log)
 
 	// The node becomes ready through a VLAN interface, and it reports the interface like on a VXLAN segment.
 	r.step(ctx)

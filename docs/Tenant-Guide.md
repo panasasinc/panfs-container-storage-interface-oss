@@ -17,7 +17,7 @@
 # PanFS Tenant: Deployment and Troubleshooting
 
 A volume of a PanFS tenant is reachable only from the network of that tenant. This guide explains how to put the
-nodes of a Kubernetes cluster on that network with a `TenantNetwork`, how to check the result, and what to do when a
+nodes of a Kubernetes cluster on that network with a `PanfsNetwork`, how to check the result, and what to do when a
 node does not become ready.
 
 Before you start, install the [PanFS Tenant operator](Tenant-Operator-Guide.md). After the tenant is ready, create
@@ -43,7 +43,7 @@ A tenant lives in a namespace of its own and needs two objects there:
 
 - a **Secret** with the PanAPI address of the realm and the service account token of the tenant (keys `api` and
   `token`, and optionally `ca_cert`);
-- a **TenantNetwork** that names the Secret and selects the nodes of the tenant.
+- a **PanfsNetwork** that names the Secret and selects the nodes of the tenant.
 
 The chart [`panfs-tenant`](../charts/panfs-tenant/Readme.md) creates both in one Helm release.
 
@@ -51,7 +51,7 @@ The chart [`panfs-tenant`](../charts/panfs-tenant/Readme.md) creates both in one
 graph TD
     subgraph ns [Namespace of the tenant, for example acme]
         SEC[Secret acme<br/>api, token]
-        TN[TenantNetwork acme<br/>realmSecretName: acme<br/>nodeSelector: panfs.vdura.com/tenant=acme]
+        TN[PanfsNetwork acme<br/>realmSecretName: acme<br/>nodeSelector: panfs.vdura.com/tenant=acme]
         DS[DaemonSet panfs-tenant-network-acme<br/>created by the operator]
     end
 
@@ -82,7 +82,7 @@ sequenceDiagram
     participant POD as Node pod
     participant N as Node
 
-    U->>OP: create Secret and TenantNetwork
+    U->>OP: create Secret and PanfsNetwork
     OP->>API: which tenant owns this token?
     API-->>OP: tenant acme
     OP->>OP: create DaemonSet panfs-tenant-network-acme
@@ -100,7 +100,7 @@ sequenceDiagram
 The pod repeats its checks every 30 seconds (`interval`). When the director stops answering, the pod removes the
 ready label, and Kubernetes places no new pod with a tenant volume on that node.
 
-The phase of a `TenantNetwork`:
+The phase of a `PanfsNetwork`:
 
 ```mermaid
 stateDiagram-v2
@@ -130,8 +130,8 @@ stateDiagram-v2
 
 - **The image pull secret**, when the operator image is in a private registry, exists in the namespace of the tenant
   with the name the operator chart was given in `imagePullSecrets`.
-- **One namespace, one `TenantNetwork`; one node, one tenant.** The operator refuses a second `TenantNetwork` in a
-  namespace, a second `TenantNetwork` for the same tenant, and two `TenantNetwork` resources that select one node.
+- **One namespace, one `PanfsNetwork`; one node, one tenant.** The operator refuses a second `PanfsNetwork` in a
+  namespace, a second `PanfsNetwork` for the same tenant, and two `PanfsNetwork` resources that select one node.
 - **Calico is pinned to the node address.** With its default address detection, Calico can move a node to its new
   tenant address, and the network between the nodes then fails. Do this once per cluster, before the first tenant:
 
@@ -161,7 +161,7 @@ helm upgrade --install <TENANT_NAMESPACE> charts/panfs-tenant \
     --set 'nodeSelector.panfs\.vdura\.com/tenant=<TENANT_NAMESPACE>'
 ```
 
-The chart checks before it creates anything: the operator is installed, and the namespace has no `TenantNetwork` of
+The chart checks before it creates anything: the operator is installed, and the namespace has no `PanfsNetwork` of
 another release. With `existingSecret`, it also checks that the Secret exists and has the keys `api` and `token`.
 
 Options for the realm connection:
@@ -172,7 +172,7 @@ Options for the realm connection:
 | a private CA signed the realm certificate              | `--set-file realm.caCert=ca.pem`                                      |
 | the certificate cannot be verified at all (test realm) | `--set realm.insecureSkipTLSVerify=true`                              |
 
-Without Helm, apply a Secret and the template `deploy/k8s/tenant-operator/template-tenantnetwork.yaml`; see the
+Without Helm, apply a Secret and the template `deploy/k8s/tenant-operator/template-panfsnetwork.yaml`; see the
 [manifests readme](../deploy/k8s/Readme.md).
 
 ### 3. Wait until the tenant is ready
@@ -181,13 +181,13 @@ Without Helm, apply a Secret and the template `deploy/k8s/tenant-operator/templa
 helm test <TENANT_NAMESPACE> --namespace <TENANT_NAMESPACE>
 ```
 
-The test passes when the `TenantNetwork` reaches the phase `Ready`, and fails after 300 seconds otherwise.
+The test passes when the `PanfsNetwork` reaches the phase `Ready`, and fails after 300 seconds otherwise.
 
 ## Check the tenant
 
 ```bash
-kubectl get tenantnetworks --all-namespaces -o wide
-kubectl -n <TENANT_NAMESPACE> describe tenantnetwork <NAME>
+kubectl get panfsnetworks --all-namespaces -o wide
+kubectl -n <TENANT_NAMESPACE> describe panfsnetwork <NAME>
 kubectl get nodes --label-columns panfs.vdura.com/tenant,panfs.vdura.com/tenant-network
 ```
 
@@ -229,14 +229,14 @@ The status lists every node with its state and its address on the tenant network
 Start with the status, the events and the logs of the node pods:
 
 ```bash
-kubectl -n <TENANT_NAMESPACE> describe tenantnetwork <NAME>
+kubectl -n <TENANT_NAMESPACE> describe panfsnetwork <NAME>
 kubectl -n <TENANT_NAMESPACE> get pods -o wide
 kubectl -n <TENANT_NAMESPACE> logs -l panfs.vdura.com/tenant-network-name=<NAME> --tail=30
 ```
 
 ```mermaid
 flowchart TD
-    A{Phase of the<br/>TenantNetwork?} -->|none| B[The operator does not run:<br/>see the Tenant Operator Guide]
+    A{Phase of the<br/>PanfsNetwork?} -->|none| B[The operator does not run:<br/>see the Tenant Operator Guide]
     A -->|Error| C[Read the message and the<br/>Warning events: wrong Secret,<br/>PanAPI error, conflict]
     A -->|Pending| D{Do the node pods run?}
     D -->|no| E[Image pull, Pod Security,<br/>node selector matches no node]
@@ -250,7 +250,7 @@ flowchart TD
 | Message of the chart                                                        | Fix                                                        |
 |:----------------------------------------------------------------------------|:-----------------------------------------------------------|
 | `The PanFS Tenant operator is not installed in this cluster`                | install the operator first                                 |
-| `Namespace "<ns>" has the TenantNetwork "<name>" already`                   | use another namespace, or upgrade the release that owns it |
+| `Namespace "<ns>" has the PanfsNetwork "<name>" already`                    | use another namespace, or upgrade the release that owns it |
 | `The Secret "<name>", which the value existingSecret names, does not exist` | create the Secret with the keys `api` and `token`          |
 | `The Secret "<name>" ... has no key "api"`                                  | add the keys `api` and `token` to the Secret               |
 | `Installation into the 'default' namespace is not permitted`                | pass `--namespace`                                         |
@@ -263,8 +263,8 @@ The message in the status and the `Warning` events name the cause:
 |:----------------------|:---------------------------------------------------------------|:----------------------------------------------------------------|
 | `SecretNotFound`      | the Secret is missing, or has no key `api` or `token`          | create or fix the Secret named in `spec.realmSecretName`        |
 | `PanAPIError`         | PanAPI refused the token, or cannot be reached                 | check the address and the token; see the certificate case below |
-| `TenantAlreadyServed` | another `TenantNetwork` serves the same tenant                 | keep one `TenantNetwork` per tenant                             |
-| `NodeSelectorOverlap` | a selected node belongs to another `TenantNetwork`             | give each tenant its own nodes                                  |
+| `TenantAlreadyServed` | another `PanfsNetwork` serves the same tenant                  | keep one `PanfsNetwork` per tenant                              |
+| `NodeSelectorOverlap` | a selected node belongs to another `PanfsNetwork`              | give each tenant its own nodes                                  |
 | `InvalidSpec`         | a field is not valid: interval, interface name, zone, selector | fix the field the message names                                 |
 
 **The realm certificate cannot be verified.** The message ends with `Hint: the certificate of the realm cannot be
@@ -323,7 +323,7 @@ kubectl delete node <NODE_NAME>
 
 ### The ready label stays on a node after the tenant is gone
 
-The operator removes ready labels whose namespace has no `TenantNetwork` any more, in its next pass. If the operator
+The operator removes ready labels whose namespace has no `PanfsNetwork` any more, in its next pass. If the operator
 is not installed any more, remove the label by hand:
 
 ```bash

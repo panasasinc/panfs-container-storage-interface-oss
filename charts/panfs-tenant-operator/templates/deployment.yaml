@@ -16,8 +16,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2025 VDURA Inc.
 
-# Deployment of the PanFS Tenant operator: one pod that watches the TenantNetwork and the PanfsStorageClass resources.
-# The operator itself creates the node pods later, as one DaemonSet per TenantNetwork, in the namespace of that resource.
+# Deployment of the PanFS Tenant operator: one pod that watches the PanfsNetwork and the PanfsStorageClass resources.
+# The operator itself creates the node pods later, as one DaemonSet per PanfsNetwork, in the namespace of that resource.
 apiVersion: apps/v1
 kind: Deployment
 metadata:

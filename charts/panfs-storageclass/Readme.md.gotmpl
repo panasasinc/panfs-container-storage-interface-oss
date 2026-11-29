@@ -47,22 +47,22 @@ see the [operator documentation](../panfs-tenant-operator/Readme.md#resources-cr
   The chart checks this before it creates anything, and it stops with a message when the operator is missing.
   The check looks for the resource kind `PanfsStorageClass`, so it proves that the operator chart is installed,
   not that the operator pod runs at this moment.
-- **The namespace has a `TenantNetwork`**, for example from the [tenant chart](../panfs-tenant/Readme.md).
+- **The namespace has a `PanfsNetwork`**, for example from the [tenant chart](../panfs-tenant/Readme.md).
   The operator finds it: a namespace holds the network of one tenant. For a realm that is reachable without
   a tenant network, set `realmSecretName` instead; see [Realm without a tenant network](#realm-without-a-tenant-network).
 - **The chart checks the namespace before it creates anything**, with the rules of the operator, and it stops
   with a message when one fails:
 
-| The namespace has  | `realmSecretName` | The install                                                        |
-|:-------------------|:------------------|:-------------------------------------------------------------------|
-| a `TenantNetwork`  | not set           | goes on when the `TenantNetwork` is `Ready` and its Secret exists  |
-| a `TenantNetwork`  | set               | stops: the volumes would not be bound to the nodes of the tenant   |
-| no `TenantNetwork` | set               | goes on when that Secret exists                                    |
-| no `TenantNetwork` | not set           | stops: install the tenant chart first, or pass the right namespace |
+| The namespace has | `realmSecretName` | The install                                                        |
+|:------------------|:------------------|:-------------------------------------------------------------------|
+| a `PanfsNetwork`  | not set           | goes on when the `PanfsNetwork` is `Ready` and its Secret exists   |
+| a `PanfsNetwork`  | set               | stops: the volumes would not be bound to the nodes of the tenant   |
+| no `PanfsNetwork` | set               | goes on when that Secret exists                                    |
+| no `PanfsNetwork` | not set           | stops: install the tenant chart first, or pass the right namespace |
 
-  The Secret must have the keys `api` and `token`. The phase of the `TenantNetwork` counts only for a new release:
+  The Secret must have the keys `api` and `token`. The phase of the `PanfsNetwork` counts only for a new release:
   an upgrade does not stop while a node of the tenant restarts. Helm reads these objects with your permissions,
-  so you need to read the `TenantNetwork` resources and that Secret in the namespace.
+  so you need to read the `PanfsNetwork` resources and that Secret in the namespace.
   Set `checkNamespace=false` to install first and let the operator report the state in the status of the resource.
 - **The name of the release is free:** a StorageClass has no namespace, so its name must be unique in the cluster.
   The chart checks this too: the install stops when a StorageClass with that name exists and the operator
@@ -72,7 +72,7 @@ see the [operator documentation](../panfs-tenant-operator/Readme.md#resources-cr
 
 ### 1. Install a release in the namespace of the tenant
 
-No value is needed in the namespace of a `TenantNetwork`:
+No value is needed in the namespace of a `PanfsNetwork`:
 
 ```bash
 helm upgrade --install acme-storage ./ --namespace acme
@@ -110,7 +110,7 @@ see [Changing a PanfsStorageClass](../panfs-tenant-operator/Readme.md#changing-a
 
 #### Realm without a tenant network
 
-When the nodes reach the realm without a tenant network, the namespace has no `TenantNetwork`.
+When the nodes reach the realm without a tenant network, the namespace has no `PanfsNetwork`.
 The chart does not create the Secret. Create it first, with the keys `api` and `token`, and optionally `ca_cert`:
 
 ```bash
@@ -138,7 +138,7 @@ kubectl -n acme describe panfsstorageclass acme-storage
 kubectl get storageclass acme-storage
 ```
 
-The phase must become `Ready`. The phase `Pending` means that the `TenantNetwork` is not ready yet.
+The phase must become `Ready`. The phase `Pending` means that the `PanfsNetwork` is not ready yet.
 The status and the events are described in the [operator documentation](../panfs-tenant-operator/Readme.md#status).
 
 ### Testing the release
