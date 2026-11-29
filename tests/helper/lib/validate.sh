@@ -269,7 +269,12 @@ print "\n${BOLD}Validation Status:${RESET}"
 if [ "$errors" -eq 0 ]; then
     if [ -n "${csi_controller_deployed}" ] && [ -n "${csi_node_deployed}" ]; then
         if [ -n "${operator_deployed}" ]; then
-            print "  ${GREEN}✔ All checks passed. Safe to deploy the StorageClass.${RESET}"
+            storage_classes="$(kubectl get panfsstorageclasses --all-namespaces --no-headers 2>/dev/null | grep -c .)"
+            if [ "${storage_classes}" -gt 0 ]; then
+                print "  ${GREEN}✔ All checks passed.${RESET} PanfsStorageClasses in the cluster: ${storage_classes}."
+            else
+                print "  ${GREEN}✔ All checks passed. Safe to deploy the StorageClass.${RESET}"
+            fi
         else
             print "  ${GREEN}✔ All checks passed.${RESET} Deploy the Tenant Operator before the StorageClass."
         fi
