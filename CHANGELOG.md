@@ -38,6 +38,8 @@ the [compatibility matrix](README.md#compatibility) lists them, but this reposit
   `deploy-csi-all`, `deploy-csi-driver`, `uninstall-csi-all` and `uninstall-csi-driver`. `make help` shows the steps
   of `deploy-csi-all` and `uninstall-csi-all` as a tree under them.
 - `make build` also builds the PanFS Tenant Operator image (`build-tenant-operator-image`).
+- `make verify` no longer needs `DFC_VERSION` and `DFC_REGISTRY`. It checks the health of the driver, and compares
+  the images only when `CSI_IMAGE`, `DFC_REGISTRY` and `DFC_VERSION` are set.
 - `make status` shows what is deployed in the cluster: cert-manager, the KMM engine, the driver, the DFC kernel
   module, the PanFS Tenant Operator, every `PanfsNetwork` and `PanfsStorageClass`, and the volumes of the driver.
 - The `Makefile` targets `deploy-k8s-prereq` (Certificate Manager, then the KMM engine) and `uninstall-k8s-prereq`
@@ -107,7 +109,7 @@ the [compatibility matrix](README.md#compatibility) lists them, but this reposit
   runs, and succeed when a part is already absent.
 - The deploy and uninstall logic of the `Makefile` is in the scripts `scripts/driver.sh`, `scripts/tenant-operator.sh`,
   `scripts/tenant.sh` and `scripts/storageclass.sh`, with the commands `info`, `check`, `deploy` and `uninstall`.
-  `make info` prints and checks the settings of every part.
+  Every deploy target prints and checks its settings before it changes the cluster.
 - The GitHub workflows build, scan, release and clean up the image `panfs-tenant-operator` next to the driver image,
   and the deploy workflow installs the operator before it creates the StorageClass.
 - The controller reads the mount address (`rmlist`) of the tenant network from PanAPI and passes it to the node.
@@ -124,7 +126,9 @@ the [compatibility matrix](README.md#compatibility) lists them, but this reposit
 - The `Makefile` targets `deploy-driver-info`, `deploy-storageclass-info`, `deploy-driver-ns-prereq`,
   `deploy-driver-with-helm`, `deploy-driver-with-manifest`, `deploy-storageclass-with-helm`,
   and `deploy-storageclass-with-manifest`. `deploy-csi-driver` and `deploy-storageclass`
-  choose Helm or the manifest with `USE_HELM`, and `make info` prints the settings.
+  choose Helm or the manifest with `USE_HELM`, and print their settings themselves.
+- The `Makefile` targets `info`, which printed only the settings, and `validate`, which was another name for `verify`.
+  Use `make status` to see what is deployed, and `make verify` to check the health of the driver.
 - **Breaking:** volume encryption. The parameter `panfs.csi.vdura.com/encryption`, the Secret key `kmip_config_data`
   and the encryption guide are removed, because PanAPI has no encryption setting for a volume.
 - The parameters `panfs.csi.vdura.com/description` and `panfs.csi.vdura.com/recovery`. The driver rejects them;
