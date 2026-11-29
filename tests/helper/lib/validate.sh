@@ -291,6 +291,33 @@ if [ -n "${operator_deployed}" ] && kubectl get crd panfsnetworks.panfs.vdura.co
     fi
 fi
 
+## PanfsStorageClasses
+# Every PanfsStorageClass must be Ready, which means that the operator created its StorageClass. The description shows
+# the parameters, the PanfsNetwork it uses and the events of the operator.
+if [ -n "${operator_deployed}" ] && kubectl get crd panfsstorageclasses.panfs.vdura.com >/dev/null 2>&1; then
+    print "\n${BOLD}PanfsStorageClasses...${RESET}"
+    print "\n  Checks:\n"
+    psc_list=$(kubectl get panfsstorageclasses --all-namespaces -o jsonpath='{range .items[*]}{.metadata.namespace} {.metadata.name} {.status.phase}{"\n"}{end}' 2>/dev/null)
+    if [ -z "${psc_list}" ]; then
+        print "    ${YELLOW}⚠ No PanfsStorageClass found. Deploy one with make deploy-storageclass.${RESET}"
+    else
+        while read -r psc_ns psc_name phase; do
+            if [ "${phase}" = "Ready" ]; then
+                print "    ${GREEN}✔ PanfsStorageClass ${psc_ns}/${psc_name} is Ready${RESET}"
+            else
+                print "    ${RED}✘ PanfsStorageClass ${psc_ns}/${psc_name} is ${phase:-not ready}${RESET}"
+                errors=$((errors+1))
+            fi
+        done <<<"${psc_list}"
+
+        print "\n  Details:"
+        while read -r psc_ns psc_name _; do
+            print "\n    PanfsStorageClass ${psc_ns}/${psc_name}:"
+            kubectl describe panfsstorageclass -n "${psc_ns}" "${psc_name}" 2>&1 | sed 's/^/      /'
+        done <<<"${psc_list}"
+    fi
+fi
+
 ## Final verdict
 print "\n${BOLD}Validation Status:${RESET}"
 if [ "$errors" -eq 0 ]; then
