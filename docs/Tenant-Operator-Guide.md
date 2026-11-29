@@ -234,6 +234,9 @@ resource definitions.
 
 ## Troubleshooting
 
+From a checkout of this repository, `make status` shows in one table which parts of the stack are deployed and
+whether each is ready, followed by every `PanfsNetwork` and `PanfsStorageClass`. It only reads the cluster.
+
 Start with the health check and these four commands. They answer most questions.
 
 ```bash

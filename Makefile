@@ -239,6 +239,10 @@ deploy-storageclass: ##> Deploy a PanfsStorageClass, in TENANT_NAMESPACE or with
 
 ## [Troubleshooting]
 
+.PHONY: status
+status: ## Show what is deployed in the cluster now, and whether each part is ready
+	@scripts/status.sh
+
 .PHONY: info
 info: ## Display the settings of every part, and check them
 	@scripts/driver.sh info
