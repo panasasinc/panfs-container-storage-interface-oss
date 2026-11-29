@@ -205,13 +205,6 @@ deploy-kmm-engine: deploy-cert-manager ##> Deploy Kernel Module Management Engin
 # USE_HELM=true and the manifests otherwise; an uninstall uses Helm exactly when the part has a Helm release.
 # A target marked with "##>" is a step of the target above it; `make help` prints it indented under that target.
 
-.PHONY: info
-info: ## Display the settings of every part, and check them
-	@scripts/driver.sh info
-	@scripts/tenant-operator.sh info
-	@scripts/tenant.sh info
-	@scripts/storageclass.sh info
-
 .PHONY: deploy-csi-all
 deploy-csi-all: ## Check every setting, then deploy these four parts in this order
 	@scripts/driver.sh check
@@ -240,6 +233,13 @@ deploy-storageclass: ##> Deploy a PanfsStorageClass, in TENANT_NAMESPACE or with
 	@scripts/storageclass.sh deploy
 
 ## [Troubleshooting]
+
+.PHONY: info
+info: ## Display the settings of every part, and check them
+	@scripts/driver.sh info
+	@scripts/tenant-operator.sh info
+	@scripts/tenant.sh info
+	@scripts/storageclass.sh info
 
 .PHONY: validate verify
 validate: verify           ## Alias for verify
