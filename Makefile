@@ -27,7 +27,11 @@ BOLD=\033[1m
 help:
 	@printf "$(BOLD)Please specify the target to build, deploy, or manage the PanFS CSI Driver and its components:$(RESET)\n\n"
 	@printf "$(BOLD)Usage:$(RESET)\n\n"
+	@printf "  export $(BLUE)<VARIABLE>$(RESET)=<value> ...\n"
 	@printf "  make $(BLUE)<targets>$(RESET)\n\n"
+	@printf "  Or set the variables for one command only:\n\n"
+	@printf "  make $(BLUE)<targets>$(RESET) $(BLUE)<VARIABLE>$(RESET)=<value> ...\n\n"
+	@printf "  The variables are listed under Environment Variables below.\n\n"
 	@printf "$(BOLD)Targets:$(RESET)\n"
 	@awk -v bold='$(BOLD)' -v blue='$(BLUE)' -v reset='$(RESET)' -f scripts/make-help.awk Makefile
 	@printf "\n$(BOLD)Environment Variables:$(RESET)\n"
