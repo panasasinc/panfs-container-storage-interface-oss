@@ -91,7 +91,7 @@ compile-driver-bin: ## Compile the PanFS CSI Driver binary
 	@printf "$(GREEN)Successfully compiled PanFS CSI Driver binary$(RESET)\n\n"
 
 .PHONY: build
-build: build-driver-image build-dfc-image ## Build the images of the driver and the stub DFC
+build: build-driver-image build-tenant-operator-image build-dfc-image ## Build the images of the driver, the Tenant Operator and the stub DFC
 
 APP_VERSION ?= $(shell git describe --tags --always --dirty)
 BUILD_DATE ?= $(shell date -u +'%Y-%m-%dT%H:%M:%SZ')
@@ -109,18 +109,8 @@ build-driver-image: ##> Build the PanFS CSI Driver image as CSI_IMAGE
 		.
 	@printf "$(GREEN)Successfully built PanFS CSI Driver Docker image: $(CSI_IMAGE)$(RESET)\n\n"
 
-.PHONY: build-dfc-image
-build-dfc-image: ##> Build the stub DFC image (a test kernel module) as DFC_IMAGE
-	@printf "$(BOLD)Building the stub DFC image...$(RESET)\n"
-	@if [ -z "$(DFC_IMAGE)" ]; then \
-		printf "$(RED)DFC_IMAGE is not set$(RESET)\n"; \
-		exit 1; \
-	fi
-	docker build -t $(DFC_IMAGE) -f dfc/Dockerfile.stub dfc/
-	@printf "$(GREEN)Successfully built the stub DFC image: $(DFC_IMAGE)$(RESET)\n\n"
-
 .PHONY: build-tenant-operator-image
-build-tenant-operator-image: ## Build the PanFS Tenant Operator image as TENANT_OPERATOR_IMAGE
+build-tenant-operator-image: ##> Build the PanFS Tenant Operator image as TENANT_OPERATOR_IMAGE
 	@if [ -z "$(TENANT_OPERATOR_IMAGE)" ]; then \
 		printf "$(RED)TENANT_OPERATOR_IMAGE is not set$(RESET)\n"; \
 		exit 1; \
@@ -134,6 +124,16 @@ build-tenant-operator-image: ## Build the PanFS Tenant Operator image as TENANT_
 		--build-arg GIT_COMMIT=$(shell git rev-parse --short HEAD) \
 		.
 	@printf "$(GREEN)Successfully built PanFS Tenant Operator Docker image: $(TENANT_OPERATOR_IMAGE)$(RESET)\n\n"
+
+.PHONY: build-dfc-image
+build-dfc-image: ##> Build the stub DFC image (a test kernel module) as DFC_IMAGE
+	@printf "$(BOLD)Building the stub DFC image...$(RESET)\n"
+	@if [ -z "$(DFC_IMAGE)" ]; then \
+		printf "$(RED)DFC_IMAGE is not set$(RESET)\n"; \
+		exit 1; \
+	fi
+	docker build -t $(DFC_IMAGE) -f dfc/Dockerfile.stub dfc/
+	@printf "$(GREEN)Successfully built the stub DFC image: $(DFC_IMAGE)$(RESET)\n\n"
 
 ## [Test]
 

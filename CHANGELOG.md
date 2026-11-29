@@ -37,6 +37,7 @@ the [compatibility matrix](README.md#compatibility) lists them, but this reposit
 - **Breaking:** the `Makefile` targets `deploy-csi`, `deploy-driver`, `uninstall` and `uninstall-driver` are renamed
   `deploy-csi-all`, `deploy-csi-driver`, `uninstall-csi-all` and `uninstall-csi-driver`. `make help` shows the steps
   of `deploy-csi-all` and `uninstall-csi-all` as a tree under them.
+- `make build` also builds the PanFS Tenant Operator image (`build-tenant-operator-image`).
 - The `Makefile` targets `deploy-k8s-prereq` (Certificate Manager, then the KMM engine) and `uninstall-k8s-prereq`
   (in the reverse order).
 - `make uninstall-csi-driver` uses `helm uninstall` when the driver has a Helm release. It no longer deletes every Helm
