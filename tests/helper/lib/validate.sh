@@ -264,6 +264,33 @@ else
     fi
 fi
 
+## PanfsNetworks
+# Every tenant network must be Ready on all the nodes that it selects. The description shows the overlay address and
+# the state of each node, and the events of the operator and of the node pods.
+if [ -n "${operator_deployed}" ] && kubectl get crd panfsnetworks.panfs.vdura.com >/dev/null 2>&1; then
+    print "\n${BOLD}PanfsNetworks...${RESET}"
+    print "\n  Checks:\n"
+    networks=$(kubectl get panfsnetworks --all-namespaces -o jsonpath='{range .items[*]}{.metadata.namespace} {.metadata.name} {.status.phase} {.status.readyNodes} {.status.desiredNodes}{"\n"}{end}' 2>/dev/null)
+    if [ -z "${networks}" ]; then
+        print "    ${YELLOW}⚠ No PanfsNetwork found. Deploy one with make deploy-tenant when the realm has tenant networks.${RESET}"
+    else
+        while read -r network_ns network_name phase ready_nodes desired_nodes; do
+            if [ "${phase}" = "Ready" ] && [ "${ready_nodes:-0}" = "${desired_nodes:-0}" ]; then
+                print "    ${GREEN}✔ PanfsNetwork ${network_ns}/${network_name} is Ready on ${ready_nodes}/${desired_nodes} nodes${RESET}"
+            else
+                print "    ${RED}✘ PanfsNetwork ${network_ns}/${network_name} is ${phase:-not ready} on ${ready_nodes:-0}/${desired_nodes:-0} nodes${RESET}"
+                errors=$((errors+1))
+            fi
+        done <<<"${networks}"
+
+        print "\n  Details:"
+        while read -r network_ns network_name _; do
+            print "\n    PanfsNetwork ${network_ns}/${network_name}:"
+            kubectl describe panfsnetwork -n "${network_ns}" "${network_name}" 2>&1 | sed 's/^/      /'
+        done <<<"${networks}"
+    fi
+fi
+
 ## Final verdict
 print "\n${BOLD}Validation Status:${RESET}"
 if [ "$errors" -eq 0 ]; then

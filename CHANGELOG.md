@@ -41,6 +41,8 @@ the [compatibility matrix](README.md#compatibility) lists them, but this reposit
 - `make verify` no longer needs `DFC_VERSION` and `DFC_REGISTRY`. It checks the health of the driver and of the PanFS
   Tenant Operator (its pods and its two resource definitions), and compares the images only when `CSI_IMAGE`,
   `TENANT_OPERATOR_IMAGE`, `DFC_REGISTRY` and `DFC_VERSION` are set. A missing operator is a warning, not an error.
+  Every `PanfsNetwork` must be Ready on all its nodes; `make verify` prints the description of each one, with the
+  overlay address and state of every node and the events of the operator and the node pods.
 - `make status` shows what is deployed in the cluster: cert-manager, the KMM engine, the driver, the DFC kernel
   module, the PanFS Tenant Operator, every `PanfsNetwork` and `PanfsStorageClass`, and the volumes of the driver.
 - The `Makefile` targets `deploy-k8s-prereq` (Certificate Manager, then the KMM engine) and `uninstall-k8s-prereq`
