@@ -29,21 +29,7 @@ help:
 	@printf "$(BOLD)Usage:$(RESET)\n\n"
 	@printf "  make $(BLUE)<targets>$(RESET)\n\n"
 	@printf "$(BOLD)Targets:$(RESET)\n"
-	@awk '\
-		/^## / {\
-			sub(/^## /, "");\
-			printf "\n  $(BOLD)%s$(RESET)\n", $$0\
-		}\
-		/^[a-zA-Z0-9_-]+:.*## / {\
-			target = $$0; sub(/:.*/, "", target);\
-			text = $$0; sub(/^.*## /, "", text);\
-			printf "    $(BLUE)%-40s$(RESET) %s\n", target, text\
-		}\
-		/^[a-zA-Z0-9_-]+:.*##> / {\
-			target = $$0; sub(/:.*/, "", target);\
-			text = $$0; sub(/^.*##> /, "", text);\
-			printf "        $(BLUE)%-36s$(RESET) %s\n", target, text\
-		}' Makefile
+	@awk -v bold='$(BOLD)' -v blue='$(BLUE)' -v reset='$(RESET)' -f scripts/make-help.awk Makefile
 	@printf "\n$(BOLD)Environment Variables:$(RESET)\n\n"
 	@printf "  $(BOLD)$(GREEN)[Build/Deploy Settings]$(RESET)\n"
 	@printf "    TEST_IMAGE                               Full image name for the test image (for sanity tests).\n"
@@ -191,8 +177,11 @@ sanity-check: ## Run smoke tests using csi-sanity
 
 ## [Provisioning]
 
+.PHONY: deploy-k8s-prereq
+deploy-k8s-prereq: deploy-cert-manager deploy-kmm-engine ## Deploy the cluster prerequisites of the driver
+
 .PHONY: deploy-cert-manager
-deploy-cert-manager: ## Deploy Certificate Manager
+deploy-cert-manager: ##> Deploy Certificate Manager
 	@printf "$(BOLD)Deploying Certificate Manager...$(RESET)\n"
 	@helm repo add jetstack https://charts.jetstack.io --force-update
 	@helm upgrade --install \
@@ -206,7 +195,7 @@ deploy-cert-manager: ## Deploy Certificate Manager
 	@printf "$(GREEN)Successfully deployed Certificate Manager$(RESET)\n\n"
 
 .PHONY: deploy-kmm-engine
-deploy-kmm-engine: deploy-cert-manager ## Deploy Kernel Module Management Engine
+deploy-kmm-engine: deploy-cert-manager ##> Deploy Kernel Module Management Engine (deploys Certificate Manager first)
 	@printf "$(BOLD)Deploying Kernel Module Management Engine...$(RESET)\n"
 	kubectl apply -k https://github.com/kubernetes-sigs/kernel-module-management/config/default
 	kubectl get crd | grep kmm
@@ -287,13 +276,18 @@ uninstall-csi-driver: ##> Uninstall the PanFS CSI Driver
 uninstall-check: ## Check that no PersistentVolume of the PanFS CSI Driver exists
 	@scripts/driver.sh check-volumes
 
+.PHONY: uninstall-k8s-prereq
+uninstall-k8s-prereq: ## Uninstall the cluster prerequisites of the driver, in the reverse order of deploy-k8s-prereq
+	@$(MAKE) --no-print-directory uninstall-kmm
+	@$(MAKE) --no-print-directory uninstall-cert-manager
+
 .PHONY: uninstall-kmm
-uninstall-kmm: ## Uninstall the Kernel Module Management Engine
+uninstall-kmm: ##> Uninstall the Kernel Module Management Engine
 	@kubectl delete -k https://github.com/kubernetes-sigs/kernel-module-management/config/default
 	@printf "$(GREEN)Successfully uninstalled Kernel Module Management Engine$(RESET)\n\n"
 
 .PHONY: uninstall-cert-manager
-uninstall-cert-manager: ## Uninstall the Certificate Manager
+uninstall-cert-manager: ##> Uninstall the Certificate Manager
 	@helm uninstall cert-manager --namespace cert-manager --wait
 	@printf "$(GREEN)Successfully uninstalled Certificate Manager$(RESET)\n\n"
 

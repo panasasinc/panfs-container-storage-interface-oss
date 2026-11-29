@@ -35,8 +35,10 @@ the [compatibility matrix](README.md#compatibility) lists them, but this reposit
   `realm_api`, `realm_token` and `storageset` of the deploy workflow, replace the SSH ones.
   `make deploy-storageclass` creates the realm Secret and a `PanfsStorageClass`, so it needs `make deploy-tenant-operator` first.
 - **Breaking:** the `Makefile` targets `deploy-csi`, `deploy-driver`, `uninstall` and `uninstall-driver` are renamed
-  `deploy-csi-all`, `deploy-csi-driver`, `uninstall-csi-all` and `uninstall-csi-driver`. `make help` lists the steps
-  of `deploy-csi-all` and `uninstall-csi-all` indented under them.
+  `deploy-csi-all`, `deploy-csi-driver`, `uninstall-csi-all` and `uninstall-csi-driver`. `make help` shows the steps
+  of `deploy-csi-all` and `uninstall-csi-all` as a tree under them.
+- The `Makefile` targets `deploy-k8s-prereq` (Certificate Manager, then the KMM engine) and `uninstall-k8s-prereq`
+  (in the reverse order).
 - `make uninstall-csi-driver` uses `helm uninstall` when the driver has a Helm release. It no longer deletes every Helm
   release record in the namespace `csi-panfs`, which also removed the record of the operator.
 - The CSI volume ID of a new volume is the PanAPI volume id. The volume name goes to the node in the volume context.
