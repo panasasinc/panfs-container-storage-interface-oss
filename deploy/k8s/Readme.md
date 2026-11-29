@@ -36,7 +36,7 @@ The PanFS Tenant operator creates the StorageClasses of the driver, and it puts 
 Deploy it once per cluster, after the driver.
 
 - **Operator manifest:** `tenant-operator/panfs-tenant-operator.yaml`.
-  It holds the resource definitions of `TenantNetwork` and `PanfsStorageClass`, and the operator,
+  It holds the resource definitions of `PanfsNetwork` and `PanfsStorageClass`, and the operator,
   for `csi-panfs`, the namespace of the driver.
 
 ```bash
@@ -68,7 +68,7 @@ If the certificate cannot be verified at all, for example a self-signed certific
 add the key `insecure_skip_tls_verify` with the value `"true"`. The driver then does not verify the realm certificate,
 so a host that poses as the realm can read the token. Use it for test realms only.
 
-- **Tenant manifest:** `tenant-operator/template-tenantnetwork.yaml`, once per tenant.
+- **Tenant manifest:** `tenant-operator/template-panfsnetwork.yaml`, once per tenant.
   - Replace `<NAME>` with a name for the resource
   - Replace `<TENANT_NAMESPACE>` with the namespace of the Secret
   - Replace `<SECRET_NAME>` with the name of that Secret (keys `api` and `token`)
@@ -78,11 +78,11 @@ so a host that poses as the realm can read the token. Use it for test realms onl
 ```bash
 # Label the nodes with a label of your choice, then ask for the tenant network
 kubectl label node <NODE_NAME> <LABEL_KEY>=<LABEL_VALUE>
-kubectl apply -f tenant-operator/template-tenantnetwork.yaml
+kubectl apply -f tenant-operator/template-panfsnetwork.yaml
 
-# The TenantNetwork must be Ready; its status lists the nodes, and its events say what happened
-kubectl get tenantnetworks -A
-kubectl -n <TENANT_NAMESPACE> describe tenantnetwork <NAME>
+# The PanfsNetwork must be Ready; its status lists the nodes, and its events say what happened
+kubectl get panfsnetworks -A
+kubectl -n <TENANT_NAMESPACE> describe panfsnetwork <NAME>
 ```
 
 A ready node has the label `panfs.vdura.com/tenant-network=<TENANT_NAMESPACE>`.
@@ -94,11 +94,11 @@ the tenant interface and detaches the node from the subnet in the realm:
 kubectl label node <NODE_NAME> <LABEL_KEY>-
 ```
 
-To remove the network of a tenant, delete its `TenantNetwork` while the operator runs.
+To remove the network of a tenant, delete its `PanfsNetwork` while the operator runs.
 The delete waits until every pod has cleaned up its node:
 
 ```bash
-kubectl delete -f tenant-operator/template-tenantnetwork.yaml
+kubectl delete -f tenant-operator/template-panfsnetwork.yaml
 ```
 
 ## 4. Deploying the StorageClass
@@ -108,10 +108,10 @@ the provisioner and the references to the realm Secret, and it lets the CSI cont
 
 - **StorageClass manifest:** `storage-class/template-panfsstorageclass.yaml`, once per StorageClass.
   - Replace `<STORAGE_CLASS_NAME>` with the name of the StorageClass
-  - Replace `<NAMESPACE>` with the namespace of the `TenantNetwork`; the operator finds the `TenantNetwork` there,
+  - Replace `<NAMESPACE>` with the namespace of the `PanfsNetwork`; the operator finds the `PanfsNetwork` there,
     uses its Secret, and binds every volume to the ready nodes
   - Only for a realm without a tenant network: `<NAMESPACE>` is a namespace with a Secret like the one of section 3
-    and without a `TenantNetwork`. Remove the `#` before `realmSecretName` and replace `<SECRET_NAME>`
+    and without a `PanfsNetwork`. Remove the `#` before `realmSecretName` and replace `<SECRET_NAME>`
   - To choose the storageset, remove the `#` before `panfs.csi.vdura.com/storageset` and replace `<STORAGESET>`
     with its id or its name. Without the line, the first storageset that is assigned to the tenant is used
   - To set this StorageClass as default, set `default` to `true`
@@ -155,6 +155,6 @@ kubectl apply -f <your-pvc-manifest>.yaml
 
 - Review all comments in the manifests for guidance on configuration and permissions.
 - For troubleshooting, check the logs of the CSI driver pods and of the operator, and the status and the events
-  of the `TenantNetwork` and the `PanfsStorageClass`.
+  of the `PanfsNetwork` and the `PanfsStorageClass`.
 - The requirements and the details are in the
   [documentation of the PanFS Tenant operator](../../charts/panfs-tenant-operator/Readme.md).

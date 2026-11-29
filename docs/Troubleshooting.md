@@ -314,15 +314,15 @@ kubectl get secret -n $NAMESPACE $SECRET_NAME
 
   The controller log shows the HTTP status and the message that PanAPI returned.
 
-  | What the log shows                                       | Cause                                                          | Solution                                                         |
-  |:---------------------------------------------------------|:---------------------------------------------------------------|:-----------------------------------------------------------------|
-  | `missing api in secrets` or `missing token in secrets`   | The Secret has the keys of a driver version before PanAPI      | Create the Secret again with the keys `api` and `token`          |
-  | HTTP 401                                                 | The token is wrong, expired or revoked                         | Put a valid service account token in the Secret                  |
-  | HTTP 403                                                 | The service account lacks a permission                         | Grant the permissions listed in the README                       |
-  | `no storageset is assigned to the tenant of the token`   | The tenant has no storageset                                   | Assign a storageset to the tenant in the realm                   |
-  | `no storageset named "..." is assigned to the tenant`    | The `storageset` parameter names a storageset the tenant lacks | Fix the parameter, or remove it to use the first assigned one    |
-  | A certificate error                                      | The realm certificate is signed by a private CA                | Add the CA certificate to the Secret key `ca_cert`               |
-  | A parameter `description`, `encryption` or `recovery`    | The StorageClass has a parameter that PanAPI cannot honor      | Remove it (`recovery` is now `recoverypriority`)                 |
+| What the log shows                                     | Cause                                                          | Solution                                                      |
+|:-------------------------------------------------------|:---------------------------------------------------------------|:--------------------------------------------------------------|
+| `missing api in secrets` or `missing token in secrets` | The Secret has the keys of a driver version before PanAPI      | Create the Secret again with the keys `api` and `token`       |
+| HTTP 401                                               | The token is wrong, expired or revoked                         | Put a valid service account token in the Secret               |
+| HTTP 403                                               | The service account lacks a permission                         | Grant the permissions listed in the README                    |
+| `no storageset is assigned to the tenant of the token` | The tenant has no storageset                                   | Assign a storageset to the tenant in the realm                |
+| `no storageset named "..." is assigned to the tenant`  | The `storageset` parameter names a storageset the tenant lacks | Fix the parameter, or remove it to use the first assigned one |
+| A certificate error                                    | The realm certificate is signed by a private CA                | Add the CA certificate to the Secret key `ca_cert`            |
+| A parameter `description`, `encryption` or `recovery`  | The StorageClass has a parameter that PanAPI cannot honor      | Remove it (`recovery` is now `recoverypriority`)              |
 
   The required permissions are listed in [PanFS Realm Requirements](../README.md#panfs-realm-requirements).
 
@@ -343,11 +343,11 @@ kubectl get secret -n $NAMESPACE $SECRET_NAME
     the [PanFS Tenant operator](../charts/panfs-tenant-operator/Readme.md) does.
     With the operator, check the resource of the tenant; its status lists the nodes, and its events say what happened:
     ```bash
-    kubectl get tenantnetworks -A -o wide
-    kubectl -n <tenant-namespace> describe tenantnetwork <name>
+    kubectl get panfsnetworks -A -o wide
+    kubectl -n <tenant-namespace> describe panfsnetwork <name>
     kubectl -n <tenant-namespace> logs <pod-of-the-node> --tail=20
     ```
-    A `TenantNetwork` in the phase `Error` shows the reason in the column `MESSAGE`.
+    A `PanfsNetwork` in the phase `Error` shows the reason in the column `MESSAGE`.
     A node in the state `NotReady` shows the failing step in its `Message`, and the log of its pod has the details.
   - If the PV has no `rmlist` attribute, the token may not read the subnets of the tenant, or the tenant has no subnet.
     The node then mounts from the host of the PanAPI address, and the realm can refuse that mount.
@@ -421,7 +421,7 @@ kubectl top nodes
 #### 6. Storage Class Issues
 
 > **Note:** with the PanFS Tenant operator, a StorageClass comes from a `PanfsStorageClass` resource, and the nodes of
-> a tenant are put on its network by a `TenantNetwork`. Their problems are covered in the
+> a tenant are put on its network by a `PanfsNetwork`. Their problems are covered in the
 > [StorageClass Guide](./StorageClass-Guide.md#troubleshooting), the [Tenant Guide](./Tenant-Guide.md#troubleshooting)
 > and the [Tenant Operator Guide](./Tenant-Operator-Guide.md#troubleshooting).
 

@@ -22,7 +22,7 @@
   dry run have no cluster: "lookup" finds nothing there, not even the namespace kube-system, and the check is skipped.
 */}}
 {{- if and .Values.checkDriver (lookup "v1" "Namespace" "" "kube-system") (not (lookup "storage.k8s.io/v1" "CSIDriver" "" "com.vdura.csi.panfs")) }}
-{{- fail "The PanFS CSI driver is not installed in this cluster: the CSIDriver object com.vdura.csi.panfs does not exist. Install the chart csi-panfs first. To skip this check, set checkDriver=false." }}
+{{- fail "The PanFS CSI driver is not installed in this cluster: the CSIDriver object com.vdura.csi.panfs does not exist. Install the chart panfs-csi-driver first. To skip this check, set checkDriver=false." }}
 {{- end }}
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2025 VDURA Inc.
@@ -41,7 +41,7 @@ metadata:
 # Copyright 2025 VDURA Inc.
 
 # ClusterRole of the node pods of a tenant network: read a node and patch its labels.
-# The operator binds it to the ServiceAccount it creates for every TenantNetwork.
+# The operator binds it to the ServiceAccount it creates for every PanfsNetwork.
 kind: ClusterRole
 apiVersion: rbac.authorization.k8s.io/v1
 metadata:
@@ -57,7 +57,7 @@ rules:
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2025 VDURA Inc.
 
-# ClusterRole of the operator. TenantNetworks and PanfsStorageClasses can be in any namespace, and a StorageClass
+# ClusterRole of the operator. PanfsNetworks and PanfsStorageClasses can be in any namespace, and a StorageClass
 # has no namespace, so the permissions are cluster-wide.
 kind: ClusterRole
 apiVersion: rbac.authorization.k8s.io/v1
@@ -67,12 +67,12 @@ metadata:
     app: {{ .Release.Name }}
     product: com.vdura.csi.panfs
 rules:
-  # Read the TenantNetworks, hold them with a finalizer, and report their status
+  # Read the PanfsNetworks, hold them with a finalizer, and report their status
   - apiGroups: ["panfs.vdura.com"]
-    resources: ["tenantnetworks"]
+    resources: ["panfsnetworks"]
     verbs: ["get", "list", "watch", "update", "patch"]
   - apiGroups: ["panfs.vdura.com"]
-    resources: ["tenantnetworks/status", "tenantnetworks/finalizers"]
+    resources: ["panfsnetworks/status", "panfsnetworks/finalizers"]
     verbs: ["update", "patch"]
 
   # Read the PanfsStorageClasses, hold them with a finalizer, and report their status
@@ -83,20 +83,20 @@ rules:
     resources: ["panfsstorageclasses/status", "panfsstorageclasses/finalizers"]
     verbs: ["update", "patch"]
 
-  # Read the Secret a TenantNetwork names: the operator asks PanAPI which tenant its token belongs to.
+  # Read the Secret a PanfsNetwork names: the operator asks PanAPI which tenant its token belongs to.
   # The operator also checks that the Secret of a PanfsStorageClass exists, and it gives the CSI controller
   # the permission to read that Secret. It can give only a permission that it holds itself
   - apiGroups: [""]
     resources: ["secrets"]
     verbs: ["get"]
 
-  # Read the state that the node pods report on their nodes, for the status of a TenantNetwork.
-  # Patch: remove the ready label that the pods of a deleted TenantNetwork could not remove themselves
+  # Read the state that the node pods report on their nodes, for the status of a PanfsNetwork.
+  # Patch: remove the ready label that the pods of a deleted PanfsNetwork could not remove themselves
   - apiGroups: [""]
     resources: ["nodes"]
     verbs: ["list", "patch"]
 
-  # Report changes as events on a TenantNetwork or a PanfsStorageClass;
+  # Report changes as events on a PanfsNetwork or a PanfsStorageClass;
   # the node pods get the same permission in their namespace
   - apiGroups: [""]
     resources: ["events"]

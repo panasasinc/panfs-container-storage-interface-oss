@@ -14,12 +14,12 @@
   # limitations under the License.
 */}}
 {{- /*
-  A TenantNetwork can be created only when the PanFS Tenant operator has installed its resource definition.
+  A PanfsNetwork can be created only when the PanFS Tenant operator has installed its resource definition.
   Stop here with a clear message, before anything is created. "helm template" has no cluster: pass
-  --api-versions panfs.vdura.com/v1alpha1/TenantNetwork there. "helm lint" cannot take that flag: set checkOperator=false.
+  --api-versions panfs.vdura.com/v1alpha1/PanfsNetwork there. "helm lint" cannot take that flag: set checkOperator=false.
 */}}
-{{- if and .Values.checkOperator (not (.Capabilities.APIVersions.Has "panfs.vdura.com/v1alpha1/TenantNetwork")) }}
-{{- fail "The PanFS Tenant operator is not installed in this cluster: the resource kind TenantNetwork (panfs.vdura.com/v1alpha1) is unknown. Install the chart panfs-tenant-operator first. To render the chart without a cluster, pass --api-versions panfs.vdura.com/v1alpha1/TenantNetwork or set checkOperator=false." }}
+{{- if and .Values.checkOperator (not (.Capabilities.APIVersions.Has "panfs.vdura.com/v1alpha1/PanfsNetwork")) }}
+{{- fail "The PanFS Tenant operator is not installed in this cluster: the resource kind PanfsNetwork (panfs.vdura.com/v1alpha1) is unknown. Install the chart panfs-tenant-operator first. To render the chart without a cluster, pass --api-versions panfs.vdura.com/v1alpha1/PanfsNetwork or set checkOperator=false." }}
 {{- end }}
 {{- /*
   Check the namespace before anything is created, with the rules of the operator. Without this check the install
@@ -29,10 +29,10 @@
 */}}
 {{- if and .Values.checkNamespace (lookup "v1" "Namespace" "" "kube-system") }}
 {{- $ns := .Release.Namespace }}
-{{- if .Capabilities.APIVersions.Has "panfs.vdura.com/v1alpha1/TenantNetwork" }}
-  {{- range (lookup "panfs.vdura.com/v1alpha1" "TenantNetwork" $ns "").items | default list }}
+{{- if .Capabilities.APIVersions.Has "panfs.vdura.com/v1alpha1/PanfsNetwork" }}
+  {{- range (lookup "panfs.vdura.com/v1alpha1" "PanfsNetwork" $ns "").items | default list }}
     {{- if ne .metadata.name $.Release.Name }}
-    {{- fail (printf "Namespace %q has the TenantNetwork %q already. A namespace holds the network of one tenant, and the operator refuses a second one: use another namespace, or upgrade the release that owns %q. To skip this check, set checkNamespace=false." $ns .metadata.name .metadata.name) }}
+    {{- fail (printf "Namespace %q has the PanfsNetwork %q already. A namespace holds the network of one tenant, and the operator refuses a second one: use another namespace, or upgrade the release that owns %q. To skip this check, set checkNamespace=false." $ns .metadata.name .metadata.name) }}
     {{- end }}
   {{- end }}
 {{- end }}
@@ -55,7 +55,7 @@
 # The operator reads the tenant from the token in the Secret, and it runs a pod on every selected node.
 # A pod sets the label panfs.vdura.com/tenant-network={{ .Release.Namespace }} on its node when the network works.
 apiVersion: panfs.vdura.com/v1alpha1
-kind: TenantNetwork
+kind: PanfsNetwork
 metadata:
   name: {{ .Release.Name }}
   namespace: {{ .Release.Namespace }}

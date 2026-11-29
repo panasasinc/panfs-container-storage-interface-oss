@@ -463,7 +463,7 @@ kubectl apply -f deploy/k8s/storage-class/template-panfsstorageclass.yaml
 kubectl get panfsstorageclasses -A
 ```
 
-With a tenant network, the Secret and the `TenantNetwork` come first, and `realmSecretName` is left out; see
+With a tenant network, the Secret and the `PanfsNetwork` come first, and `realmSecretName` is left out; see
 [Put the nodes on the tenant network](../README.md#4-put-the-nodes-on-the-tenant-network).
 
 #### 3.3.3 Validate StorageClass:

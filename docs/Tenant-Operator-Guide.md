@@ -42,7 +42,7 @@ It serves two custom resources of the API group `panfs.vdura.com/v1alpha1`:
 
 | Resource            | You create it to                           | The operator then                                                                                  |
 |:--------------------|:-------------------------------------------|:---------------------------------------------------------------------------------------------------|
-| `TenantNetwork`     | put nodes on the network of a PanFS tenant | runs a pod on every selected node, which attaches the node to the tenant subnet and marks it ready |
+| `PanfsNetwork`      | put nodes on the network of a PanFS tenant | runs a pod on every selected node, which attaches the node to the tenant subnet and marks it ready |
 | `PanfsStorageClass` | get a StorageClass of the PanFS CSI driver | creates the StorageClass and lets the CSI controller read the realm Secret                         |
 
 You do not need both. A cluster whose nodes reach the realm without a tenant network uses only `PanfsStorageClass`.
@@ -55,18 +55,18 @@ tenant and one StorageClass release per StorageClass.
 ```mermaid
 graph TD
     subgraph cluster [Installed once per cluster, namespace csi-panfs]
-        DRV[Chart csi-panfs<br/>PanFS CSI driver]
+        DRV[Chart panfs-csi-driver<br/>PanFS CSI driver]
         OP[Chart panfs-tenant-operator<br/>PanFS Tenant operator]
     end
 
     subgraph tenantns [Installed per tenant, namespace of the tenant]
-        TEN[Chart panfs-tenant<br/>Secret + TenantNetwork]
+        TEN[Chart panfs-tenant<br/>Secret + PanfsNetwork]
         SC[Chart panfs-storageclass<br/>PanfsStorageClass]
     end
 
     OP -->|serves| TEN
     OP -->|serves| SC
-    SC -.->|needs the TenantNetwork of the namespace| TEN
+    SC -.->|needs the PanfsNetwork of the namespace| TEN
     OP -.->|reads the namespace of the driver| DRV
 ```
 
@@ -77,7 +77,7 @@ graph LR
     OP((PanFS Tenant<br/>operator))
     API[(PanFS realm<br/>PanAPI)]
 
-    TN[TenantNetwork] --> OP
+    TN[PanfsNetwork] --> OP
     PSC[PanfsStorageClass] --> OP
 
     OP -->|asks which tenant the token belongs to| API
@@ -92,7 +92,7 @@ graph LR
     OP -->|creates| ROLE[Role + RoleBinding<br/>CSI controller may read the Secret]
 ```
 
-The operator works in passes: every 15 seconds (`resync`) it reads all `TenantNetwork` and `PanfsStorageClass`
+The operator works in passes: every 15 seconds (`resync`) it reads all `PanfsNetwork` and `PanfsStorageClass`
 resources of the cluster and brings the cluster in line with them. A change can therefore take up to 15 seconds to
 show in the status of a resource.
 
@@ -151,7 +151,7 @@ and the image of `TENANT_OPERATOR_IMAGE`.
 
 | Object                                 | Name                                     | Purpose                                                 |
 |:---------------------------------------|:-----------------------------------------|:--------------------------------------------------------|
-| `CustomResourceDefinition`             | `tenantnetworks.panfs.vdura.com`         | the `TenantNetwork` resource (short name `ptn`)         |
+| `CustomResourceDefinition`             | `panfsnetworks.panfs.vdura.com`          | the `PanfsNetwork` resource (short name `pnet`)         |
 | `CustomResourceDefinition`             | `panfsstorageclasses.panfs.vdura.com`    | the `PanfsStorageClass` resource (short name `psc`)     |
 | `Deployment`                           | `panfs-tenant-operator`                  | the operator, one pod                                   |
 | `ServiceAccount`                       | `panfs-tenant-operator`                  | the identity of the operator                            |
@@ -170,7 +170,7 @@ helm test panfs-tenant-operator --namespace csi-panfs --logs
 PanFS Tenant operator health check (Deployment csi-panfs/panfs-tenant-operator)
 OK: the operator is available, both resource definitions are established, and it has processed all 3 resource(s).
 Resources that are not ready (their status says why; this does not fail the check):
-  - PanfsStorageClass default/sc-2: phase Error: namespace "default" has no TenantNetwork; ...
+  - PanfsStorageClass default/sc-2: phase Error: namespace "default" has no PanfsNetwork; ...
 ```
 
 The check fails when the operator Deployment is not available, when a resource definition is missing or not
@@ -185,14 +185,14 @@ The same checks by hand:
 kubectl -n csi-panfs rollout status deployment/panfs-tenant-operator
 
 # Both resource definitions exist
-kubectl get crd tenantnetworks.panfs.vdura.com panfsstorageclasses.panfs.vdura.com
+kubectl get crd panfsnetworks.panfs.vdura.com panfsstorageclasses.panfs.vdura.com
 
 # The operator started and found the driver
 kubectl -n csi-panfs logs deployment/panfs-tenant-operator | head -20
 ```
 
 A healthy start shows the line `"starting panfs-tenant-operator" ... operator=true` and, a moment later, one line
-`"running as the operator"`. The log lines of the two parts carry the names `logger="tenantnetwork"` and
+`"running as the operator"`. The log lines of the two parts carry the names `logger="panfsnetwork"` and
 `logger="storageclass"`.
 
 ## Upgrade the operator
@@ -208,20 +208,20 @@ upgrade of the chart:
 kubectl apply --server-side -f charts/panfs-tenant-operator/crds/
 ```
 
-When the image changes, the operator also updates the DaemonSet of every `TenantNetwork`. The node pods restart one
+When the image changes, the operator also updates the DaemonSet of every `PanfsNetwork`. The node pods restart one
 node at a time. A restart does not remove the tenant interface or detach the node, so mounted volumes keep working.
 
 ## Uninstall the operator
 
-Remove the resources first, **while the operator runs**: every `PanfsStorageClass`, then every `TenantNetwork`.
+Remove the resources first, **while the operator runs**: every `PanfsStorageClass`, then every `PanfsNetwork`.
 Both carry a finalizer, and only the operator can release it.
 
 ```bash
 kubectl delete panfsstorageclasses --all --all-namespaces
-kubectl delete tenantnetworks --all --all-namespaces --timeout=10m
+kubectl delete panfsnetworks --all --all-namespaces --timeout=10m
 
 helm uninstall panfs-tenant-operator --namespace csi-panfs
-kubectl delete crd tenantnetworks.panfs.vdura.com panfsstorageclasses.panfs.vdura.com
+kubectl delete crd panfsnetworks.panfs.vdura.com panfsstorageclasses.panfs.vdura.com
 ```
 
 ## Troubleshooting
@@ -232,8 +232,8 @@ Start with the health check and these four commands. They answer most questions.
 helm test panfs-tenant-operator --namespace csi-panfs --logs
 kubectl -n csi-panfs get pods -l app=panfs-tenant-operator
 kubectl -n csi-panfs logs deployment/panfs-tenant-operator --tail=50
-kubectl get tenantnetworks,panfsstorageclasses --all-namespaces
-kubectl get events --all-namespaces --field-selector involvedObject.kind=TenantNetwork --sort-by=.lastTimestamp
+kubectl get panfsnetworks,panfsstorageclasses --all-namespaces
+kubectl get events --all-namespaces --field-selector involvedObject.kind=PanfsNetwork --sort-by=.lastTimestamp
 ```
 
 ```mermaid
@@ -243,13 +243,13 @@ flowchart TD
     C -->|no| D[See: the operator pod does not start]
     C -->|yes| E[Read the operator log:<br/>it names the resource and the error]
     B -->|yes| F{Which resource?}
-    F -->|TenantNetwork| G[Tenant Guide:<br/>troubleshooting]
+    F -->|PanfsNetwork| G[Tenant Guide:<br/>troubleshooting]
     F -->|PanfsStorageClass| H[StorageClass Guide:<br/>troubleshooting]
 ```
 
 ### The install stops with "The PanFS CSI driver is not installed in this cluster"
 
-The chart found no CSIDriver object `com.vdura.csi.panfs`. Install the driver first (chart `csi-panfs`). To install
+The chart found no CSIDriver object `com.vdura.csi.panfs`. Install the driver first (chart `panfs-csi-driver`). To install
 the operator before the driver on purpose, add `--set checkDriver=false`; the StorageClass part then reports
 `DriverNotFound` until the driver is there.
 
@@ -279,7 +279,7 @@ resource was changed a moment ago, run the check again: the operator handles a c
 
 The operator writes a status in its first pass. A resource without a status after 30 seconds means the operator does
 not run, or it cannot read the resource. Check the pod, then the log. A log line like
-`cannot list the TenantNetworks` with `forbidden` means the ClusterRole of the operator is missing: install the chart
+`cannot list the PanfsNetworks` with `forbidden` means the ClusterRole of the operator is missing: install the chart
 again.
 
 ### The log shows "cannot write an event ... unable to create new content in namespace"

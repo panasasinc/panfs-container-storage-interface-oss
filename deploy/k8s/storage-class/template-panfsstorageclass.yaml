@@ -12,9 +12,9 @@ metadata:
 spec:
   # Every field is optional. Remove what you do not need.
 
-  # In the namespace of a TenantNetwork, the operator finds the TenantNetwork by itself: the StorageClass uses
+  # In the namespace of a PanfsNetwork, the operator finds the PanfsNetwork by itself: the StorageClass uses
   # its Secret, and every volume is bound to the nodes where the network of the tenant works.
-  # Only for a realm that is reachable without a tenant network, in a namespace without a TenantNetwork,
+  # Only for a realm that is reachable without a tenant network, in a namespace without a PanfsNetwork,
   # name the Secret with the keys api and token:
   # realmSecretName: <SECRET_NAME>
 

@@ -39,19 +39,19 @@ const (
 	testObject    = namePrefix + "acme"
 )
 
-// newTenantNetwork returns a TenantNetwork named acme with the given spec.
-func newTenantNetwork(spec map[string]interface{}) *unstructured.Unstructured {
+// newPanfsNetwork returns a PanfsNetwork named acme with the given spec.
+func newPanfsNetwork(spec map[string]interface{}) *unstructured.Unstructured {
 	return &unstructured.Unstructured{Object: map[string]interface{}{
-		"apiVersion": TenantNetworkGVR.GroupVersion().String(),
-		"kind":       TenantNetworkKind,
+		"apiVersion": PanfsNetworkGVR.GroupVersion().String(),
+		"kind":       PanfsNetworkKind,
 		"metadata":   map[string]interface{}{"name": "acme", "namespace": testNamespace, "uid": "uid-1"},
 		"spec":       spec,
 	}}
 }
 
-// newTestOperator returns an operator over fake clients that hold the TenantNetwork and a realm Secret.
+// newTestOperator returns an operator over fake clients that hold the PanfsNetwork and a realm Secret.
 func newTestOperator(item *unstructured.Unstructured, api *fakeAPI) (*Operator, *fake.Clientset) {
-	kinds := map[schema.GroupVersionResource]string{TenantNetworkGVR: TenantNetworkKind + "List"}
+	kinds := map[schema.GroupVersionResource]string{PanfsNetworkGVR: PanfsNetworkKind + "List"}
 	kube := fake.NewSimpleClientset(&corev1.Secret{
 		ObjectMeta: metav1.ObjectMeta{Name: "realm", Namespace: testNamespace, ResourceVersion: "1"},
 		Data:       map[string][]byte{"api": []byte("realm.example"), "token": []byte("secret-token\n")},
@@ -70,10 +70,10 @@ func newTestOperator(item *unstructured.Unstructured, api *fakeAPI) (*Operator, 
 	}, kube
 }
 
-// stored returns the TenantNetwork as the fake API server holds it, and its status.
-func stored(t *testing.T, o *Operator) (*unstructured.Unstructured, TenantNetworkStatus) {
+// stored returns the PanfsNetwork as the fake API server holds it, and its status.
+func stored(t *testing.T, o *Operator) (*unstructured.Unstructured, PanfsNetworkStatus) {
 	t.Helper()
-	item, err := o.Dynamic.Resource(TenantNetworkGVR).Namespace(testNamespace).Get(context.Background(), "acme", metav1.GetOptions{})
+	item, err := o.Dynamic.Resource(PanfsNetworkGVR).Namespace(testNamespace).Get(context.Background(), "acme", metav1.GetOptions{})
 	require.NoError(t, err)
 	return item, statusOf(item)
 }
@@ -81,7 +81,7 @@ func stored(t *testing.T, o *Operator) (*unstructured.Unstructured, TenantNetwor
 func TestOperatorCreatesTheDaemonSetOfTheTenant(t *testing.T) {
 	ctx := context.Background()
 	api := &fakeAPI{network: &panapi.TenantNetwork{TenantName: "acme"}}
-	o, kube := newTestOperator(newTenantNetwork(map[string]interface{}{"realmSecretName": "realm"}), api)
+	o, kube := newTestOperator(newPanfsNetwork(map[string]interface{}{"realmSecretName": "realm"}), api)
 
 	o.ReconcileAll(ctx)
 
@@ -133,7 +133,7 @@ func TestOperatorCreatesTheDaemonSetOfTheTenant(t *testing.T) {
 	require.NoError(t, err)
 	o.ReconcileAll(ctx)
 	_, status = stored(t, o)
-	assert.Equal(t, TenantNetworkStatus{
+	assert.Equal(t, PanfsNetworkStatus{
 		Phase: PhaseReady, Tenant: "acme", DaemonSet: testObject, DesiredNodes: 3, ReadyNodes: 3,
 		ManagedTopology: &Topology{Key: ReadyLabelKey, Value: testNamespace},
 	}, status)
@@ -142,7 +142,7 @@ func TestOperatorCreatesTheDaemonSetOfTheTenant(t *testing.T) {
 func TestOperatorUpdatesTheDaemonSetOnlyWhenTheWantedOneChanges(t *testing.T) {
 	ctx := context.Background()
 	api := &fakeAPI{network: &panapi.TenantNetwork{TenantName: "acme"}}
-	o, kube := newTestOperator(newTenantNetwork(map[string]interface{}{"realmSecretName": "realm"}), api)
+	o, kube := newTestOperator(newPanfsNetwork(map[string]interface{}{"realmSecretName": "realm"}), api)
 	updates := func() (n int) {
 		for _, action := range kube.Actions() {
 			if action.Matches("update", "daemonsets") {
@@ -162,7 +162,7 @@ func TestOperatorUpdatesTheDaemonSetOnlyWhenTheWantedOneChanges(t *testing.T) {
 	require.NoError(t, unstructured.SetNestedField(item.Object, false, "spec", "detachOnRemoval"))
 	require.NoError(t, unstructured.SetNestedField(item.Object, "10s", "spec", "interval"))
 	require.NoError(t, unstructured.SetNestedField(item.Object, "bond0", "spec", "vlanParentInterface"))
-	_, err := o.Dynamic.Resource(TenantNetworkGVR).Namespace(testNamespace).Update(ctx, item, metav1.UpdateOptions{})
+	_, err := o.Dynamic.Resource(PanfsNetworkGVR).Namespace(testNamespace).Update(ctx, item, metav1.UpdateOptions{})
 	require.NoError(t, err)
 	o.ReconcileAll(ctx)
 	assert.Equal(t, 1, updates())
@@ -207,7 +207,7 @@ func TestOperatorReportsErrors(t *testing.T) {
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			o, kube := newTestOperator(newTenantNetwork(tc.spec), tc.api)
+			o, kube := newTestOperator(newPanfsNetwork(tc.spec), tc.api)
 			o.ReconcileAll(ctx)
 
 			_, status := stored(t, o)
@@ -222,7 +222,7 @@ func TestOperatorReportsErrors(t *testing.T) {
 func TestOperatorAsksPanAPIAgainWhenTheSecretChanges(t *testing.T) {
 	ctx := context.Background()
 	api := &fakeAPI{network: &panapi.TenantNetwork{TenantName: "acme"}}
-	o, kube := newTestOperator(newTenantNetwork(map[string]interface{}{"realmSecretName": "realm"}), api)
+	o, kube := newTestOperator(newPanfsNetwork(map[string]interface{}{"realmSecretName": "realm"}), api)
 	o.ReconcileAll(ctx)
 
 	// The same Secret: the stored answer is used.
@@ -244,19 +244,19 @@ func TestOperatorAsksPanAPIAgainWhenTheSecretChanges(t *testing.T) {
 	assert.Contains(t, daemonSet.Spec.Template.Spec.Containers[0].Env, corev1.EnvVar{Name: "TENANT", Value: "other"})
 }
 
-func TestOperatorRemovesTheDaemonSetBeforeTheTenantNetwork(t *testing.T) {
+func TestOperatorRemovesTheDaemonSetBeforeThePanfsNetwork(t *testing.T) {
 	ctx := context.Background()
 	api := &fakeAPI{network: &panapi.TenantNetwork{TenantName: "acme"}}
-	o, kube := newTestOperator(newTenantNetwork(map[string]interface{}{"realmSecretName": "realm"}), api)
+	o, kube := newTestOperator(newPanfsNetwork(map[string]interface{}{"realmSecretName": "realm"}), api)
 	o.ReconcileAll(ctx)
 
 	item, _ := stored(t, o)
 	now := metav1.Now()
 	item.SetDeletionTimestamp(&now)
-	_, err := o.Dynamic.Resource(TenantNetworkGVR).Namespace(testNamespace).Update(ctx, item, metav1.UpdateOptions{})
+	_, err := o.Dynamic.Resource(PanfsNetworkGVR).Namespace(testNamespace).Update(ctx, item, metav1.UpdateOptions{})
 	require.NoError(t, err)
 
-	// First pass: the DaemonSet is deleted, the TenantNetwork waits.
+	// First pass: the DaemonSet is deleted, the PanfsNetwork waits.
 	o.ReconcileAll(ctx)
 	_, err = kube.AppsV1().DaemonSets(testNamespace).Get(ctx, testObject, metav1.GetOptions{})
 	assert.True(t, apierrors.IsNotFound(err))
@@ -272,18 +272,18 @@ func TestOperatorRemovesTheDaemonSetBeforeTheTenantNetwork(t *testing.T) {
 	assert.Empty(t, item.GetFinalizers())
 }
 
-func TestOperatorServesATenantThroughOneTenantNetwork(t *testing.T) {
+func TestOperatorServesATenantThroughOnePanfsNetwork(t *testing.T) {
 	ctx := context.Background()
 	api := &fakeAPI{network: &panapi.TenantNetwork{TenantName: "acme"}}
-	first := newTenantNetwork(map[string]interface{}{"realmSecretName": "realm"})
+	first := newPanfsNetwork(map[string]interface{}{"realmSecretName": "realm"})
 	first.SetCreationTimestamp(metav1.NewTime(time.Unix(100, 0)))
 	o, kube := newTestOperator(first, api)
 	add := func(namespace, name string, created int64) {
-		item := newTenantNetwork(map[string]interface{}{"realmSecretName": "realm"})
+		item := newPanfsNetwork(map[string]interface{}{"realmSecretName": "realm"})
 		item.SetNamespace(namespace)
 		item.SetName(name)
 		item.SetCreationTimestamp(metav1.NewTime(time.Unix(created, 0)))
-		_, err := o.Dynamic.Resource(TenantNetworkGVR).Namespace(namespace).Create(ctx, item, metav1.CreateOptions{})
+		_, err := o.Dynamic.Resource(PanfsNetworkGVR).Namespace(namespace).Create(ctx, item, metav1.CreateOptions{})
 		require.NoError(t, err)
 	}
 	// A second one in the same namespace, and one for the same tenant in another namespace.
@@ -300,13 +300,13 @@ func TestOperatorServesATenantThroughOneTenantNetwork(t *testing.T) {
 	_, status := stored(t, o)
 	assert.Equal(t, PhasePending, status.Phase)
 	message := func(namespace, name string) string {
-		item, err := o.Dynamic.Resource(TenantNetworkGVR).Namespace(namespace).Get(ctx, name, metav1.GetOptions{})
+		item, err := o.Dynamic.Resource(PanfsNetworkGVR).Namespace(namespace).Get(ctx, name, metav1.GetOptions{})
 		require.NoError(t, err)
 		assert.Equal(t, PhaseError, statusOf(item).Phase)
 		return statusOf(item).Message
 	}
-	assert.Contains(t, message(testNamespace, "acme-again"), `namespace "tenant-ns" already has TenantNetwork acme`)
-	assert.Contains(t, message("other-ns", "acme-elsewhere"), "already served by TenantNetwork "+testNamespace+"/acme")
+	assert.Contains(t, message(testNamespace, "acme-again"), `namespace "tenant-ns" already has PanfsNetwork acme`)
+	assert.Contains(t, message("other-ns", "acme-elsewhere"), "already served by PanfsNetwork "+testNamespace+"/acme")
 	_, err = kube.AppsV1().DaemonSets(testNamespace).Get(ctx, namePrefix+"acme-again", metav1.GetOptions{})
 	assert.True(t, apierrors.IsNotFound(err))
 	_, err = kube.AppsV1().DaemonSets("other-ns").Get(ctx, namePrefix+"acme-elsewhere", metav1.GetOptions{})
@@ -316,7 +316,7 @@ func TestOperatorServesATenantThroughOneTenantNetwork(t *testing.T) {
 func TestOperatorReportsTheNodesAndWritesEvents(t *testing.T) {
 	ctx := context.Background()
 	api := &fakeAPI{network: &panapi.TenantNetwork{TenantName: "acme"}}
-	o, kube := newTestOperator(newTenantNetwork(map[string]interface{}{"realmSecretName": "realm"}), api)
+	o, kube := newTestOperator(newPanfsNetwork(map[string]interface{}{"realmSecretName": "realm"}), api)
 	node := func(name string, labels, annotations map[string]string) {
 		_, err := kube.CoreV1().Nodes().Create(ctx, &corev1.Node{
 			ObjectMeta: metav1.ObjectMeta{Name: name, Labels: labels, Annotations: annotations},
@@ -325,7 +325,7 @@ func TestOperatorReportsTheNodesAndWritesEvents(t *testing.T) {
 	}
 	node("node-b", map[string]string{TenantLabelKey: "acme"},
 		map[string]string{OverlayAnnotation: "192.168.0.58", InterfaceAnnotation: "vxlan7", MessageAnnotation: "no tenant director answers"})
-	// The value of the ready label is the namespace of the TenantNetwork.
+	// The value of the ready label is the namespace of the PanfsNetwork.
 	node("node-a", map[string]string{TenantLabelKey: "acme", ReadyLabelKey: testNamespace},
 		map[string]string{OverlayAnnotation: "192.168.0.57", InterfaceAnnotation: "vxlan7"})
 	node("node-c", map[string]string{TenantLabelKey: "acme"}, nil)
@@ -360,7 +360,7 @@ func TestOperatorUsesTheNodeSelectorOfTheSpec(t *testing.T) {
 	ctx := context.Background()
 	api := &fakeAPI{network: &panapi.TenantNetwork{TenantName: "acme"}}
 	selector := map[string]interface{}{"pool": "storage", "zone": "a"}
-	o, kube := newTestOperator(newTenantNetwork(map[string]interface{}{"realmSecretName": "realm", "nodeSelector": selector}), api)
+	o, kube := newTestOperator(newPanfsNetwork(map[string]interface{}{"realmSecretName": "realm", "nodeSelector": selector}), api)
 	for name, labels := range map[string]map[string]string{
 		"node-in":         {"pool": "storage", "zone": "a"},
 		"node-other-zone": {"pool": "storage", "zone": "b"},
@@ -391,7 +391,7 @@ func TestOperatorUsesTheNodeSelectorOfTheSpec(t *testing.T) {
 	// Without the selector, every node is a node of the tenant.
 	item, _ := stored(t, o)
 	unstructured.RemoveNestedField(item.Object, "spec", "nodeSelector")
-	_, err = o.Dynamic.Resource(TenantNetworkGVR).Namespace(testNamespace).Update(ctx, item, metav1.UpdateOptions{})
+	_, err = o.Dynamic.Resource(PanfsNetworkGVR).Namespace(testNamespace).Update(ctx, item, metav1.UpdateOptions{})
 	require.NoError(t, err)
 	o.ReconcileAll(ctx)
 	_, status = stored(t, o)
@@ -404,7 +404,7 @@ func TestOperatorUsesTheNodeSelectorOfTheSpec(t *testing.T) {
 	// A selector that is no label is refused.
 	item, _ = stored(t, o)
 	require.NoError(t, unstructured.SetNestedField(item.Object, map[string]interface{}{"not a key": "x"}, "spec", "nodeSelector"))
-	_, err = o.Dynamic.Resource(TenantNetworkGVR).Namespace(testNamespace).Update(ctx, item, metav1.UpdateOptions{})
+	_, err = o.Dynamic.Resource(PanfsNetworkGVR).Namespace(testNamespace).Update(ctx, item, metav1.UpdateOptions{})
 	require.NoError(t, err)
 	o.ReconcileAll(ctx)
 	_, status = stored(t, o)
@@ -415,7 +415,7 @@ func TestOperatorUsesTheNodeSelectorOfTheSpec(t *testing.T) {
 func TestOperatorReplacesABindingToAnotherNodeRole(t *testing.T) {
 	ctx := context.Background()
 	api := &fakeAPI{network: &panapi.TenantNetwork{TenantName: "acme"}}
-	o, kube := newTestOperator(newTenantNetwork(map[string]interface{}{"realmSecretName": "realm"}), api)
+	o, kube := newTestOperator(newPanfsNetwork(map[string]interface{}{"realmSecretName": "realm"}), api)
 	o.ReconcileAll(ctx)
 
 	// The operator is installed again under another name: the ClusterRole of the node pods has a new name.
@@ -428,24 +428,24 @@ func TestOperatorReplacesABindingToAnotherNodeRole(t *testing.T) {
 	assert.Equal(t, testObject, clusterBinding.Subjects[0].Name)
 }
 
-func TestOperatorKeepsTheClaimOfARunningTenantNetworkThroughAFailure(t *testing.T) {
+func TestOperatorKeepsTheClaimOfARunningPanfsNetworkThroughAFailure(t *testing.T) {
 	ctx := context.Background()
 	api := &fakeAPI{network: &panapi.TenantNetwork{TenantName: "acme"}}
-	first := newTenantNetwork(map[string]interface{}{"realmSecretName": "realm"})
+	first := newPanfsNetwork(map[string]interface{}{"realmSecretName": "realm"})
 	first.SetCreationTimestamp(metav1.NewTime(time.Unix(100, 0)))
 	o, kube := newTestOperator(first, api)
 	o.ReconcileAll(ctx)
 	_, err := kube.AppsV1().DaemonSets(testNamespace).Get(ctx, testObject, metav1.GetOptions{})
 	require.NoError(t, err)
 
-	// The Secret of the running TenantNetwork disappears for a while, and a newer TenantNetwork
+	// The Secret of the running PanfsNetwork disappears for a while, and a newer PanfsNetwork
 	// for the same tenant shows up in another namespace.
 	require.NoError(t, kube.CoreV1().Secrets(testNamespace).Delete(ctx, "realm", metav1.DeleteOptions{}))
-	second := newTenantNetwork(map[string]interface{}{"realmSecretName": "realm"})
+	second := newPanfsNetwork(map[string]interface{}{"realmSecretName": "realm"})
 	second.SetNamespace("other-ns")
 	second.SetName("acme-elsewhere")
 	second.SetCreationTimestamp(metav1.NewTime(time.Unix(200, 0)))
-	_, err = o.Dynamic.Resource(TenantNetworkGVR).Namespace("other-ns").Create(ctx, second, metav1.CreateOptions{})
+	_, err = o.Dynamic.Resource(PanfsNetworkGVR).Namespace("other-ns").Create(ctx, second, metav1.CreateOptions{})
 	require.NoError(t, err)
 	_, err = kube.CoreV1().Secrets("other-ns").Create(ctx, &corev1.Secret{
 		ObjectMeta: metav1.ObjectMeta{Name: "realm", Namespace: "other-ns"},
@@ -465,10 +465,10 @@ func TestOperatorKeepsTheClaimOfARunningTenantNetworkThroughAFailure(t *testing.
 	require.NoError(t, err)
 
 	// The newer one gets no DaemonSet: a second one on the same nodes could never be removed safely.
-	item, err := o.Dynamic.Resource(TenantNetworkGVR).Namespace("other-ns").Get(ctx, "acme-elsewhere", metav1.GetOptions{})
+	item, err := o.Dynamic.Resource(PanfsNetworkGVR).Namespace("other-ns").Get(ctx, "acme-elsewhere", metav1.GetOptions{})
 	require.NoError(t, err)
 	assert.Equal(t, PhaseError, statusOf(item).Phase)
-	assert.Contains(t, statusOf(item).Message, "already served by TenantNetwork "+testNamespace+"/acme")
+	assert.Contains(t, statusOf(item).Message, "already served by PanfsNetwork "+testNamespace+"/acme")
 	_, err = kube.AppsV1().DaemonSets("other-ns").Get(ctx, namePrefix+"acme-elsewhere", metav1.GetOptions{})
 	assert.True(t, apierrors.IsNotFound(err))
 }
@@ -480,9 +480,9 @@ func (a tokenAPI) GetTenantNetwork(_ context.Context, secrets map[string]string)
 	return &panapi.TenantNetwork{TenantName: a[secrets["token"]]}, nil
 }
 
-func TestOperatorRefusesATenantNetworkThatSelectsNodesOfAnother(t *testing.T) {
+func TestOperatorRefusesAPanfsNetworkThatSelectsNodesOfAnother(t *testing.T) {
 	ctx := context.Background()
-	first := newTenantNetwork(map[string]interface{}{"realmSecretName": "realm"})
+	first := newPanfsNetwork(map[string]interface{}{"realmSecretName": "realm"})
 	first.SetCreationTimestamp(metav1.NewTime(time.Unix(100, 0)))
 	o, kube := newTestOperator(first, &fakeAPI{})
 	o.API = tokenAPI{"secret-token": "acme", "beta-token": "beta"}
@@ -495,14 +495,14 @@ func TestOperatorRefusesATenantNetworkThatSelectsNodesOfAnother(t *testing.T) {
 		Data:       map[string][]byte{"api": []byte("realm.example"), "token": []byte("beta-token")},
 	}, metav1.CreateOptions{})
 	require.NoError(t, err)
-	second := newTenantNetwork(map[string]interface{}{"realmSecretName": "realm"})
+	second := newPanfsNetwork(map[string]interface{}{"realmSecretName": "realm"})
 	second.SetNamespace("beta-ns")
 	second.SetName("beta")
 	second.SetCreationTimestamp(metav1.NewTime(time.Unix(200, 0)))
-	_, err = o.Dynamic.Resource(TenantNetworkGVR).Namespace("beta-ns").Create(ctx, second, metav1.CreateOptions{})
+	_, err = o.Dynamic.Resource(PanfsNetworkGVR).Namespace("beta-ns").Create(ctx, second, metav1.CreateOptions{})
 	require.NoError(t, err)
-	beta := func() (*unstructured.Unstructured, TenantNetworkStatus) {
-		item, err := o.Dynamic.Resource(TenantNetworkGVR).Namespace("beta-ns").Get(ctx, "beta", metav1.GetOptions{})
+	beta := func() (*unstructured.Unstructured, PanfsNetworkStatus) {
+		item, err := o.Dynamic.Resource(PanfsNetworkGVR).Namespace("beta-ns").Get(ctx, "beta", metav1.GetOptions{})
 		require.NoError(t, err)
 		return item, statusOf(item)
 	}
@@ -514,7 +514,7 @@ func TestOperatorRefusesATenantNetworkThatSelectsNodesOfAnother(t *testing.T) {
 	assert.Equal(t, PhasePending, status.Phase)
 	_, betaStatus := beta()
 	assert.Equal(t, PhaseError, betaStatus.Phase)
-	assert.Contains(t, betaStatus.Message, "is already selected by TenantNetwork "+testNamespace+"/acme")
+	assert.Contains(t, betaStatus.Message, "is already selected by PanfsNetwork "+testNamespace+"/acme")
 	assert.Equal(t, "beta", betaStatus.Tenant)
 	_, err = kube.AppsV1().DaemonSets("beta-ns").Get(ctx, namePrefix+"beta", metav1.GetOptions{})
 	assert.True(t, apierrors.IsNotFound(err))
@@ -523,11 +523,11 @@ func TestOperatorRefusesATenantNetworkThatSelectsNodesOfAnother(t *testing.T) {
 	// With selectors for different nodes, both are served.
 	item, _ := stored(t, o)
 	require.NoError(t, unstructured.SetNestedStringMap(item.Object, map[string]string{"pool": "a"}, "spec", "nodeSelector"))
-	_, err = o.Dynamic.Resource(TenantNetworkGVR).Namespace(testNamespace).Update(ctx, item, metav1.UpdateOptions{})
+	_, err = o.Dynamic.Resource(PanfsNetworkGVR).Namespace(testNamespace).Update(ctx, item, metav1.UpdateOptions{})
 	require.NoError(t, err)
 	betaItem, _ := beta()
 	require.NoError(t, unstructured.SetNestedStringMap(betaItem.Object, map[string]string{"pool": "b"}, "spec", "nodeSelector"))
-	_, err = o.Dynamic.Resource(TenantNetworkGVR).Namespace("beta-ns").Update(ctx, betaItem, metav1.UpdateOptions{})
+	_, err = o.Dynamic.Resource(PanfsNetworkGVR).Namespace("beta-ns").Update(ctx, betaItem, metav1.UpdateOptions{})
 	require.NoError(t, err)
 	o.ReconcileAll(ctx)
 	_, betaStatus = beta()
@@ -541,20 +541,20 @@ func TestOperatorRefusesATenantNetworkThatSelectsNodesOfAnother(t *testing.T) {
 func TestOperatorRemovesLabelsThatWereLeftOnNodes(t *testing.T) {
 	ctx := context.Background()
 	api := &fakeAPI{network: &panapi.TenantNetwork{TenantName: "acme"}}
-	o, kube := newTestOperator(newTenantNetwork(map[string]interface{}{
+	o, kube := newTestOperator(newPanfsNetwork(map[string]interface{}{
 		"realmSecretName": "realm", "nodeSelector": map[string]interface{}{TenantLabelKey: "acme"},
 	}), api)
 	annotations := func() map[string]string {
 		return map[string]string{OverlayAnnotation: "192.168.0.57", InterfaceAnnotation: "vxlan7"}
 	}
 	for name, nodeLabels := range map[string]map[string]string{
-		// Its namespace has no TenantNetwork, and no TenantNetwork selects the node.
+		// Its namespace has no PanfsNetwork, and no PanfsNetwork selects the node.
 		"left-over": {ReadyLabelKey: "gone"},
-		// Its namespace has no TenantNetwork, but the TenantNetwork of the test selects the node now.
+		// Its namespace has no PanfsNetwork, but the PanfsNetwork of the test selects the node now.
 		"taken-over": {ReadyLabelKey: "gone", TenantLabelKey: "acme"},
-		// The node of a working TenantNetwork.
+		// The node of a working PanfsNetwork.
 		"served": {ReadyLabelKey: testNamespace, TenantLabelKey: "acme"},
-		// The namespace has a TenantNetwork, so its pods look after the label, whatever the selector says.
+		// The namespace has a PanfsNetwork, so its pods look after the label, whatever the selector says.
 		"leaving": {ReadyLabelKey: testNamespace},
 	} {
 		_, err := kube.CoreV1().Nodes().Create(ctx, &corev1.Node{
@@ -573,16 +573,16 @@ func TestOperatorRemovesLabelsThatWereLeftOnNodes(t *testing.T) {
 	assert.NotContains(t, node("left-over").Labels, ReadyLabelKey)
 	assert.Empty(t, node("left-over").Annotations)
 	assert.NotContains(t, node("taken-over").Labels, ReadyLabelKey)
-	assert.Equal(t, annotations(), node("taken-over").Annotations, "the pod of the new TenantNetwork writes them")
+	assert.Equal(t, annotations(), node("taken-over").Annotations, "the pod of the new PanfsNetwork writes them")
 	assert.Equal(t, testNamespace, node("served").Labels[ReadyLabelKey])
 	assert.Equal(t, testNamespace, node("leaving").Labels[ReadyLabelKey])
 	assert.Equal(t, annotations(), node("leaving").Annotations)
 }
 
-func TestOperatorRemovesTheLabelsOfATenantNetworkBeforeItReleasesIt(t *testing.T) {
+func TestOperatorRemovesTheLabelsOfAPanfsNetworkBeforeItReleasesIt(t *testing.T) {
 	ctx := context.Background()
 	api := &fakeAPI{network: &panapi.TenantNetwork{TenantName: "acme"}}
-	o, kube := newTestOperator(newTenantNetwork(map[string]interface{}{"realmSecretName": "realm"}), api)
+	o, kube := newTestOperator(newPanfsNetwork(map[string]interface{}{"realmSecretName": "realm"}), api)
 	_, err := kube.CoreV1().Nodes().Create(ctx, &corev1.Node{ObjectMeta: metav1.ObjectMeta{
 		Name: "node-a", Labels: map[string]string{ReadyLabelKey: testNamespace, "kept": "yes"},
 		Annotations: map[string]string{OverlayAnnotation: "192.168.0.57", "kept": "yes"},
@@ -593,7 +593,7 @@ func TestOperatorRemovesTheLabelsOfATenantNetworkBeforeItReleasesIt(t *testing.T
 	item, _ := stored(t, o)
 	now := metav1.Now()
 	item.SetDeletionTimestamp(&now)
-	_, err = o.Dynamic.Resource(TenantNetworkGVR).Namespace(testNamespace).Update(ctx, item, metav1.UpdateOptions{})
+	_, err = o.Dynamic.Resource(PanfsNetworkGVR).Namespace(testNamespace).Update(ctx, item, metav1.UpdateOptions{})
 	require.NoError(t, err)
 
 	// First pass: the DaemonSet is deleted. The label stays, because a pod may still be cleaning up.
@@ -613,16 +613,16 @@ func TestOperatorRemovesTheLabelsOfATenantNetworkBeforeItReleasesIt(t *testing.T
 	assert.Contains(t, eventReasons(t, kube, testNamespace), ReasonNodeLabelRemoved)
 }
 
-func TestOperatorLeavesTheLabelsOfTheServingTenantNetworkWhenARefusedOneIsDeleted(t *testing.T) {
+func TestOperatorLeavesTheLabelsOfTheServingPanfsNetworkWhenARefusedOneIsDeleted(t *testing.T) {
 	ctx := context.Background()
 	api := &fakeAPI{network: &panapi.TenantNetwork{TenantName: "acme"}}
-	first := newTenantNetwork(map[string]interface{}{"realmSecretName": "realm"})
+	first := newPanfsNetwork(map[string]interface{}{"realmSecretName": "realm"})
 	first.SetCreationTimestamp(metav1.NewTime(time.Unix(100, 0)))
 	o, kube := newTestOperator(first, api)
-	second := newTenantNetwork(map[string]interface{}{"realmSecretName": "realm"})
+	second := newPanfsNetwork(map[string]interface{}{"realmSecretName": "realm"})
 	second.SetName("acme-again")
 	second.SetCreationTimestamp(metav1.NewTime(time.Unix(200, 0)))
-	_, err := o.Dynamic.Resource(TenantNetworkGVR).Namespace(testNamespace).Create(ctx, second, metav1.CreateOptions{})
+	_, err := o.Dynamic.Resource(PanfsNetworkGVR).Namespace(testNamespace).Create(ctx, second, metav1.CreateOptions{})
 	require.NoError(t, err)
 	_, err = kube.CoreV1().Nodes().Create(ctx, &corev1.Node{ObjectMeta: metav1.ObjectMeta{
 		Name: "node-a", Labels: map[string]string{ReadyLabelKey: testNamespace},
@@ -634,7 +634,7 @@ func TestOperatorLeavesTheLabelsOfTheServingTenantNetworkWhenARefusedOneIsDelete
 	o.ReconcileAll(ctx)
 
 	// The refused one owns nothing, so it has no finalizer and is deleted at once.
-	refused, err := o.Dynamic.Resource(TenantNetworkGVR).Namespace(testNamespace).Get(ctx, "acme-again", metav1.GetOptions{})
+	refused, err := o.Dynamic.Resource(PanfsNetworkGVR).Namespace(testNamespace).Get(ctx, "acme-again", metav1.GetOptions{})
 	require.NoError(t, err)
 	assert.Equal(t, PhaseError, statusOf(refused).Phase)
 	assert.Empty(t, refused.GetFinalizers())
@@ -643,7 +643,7 @@ func TestOperatorLeavesTheLabelsOfTheServingTenantNetworkWhenARefusedOneIsDelete
 	now := metav1.Now()
 	refused.SetFinalizers([]string{Finalizer})
 	refused.SetDeletionTimestamp(&now)
-	_, err = o.Dynamic.Resource(TenantNetworkGVR).Namespace(testNamespace).Update(ctx, refused, metav1.UpdateOptions{})
+	_, err = o.Dynamic.Resource(PanfsNetworkGVR).Namespace(testNamespace).Update(ctx, refused, metav1.UpdateOptions{})
 	require.NoError(t, err)
 	o.ReconcileAll(ctx)
 
@@ -651,7 +651,7 @@ func TestOperatorLeavesTheLabelsOfTheServingTenantNetworkWhenARefusedOneIsDelete
 	require.NoError(t, err)
 	assert.Equal(t, testNamespace, node.Labels[ReadyLabelKey])
 	assert.Equal(t, "192.168.0.57", node.Annotations[OverlayAnnotation])
-	refused, err = o.Dynamic.Resource(TenantNetworkGVR).Namespace(testNamespace).Get(ctx, "acme-again", metav1.GetOptions{})
+	refused, err = o.Dynamic.Resource(PanfsNetworkGVR).Namespace(testNamespace).Get(ctx, "acme-again", metav1.GetOptions{})
 	require.NoError(t, err)
 	assert.Empty(t, refused.GetFinalizers(), "it is released")
 	assert.NotContains(t, eventReasons(t, kube, testNamespace), ReasonNodeLabelRemoved)
@@ -660,17 +660,17 @@ func TestOperatorLeavesTheLabelsOfTheServingTenantNetworkWhenARefusedOneIsDelete
 func TestOperatorKeepsItsTenantWhenTheTokenChangesToATenantOfAnother(t *testing.T) {
 	ctx := context.Background()
 	api := &fakeAPI{network: &panapi.TenantNetwork{TenantName: "acme"}}
-	o, kube := newTestOperator(newTenantNetwork(map[string]interface{}{"realmSecretName": "realm"}), api)
+	o, kube := newTestOperator(newPanfsNetwork(map[string]interface{}{"realmSecretName": "realm"}), api)
 	o.ReconcileAll(ctx)
 	_, status := stored(t, o)
 	require.Equal(t, "acme", status.Tenant)
 
-	// Another TenantNetwork serves tenant beta, and the token of the first now belongs to beta too.
-	other := newTenantNetwork(map[string]interface{}{"realmSecretName": "realm"})
+	// Another PanfsNetwork serves tenant beta, and the token of the first now belongs to beta too.
+	other := newPanfsNetwork(map[string]interface{}{"realmSecretName": "realm"})
 	other.SetNamespace("other-ns")
 	other.SetName("beta")
 	other.Object["status"] = map[string]interface{}{"tenant": "beta", "daemonSet": namePrefix + "beta"}
-	_, err := o.Dynamic.Resource(TenantNetworkGVR).Namespace("other-ns").Create(ctx, other, metav1.CreateOptions{})
+	_, err := o.Dynamic.Resource(PanfsNetworkGVR).Namespace("other-ns").Create(ctx, other, metav1.CreateOptions{})
 	require.NoError(t, err)
 	api.network = &panapi.TenantNetwork{TenantName: "beta"}
 	_, err = kube.CoreV1().Secrets(testNamespace).Update(ctx, &corev1.Secret{
@@ -684,7 +684,7 @@ func TestOperatorKeepsItsTenantWhenTheTokenChangesToATenantOfAnother(t *testing.
 
 	_, status = stored(t, o)
 	assert.Equal(t, PhaseError, status.Phase)
-	assert.Contains(t, status.Message, `tenant "beta" is already served by TenantNetwork other-ns/beta`)
-	assert.Equal(t, "acme", status.Tenant, "a refused TenantNetwork does not take the tenant of another one")
+	assert.Contains(t, status.Message, `tenant "beta" is already served by PanfsNetwork other-ns/beta`)
+	assert.Equal(t, "acme", status.Tenant, "a refused PanfsNetwork does not take the tenant of another one")
 	assert.Equal(t, testObject, status.DaemonSet)
 }

@@ -20,10 +20,10 @@ image: ghcr.io/panasasinc/panfs-container-storage-interface-oss/panfs-tenant-ope
 pullPolicy: IfNotPresent
 
 # -- List of image pull secrets for private registries. Each Secret must exist in the namespace of the operator
-# and in the namespace of every TenantNetwork, because the operator creates the node pods there.
+# and in the namespace of every PanfsNetwork, because the operator creates the node pods there.
 imagePullSecrets: []
 
-# -- Time between two passes of the operator over the TenantNetwork and the PanfsStorageClass resources
+# -- Time between two passes of the operator over the PanfsNetwork and the PanfsStorageClass resources
 resync: 15s
 
 # -- Namespace of the PanFS CSI driver: the CSI controller in that namespace gets the permission to read the realm Secret
@@ -48,7 +48,7 @@ firewalldZone: trusted
 vlanParentInterface: ""
 
 # -- Default for what a node pod does when its node leaves the tenant: the label `panfs.vdura.com/tenant` is removed
-# from the node, or the TenantNetwork is deleted. With `true`, the pod removes the tenant interface and detaches the node
+# from the node, or the PanfsNetwork is deleted. With `true`, the pod removes the tenant interface and detaches the node
 # from the subnet in the realm. With `false`, both stay. A restart or an upgrade of the pods never detaches a node.
 detachOnRemoval: true
 

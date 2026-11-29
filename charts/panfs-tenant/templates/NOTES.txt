@@ -3,8 +3,8 @@ The PanFS tenant {{ .Release.Name }} is set up in namespace {{ .Release.Namespac
 The PanFS Tenant operator now puts the {{ if .Values.nodeSelector }}selected nodes{{ else }}nodes of the cluster{{ end }} on the network of the tenant.
 Check the result:
 
-   kubectl -n {{ .Release.Namespace }} get tenantnetwork {{ .Release.Name }}
-   kubectl -n {{ .Release.Namespace }} describe tenantnetwork {{ .Release.Name }}
+   kubectl -n {{ .Release.Namespace }} get panfsnetwork {{ .Release.Name }}
+   kubectl -n {{ .Release.Namespace }} describe panfsnetwork {{ .Release.Name }}
 
 {{- if .Values.test.enabled }}
 
@@ -21,6 +21,6 @@ A ready node has the label panfs.vdura.com/tenant-network={{ .Release.Namespace 
 When the phase is Ready, create a StorageClass of the tenant with the chart panfs-storageclass, in this namespace.
 The name of the release is the name of the StorageClass:
 
-   helm install <STORAGE_CLASS_NAME> charts/storageclass --namespace {{ .Release.Namespace }}
+   helm install <STORAGE_CLASS_NAME> charts/panfs-storageclass --namespace {{ .Release.Namespace }}
 
 Every volume of that StorageClass is bound to the ready nodes, so a workload needs no node selector.
