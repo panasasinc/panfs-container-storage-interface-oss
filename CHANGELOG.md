@@ -34,7 +34,10 @@ the [compatibility matrix](README.md#compatibility) lists them, but this reposit
 - **Breaking:** the `Makefile` variables `REALM_API`, `REALM_TOKEN`, `REALM_CA_CERT` and `STORAGESET`, and the inputs
   `realm_api`, `realm_token` and `storageset` of the deploy workflow, replace the SSH ones.
   `make deploy-storageclass` creates the realm Secret and a `PanfsStorageClass`, so it needs `make deploy-tenant-operator` first.
-- `make uninstall-driver` uses `helm uninstall` when the driver has a Helm release. It no longer deletes every Helm
+- **Breaking:** the `Makefile` targets `deploy-csi`, `deploy-driver`, `uninstall` and `uninstall-driver` are renamed
+  `deploy-csi-all`, `deploy-csi-driver`, `uninstall-csi-all` and `uninstall-csi-driver`. `make help` lists the steps
+  of `deploy-csi-all` and `uninstall-csi-all` indented under them.
+- `make uninstall-csi-driver` uses `helm uninstall` when the driver has a Helm release. It no longer deletes every Helm
   release record in the namespace `csi-panfs`, which also removed the record of the operator.
 - The CSI volume ID of a new volume is the PanAPI volume id. The volume name goes to the node in the volume context.
   A PersistentVolume of an earlier version, whose volume ID is the volume name, still works.
@@ -93,8 +96,8 @@ the [compatibility matrix](README.md#compatibility) lists them, but this reposit
 - The `Makefile` targets `deploy-tenant` and `uninstall-tenant`, and the variables `TENANT_NAMESPACE` and
   `TENANT_NODE_SELECTOR`: a namespace, a realm Secret and a `PanfsNetwork` for one tenant. With `TENANT_NAMESPACE`,
   `make deploy-storageclass` puts the `PanfsStorageClass` into the namespace of the tenant.
-- `make deploy-csi` deploys the driver, the operator, the tenant and the StorageClass, in this order, and waits for
-  each one. `make uninstall` removes them in the reverse order. The uninstall targets use `helm uninstall` for a part
+- `make deploy-csi-all` deploys the driver, the operator, the tenant and the StorageClass, in this order, and waits for
+  each one. `make uninstall-csi-all` removes them in the reverse order. The uninstall targets use `helm uninstall` for a part
   that has a Helm release, delete the `PanfsStorageClass` and `PanfsNetwork` resources while the operator still
   runs, and succeed when a part is already absent.
 - The deploy and uninstall logic of the `Makefile` is in the scripts `scripts/driver.sh`, `scripts/tenant-operator.sh`,
@@ -115,7 +118,7 @@ the [compatibility matrix](README.md#compatibility) lists them, but this reposit
 
 - The `Makefile` targets `deploy-driver-info`, `deploy-storageclass-info`, `deploy-driver-ns-prereq`,
   `deploy-driver-with-helm`, `deploy-driver-with-manifest`, `deploy-storageclass-with-helm`,
-  and `deploy-storageclass-with-manifest`. `deploy-driver` and `deploy-storageclass`
+  and `deploy-storageclass-with-manifest`. `deploy-csi-driver` and `deploy-storageclass`
   choose Helm or the manifest with `USE_HELM`, and `make info` prints the settings.
 - **Breaking:** volume encryption. The parameter `panfs.csi.vdura.com/encryption`, the Secret key `kmip_config_data`
   and the encryption guide are removed, because PanAPI has no encryption setting for a volume.

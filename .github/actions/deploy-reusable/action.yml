@@ -105,7 +105,7 @@ runs:
       shell: bash
       run: |
         echo "::group::Installing PanFS CSI Driver"
-        make deploy-driver
+        make deploy-csi-driver
         echo "::endgroup::"
 
     - name: Validate installation

@@ -229,7 +229,7 @@ and stops with a message when some are left but the operator does not run. It re
 `helm uninstall` when it has a Helm release, and with the static manifest otherwise, and then deletes both
 resource definitions.
 
-`make uninstall` removes the whole stack in the reverse order of `make deploy-csi`: the StorageClass, the tenant of
+`make uninstall-csi-all` removes the whole stack in the reverse order of `make deploy-csi-all`: the StorageClass, the tenant of
 `TENANT_NAMESPACE`, the operator and the driver. It stops first when PersistentVolumes of the driver exist.
 
 ## Troubleshooting

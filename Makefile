@@ -38,6 +38,11 @@ help:
 			target = $$0; sub(/:.*/, "", target);\
 			text = $$0; sub(/^.*## /, "", text);\
 			printf "    $(BLUE)%-40s$(RESET) %s\n", target, text\
+		}\
+		/^[a-zA-Z0-9_-]+:.*##> / {\
+			target = $$0; sub(/:.*/, "", target);\
+			text = $$0; sub(/^.*##> /, "", text);\
+			printf "        $(BLUE)%-36s$(RESET) %s\n", target, text\
 		}' Makefile
 	@printf "\n$(BOLD)Environment Variables:$(RESET)\n\n"
 	@printf "  $(BOLD)$(GREEN)[Build/Deploy Settings]$(RESET)\n"
@@ -45,7 +50,8 @@ help:
 	@printf "    CSI_IMAGE                                Full image name for the PanFS CSI Driver (default: $(CSI_IMAGE)).\n"
 	@printf "    TENANT_OPERATOR_IMAGE                    Full image name for the PanFS Tenant Operator (default: $(TENANT_OPERATOR_IMAGE)).\n"
 	@printf "    DFC_IMAGE                                Full image name for the Kernel Module Management image.\n"
-	@printf "    DFC_VERSION                              Version of the DFC to deploy.\n"
+	@printf "    DFC_VERSION                              Version of the DFC to deploy (stub: test module, deployed with Helm, without KMM).\n"
+	@printf "    DFC_REGISTRY                             Registry of the DFC and KMM module images.\n"
 	@printf "    USE_HELM                                 Use Helm for deployment (true) or manifest (false) (default: $(USE_HELM)).\n"
 	@printf "    IMAGE_PULL_SECRET_NAME                   Name of the image pull secret for the registry (default: $(IMAGE_PULL_SECRET_NAME)).\n\n"
 	@printf "  $(BOLD)$(GREEN)[Realm Settings]$(RESET)\n"
@@ -206,8 +212,9 @@ deploy-kmm-engine: deploy-cert-manager ## Deploy Kernel Module Management Engine
 	kubectl get crd | grep kmm
 	@printf "$(GREEN)Successfully deployed Kernel Module Management Engine$(RESET)\n\n"
 
-# Every part has a script in scripts/ with the commands info, deploy and uninstall. A deploy uses Helm when
+# Every part has a script in scripts/ with the commands info, check, deploy and uninstall. A deploy uses Helm when
 # USE_HELM=true and the manifests otherwise; an uninstall uses Helm exactly when the part has a Helm release.
+# A target marked with "##>" is a step of the target above it; `make help` prints it indented under that target.
 
 .PHONY: info
 info: ## Display the settings of every part, and check them
@@ -216,31 +223,31 @@ info: ## Display the settings of every part, and check them
 	@scripts/tenant.sh info
 	@scripts/storageclass.sh info
 
-.PHONY: deploy-csi
-deploy-csi: ## Deploy the driver, the Tenant Operator, the tenant (with TENANT_NAMESPACE) and the storage class, in this order
+.PHONY: deploy-csi-all
+deploy-csi-all: ## Check every setting, then deploy these four parts in this order
 	@scripts/driver.sh check
 	@scripts/tenant-operator.sh check
 	@scripts/tenant.sh check
 	@scripts/storageclass.sh check
-	@scripts/driver.sh deploy
-	@scripts/tenant-operator.sh deploy
-	@scripts/tenant.sh deploy
-	@scripts/storageclass.sh deploy
+	@$(MAKE) --no-print-directory deploy-csi-driver
+	@$(MAKE) --no-print-directory deploy-tenant-operator
+	@$(MAKE) --no-print-directory deploy-tenant
+	@$(MAKE) --no-print-directory deploy-storageclass
 
-.PHONY: deploy-driver
-deploy-driver: ## Deploy the PanFS CSI Driver (includes DFC) into the namespace csi-panfs
+.PHONY: deploy-csi-driver
+deploy-csi-driver: ##> Deploy the PanFS CSI Driver (includes DFC) into the namespace csi-panfs
 	@scripts/driver.sh deploy
 
 .PHONY: deploy-tenant-operator
-deploy-tenant-operator: ## Deploy the PanFS Tenant Operator and its CRDs into the namespace csi-panfs
+deploy-tenant-operator: ##> Deploy the PanFS Tenant Operator and its CRDs into the namespace csi-panfs
 	@scripts/tenant-operator.sh deploy
 
 .PHONY: deploy-tenant
-deploy-tenant: ## Deploy the tenant of TENANT_NAMESPACE: a namespace, a realm Secret and a PanfsNetwork
+deploy-tenant: ##> Deploy the tenant of TENANT_NAMESPACE: a namespace, a realm Secret and a PanfsNetwork
 	@scripts/tenant.sh deploy
 
 .PHONY: deploy-storageclass
-deploy-storageclass: ## Deploy a PanfsStorageClass, in TENANT_NAMESPACE or with a realm Secret of its own
+deploy-storageclass: ##> Deploy a PanfsStorageClass, in TENANT_NAMESPACE or with a realm Secret of its own
 	@scripts/storageclass.sh deploy
 
 ## [Troubleshooting]
@@ -253,32 +260,32 @@ verify: ## Verify the installation of the PanFS CSI Driver and its components
 
 ## [Uninstall]
 
-.PHONY: uninstall-check
-uninstall-check: ## Check that no PersistentVolume of the PanFS CSI Driver exists
-	@scripts/driver.sh check-volumes
-
-.PHONY: uninstall
-uninstall: uninstall-check ## Uninstall in the reverse order of deploy-csi: storage class, tenant, Tenant Operator, driver
-	@scripts/storageclass.sh uninstall
-	@scripts/tenant.sh uninstall
-	@scripts/tenant-operator.sh uninstall
-	@scripts/driver.sh uninstall
+.PHONY: uninstall-csi-all
+uninstall-csi-all: uninstall-check ## Stop while PersistentVolumes of the driver exist, then uninstall in the reverse order of deploy-csi-all
+	@$(MAKE) --no-print-directory uninstall-storageclass
+	@$(MAKE) --no-print-directory uninstall-tenant
+	@$(MAKE) --no-print-directory uninstall-tenant-operator
+	@$(MAKE) --no-print-directory uninstall-csi-driver
 
 .PHONY: uninstall-storageclass
-uninstall-storageclass: ## Uninstall the PanfsStorageClass (and its own namespace when it has no tenant)
+uninstall-storageclass: ##> Uninstall the PanfsStorageClass (and its own namespace when it has no tenant)
 	@scripts/storageclass.sh uninstall
 
 .PHONY: uninstall-tenant
-uninstall-tenant: ## Uninstall the tenant of TENANT_NAMESPACE: its PanfsNetwork, then its namespace
+uninstall-tenant: ##> Uninstall the tenant of TENANT_NAMESPACE: its PanfsNetwork, then its namespace
 	@scripts/tenant.sh uninstall
 
 .PHONY: uninstall-tenant-operator
-uninstall-tenant-operator: ## Uninstall the PanFS Tenant Operator and its CRDs (deletes every PanfsStorageClass and PanfsNetwork left first)
+uninstall-tenant-operator: ##> Uninstall the PanFS Tenant Operator and its CRDs (deletes every PanfsStorageClass and PanfsNetwork left first)
 	@scripts/tenant-operator.sh uninstall
 
-.PHONY: uninstall-driver
-uninstall-driver: ## Uninstall the PanFS CSI Driver
+.PHONY: uninstall-csi-driver
+uninstall-csi-driver: ##> Uninstall the PanFS CSI Driver
 	@scripts/driver.sh uninstall
+
+.PHONY: uninstall-check
+uninstall-check: ## Check that no PersistentVolume of the PanFS CSI Driver exists
+	@scripts/driver.sh check-volumes
 
 .PHONY: uninstall-kmm
 uninstall-kmm: ## Uninstall the Kernel Module Management Engine
