@@ -301,6 +301,7 @@ if [ -n "${operator_deployed}" ] && kubectl get crd panfsstorageclasses.panfs.vd
     if [ -z "${psc_list}" ]; then
         print "    ${YELLOW}⚠ No PanfsStorageClass found. Deploy one with make deploy-storageclass.${RESET}"
     else
+        print "    ${GREEN}✔ PanfsStorageClasses in the cluster: $(grep -c . <<<"${psc_list}")${RESET}"
         while read -r psc_ns psc_name phase; do
             if [ "${phase}" = "Ready" ]; then
                 print "    ${GREEN}✔ PanfsStorageClass ${psc_ns}/${psc_name} is Ready${RESET}"
@@ -323,9 +324,8 @@ print "\n${BOLD}Validation Status:${RESET}"
 if [ "$errors" -eq 0 ]; then
     if [ -n "${csi_controller_deployed}" ] && [ -n "${csi_node_deployed}" ]; then
         if [ -n "${operator_deployed}" ]; then
-            storage_classes="$(kubectl get panfsstorageclasses --all-namespaces --no-headers 2>/dev/null | grep -c .)"
-            if [ "${storage_classes}" -gt 0 ]; then
-                print "  ${GREEN}✔ All checks passed.${RESET} PanfsStorageClasses in the cluster: ${storage_classes}."
+            if [ -n "${psc_list}" ]; then
+                print "  ${GREEN}✔ All checks passed.${RESET}"
             else
                 print "  ${GREEN}✔ All checks passed. Safe to deploy the StorageClass.${RESET}"
             fi
