@@ -51,7 +51,7 @@ END {
         } else {
             # The tree characters take several bytes each, so they are printed apart from the padded name.
             branch = (kind[i + 1] == "step") ? "├── " : "└── "
-            printf "      %s%s%-34s%s %s\n", branch, blue, name[i], reset, text[i]
+            printf "      %s%s%-34s%s %s\n", blue, branch, name[i], reset, text[i]
         }
     }
 }
