@@ -16,7 +16,7 @@ name: Create Release
 
 on:
   workflow_dispatch:
-    # The release version is not an input: it is the appVersion of charts/panfs/Chart.yaml on main.
+    # The release version is not an input: it is the appVersion of charts/panfs-csi-driver/Chart.yaml on main.
     # Set the version everywhere in a pull request first (see `make check-version`), then run this workflow.
     inputs:
       draft:
@@ -52,9 +52,9 @@ jobs:
       - name: Read the release version from the driver chart
         id: version
         run: |
-          VERSION=$(sed -n -E 's/^appVersion: "([^"]*)"$/\1/p' charts/panfs/Chart.yaml)
+          VERSION=$(sed -n -E 's/^appVersion: "([^"]*)"$/\1/p' charts/panfs-csi-driver/Chart.yaml)
           if ! echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
-            echo "::error::appVersion '$VERSION' in charts/panfs/Chart.yaml must match X.Y.Z (e.g. 1.2.6)"
+            echo "::error::appVersion '$VERSION' in charts/panfs-csi-driver/Chart.yaml must match X.Y.Z (e.g. 1.2.6)"
             exit 1
           fi
           if git rev-parse -q --verify "refs/tags/$VERSION" >/dev/null; then

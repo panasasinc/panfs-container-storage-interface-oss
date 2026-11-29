@@ -20,12 +20,12 @@
 #   check-version.sh [VERSION]
 #
 # With VERSION (X.Y.Z), every place must use that version; the Create Release workflow runs it this way.
-# Without VERSION, the appVersion of charts/panfs/Chart.yaml is the expected version; CI runs it this way.
+# Without VERSION, the appVersion of charts/panfs-csi-driver/Chart.yaml is the expected version; CI runs it this way.
 # The script reports every mismatch and exits with 1 if it finds one. Run it from the repository root.
 
 set -euo pipefail
 
-readonly DRIVER_CHART="charts/panfs/Chart.yaml"
+readonly DRIVER_CHART="charts/panfs-csi-driver/Chart.yaml"
 readonly IMAGE_NAME="panfs-csi-driver"
 readonly TENANT_OPERATOR_IMAGE_NAME="panfs-tenant-operator"
 
@@ -91,8 +91,8 @@ printf 'Checking that everything uses driver version %s\n' "$version"
 
 check_chart "$DRIVER_CHART"
 check_chart "charts/panfs-tenant-operator/Chart.yaml"
-check_chart "charts/storageclass/Chart.yaml"
-check_chart "charts/tenant/Chart.yaml"
+check_chart "charts/panfs-storageclass/Chart.yaml"
+check_chart "charts/panfs-tenant/Chart.yaml"
 
 for manifest in deploy/k8s/csi-driver/*.yaml examples/k8s/base/csi-panfs-driver.yaml; do
     check_image_tags "$manifest"
@@ -106,7 +106,7 @@ check_contains "Makefile" "^TENANT_OPERATOR_IMAGE[[:space:]]*\?=.*/${TENANT_OPER
 check_contains "Makefile" "^CSI_IMAGE[[:space:]]*\?=.*/${IMAGE_NAME}:${version_re}\$" \
     "the default CSI_IMAGE is not '${IMAGE_NAME}:${version}'"
 
-for readme in charts/panfs/Readme.md charts/panfs-tenant-operator/Readme.md charts/storageclass/Readme.md charts/tenant/Readme.md; do
+for readme in charts/panfs-csi-driver/Readme.md charts/panfs-tenant-operator/Readme.md charts/panfs-storageclass/Readme.md charts/panfs-tenant/Readme.md; do
     check_contains "$readme" "Version: ${version_re}\]" "no 'Version: ${version}' badge; run 'make manifests'"
     check_contains "$readme" "AppVersion: ${version_re}\]" "no 'AppVersion: ${version}' badge; run 'make manifests'"
 done

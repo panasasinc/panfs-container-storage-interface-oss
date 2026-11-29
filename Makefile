@@ -226,7 +226,7 @@ deploy-driver-info: ## Display information about the PanFS CSI Driver to be inst
 deploy-driver-with-helm:
 	@printf "$(BOLD)Deploying PanFS CSI Driver using Helm chart since USE_HELM is set...$(RESET)\n"
 	@if [ '$(DFC_VERSION)' = 'stub' ]; then \
-		helm upgrade --install csi-panfs charts/panfs \
+		helm upgrade --install csi-panfs charts/panfs-csi-driver \
 			--namespace csi-panfs \
 			--set csi.image="$(CSI_IMAGE)" \
 			--set csi.pullPolicy="IfNotPresent" \
@@ -237,7 +237,7 @@ deploy-driver-with-helm:
 			--set seLinux="false" \
 			--wait; \
 	else \
-		helm upgrade --install csi-panfs charts/panfs \
+		helm upgrade --install csi-panfs charts/panfs-csi-driver \
 			--namespace csi-panfs \
 			--set csi.image="$(CSI_IMAGE)" \
 			--set dfc.version="$(DFC_VERSION)" \
@@ -321,7 +321,7 @@ deploy-storageclass-secret:
 .PHONY: deploy-storageclass-with-helm
 deploy-storageclass-with-helm:
 	@printf "$(BOLD)Deploying PanfsStorageClass '$(STORAGE_CLASS_NAME)' with Helm since USE_HELM is set...$(RESET)\n"
-	@helm upgrade --install $(STORAGE_CLASS_NAME) charts/storageclass \
+	@helm upgrade --install $(STORAGE_CLASS_NAME) charts/panfs-storageclass \
 		--namespace $(STORAGE_CLASS_NAME) \
 		--set realmSecretName=$(STORAGE_CLASS_NAME) \
 		--set default=$(SET_STORAGECLASS_DEFAULT) \
@@ -416,10 +416,10 @@ uninstall-cert-manager: ## Uninstall the Certificate Manager
 manifest-driver: ## Generate manifests for the PanFS CSI Driver
 	@printf "$(BOLD)Generating manifests for the PanFS CSI Driver...$(RESET)\n"
 	@mkdir -p deploy/k8s/csi-driver/
-	helm template csi-panfs charts/panfs --namespace csi-panfs --set dfc.version="1.2.3-4 # Update with the desired DFC release version" > deploy/k8s/csi-driver/example-csi-panfs.yaml
-	helm template csi-panfs charts/panfs --namespace csi-panfs --set imagePullSecrets[0]="<IMAGE_PULL_SECRET_NAME>" > deploy/k8s/csi-driver/template-csi-panfs.yaml
-	helm template csi-panfs charts/panfs --namespace csi-panfs --set seLinux=false > deploy/k8s/csi-driver/template-csi-panfs-without-selinux.yaml
-	helm template csi-panfs charts/panfs --namespace csi-panfs --set kmm.enabled=false > deploy/k8s/csi-driver/template-csi-panfs-without-kmm.yaml
+	helm template csi-panfs charts/panfs-csi-driver --namespace csi-panfs --set dfc.version="1.2.3-4 # Update with the desired DFC release version" > deploy/k8s/csi-driver/example-csi-panfs.yaml
+	helm template csi-panfs charts/panfs-csi-driver --namespace csi-panfs --set imagePullSecrets[0]="<IMAGE_PULL_SECRET_NAME>" > deploy/k8s/csi-driver/template-csi-panfs.yaml
+	helm template csi-panfs charts/panfs-csi-driver --namespace csi-panfs --set seLinux=false > deploy/k8s/csi-driver/template-csi-panfs-without-selinux.yaml
+	helm template csi-panfs charts/panfs-csi-driver --namespace csi-panfs --set kmm.enabled=false > deploy/k8s/csi-driver/template-csi-panfs-without-kmm.yaml
 	sed -i $(shell sed -h 2>&1 | grep GNU >/dev/null || echo "''") '/^# Source:/d' deploy/k8s/csi-driver/*.yaml
 	@printf "$(GREEN)Successfully generated manifests for the PanFS CSI Driver$(RESET)\n\n"
 

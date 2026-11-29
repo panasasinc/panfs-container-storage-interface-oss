@@ -32,12 +32,12 @@ It serves two resources of the API group `panfs.vdura.com/v1alpha1`:
 
 The charts of this repository fit together like this:
 
-| Chart                                             | Installed       | What it creates                                      |
-|:--------------------------------------------------|:----------------|:-----------------------------------------------------|
-| [`csi-panfs`](../panfs/Readme.md)                 | once            | The PanFS CSI driver                                 |
-| `panfs-tenant-operator` (this chart)              | once            | The operator and the two resource definitions        |
-| [`panfs-tenant`](../tenant/Readme.md)             | once per tenant | The realm Secret and the `TenantNetwork` of a tenant |
-| [`panfs-storageclass`](../storageclass/Readme.md) | once per class  | One `PanfsStorageClass`                              |
+| Chart                                                   | Installed       | What it creates                                      |
+|:--------------------------------------------------------|:----------------|:-----------------------------------------------------|
+| [`panfs-csi-driver`](../panfs-csi-driver/Readme.md)     | once            | The PanFS CSI driver                                 |
+| `panfs-tenant-operator` (this chart)                    | once            | The operator and the two resource definitions        |
+| [`panfs-tenant`](../panfs-tenant/Readme.md)             | once per tenant | The realm Secret and the `TenantNetwork` of a tenant |
+| [`panfs-storageclass`](../panfs-storageclass/Readme.md) | once per class  | One `PanfsStorageClass`                              |
 
 A cluster whose nodes reach the realm without a tenant network needs only the `PanfsStorageClass` part;
 see [A realm without a tenant network](#a-realm-without-a-tenant-network). The whole operator is installed there too,
@@ -149,7 +149,7 @@ The other requirements are for a `TenantNetwork`. A cluster that uses only `Panf
 
 - **PanFS realm:** the tenant has a subnet on a VXLAN or a VLAN segment; see [Segment types](#segment-types).
 - **Secret:** a Secret in the namespace of the `TenantNetwork` with the keys `api` and `token`, and optionally `ca_cert`.
-  The chart [`panfs-tenant`](../tenant/Readme.md) creates such a Secret.
+  The chart [`panfs-tenant`](../panfs-tenant/Readme.md) creates such a Secret.
 - **Token permissions**, all for its own tenant: read the tenant; list the subnets and read the mount recipe of a subnet;
   list, read, create and delete attachments of a subnet.
 - **PanAPI is reachable from the operator pod.** The operator runs on the pod network and calls PanAPI
@@ -297,10 +297,10 @@ spec:
 EOF
 ```
 
-With Helm, the [PanFS Tenant chart](../tenant/Readme.md) does this step in one release: it creates the Secret
+With Helm, the [PanFS Tenant chart](../panfs-tenant/Readme.md) does this step in one release: it creates the Secret
 and the `TenantNetwork`, and it checks first that this operator is installed.
 
-The Secret of a [PanFS StorageClass](../storageclass/Readme.md) release has the keys that the operator needs too.
+The Secret of a [PanFS StorageClass](../panfs-storageclass/Readme.md) release has the keys that the operator needs too.
 To use it, create the `TenantNetwork` in the namespace of that release and name its Secret; the Secret has the name of the release.
 
 Fields of `spec`:
@@ -392,7 +392,7 @@ kubectl -n <NAMESPACE> logs -l panfs.vdura.com/tenant-network-name=<NAME> --tail
 ### 5. Create the StorageClass of the tenant
 
 A StorageClass of the tenant is a `PanfsStorageClass` in the namespace of the `TenantNetwork`.
-With Helm, it is one release of the chart [`panfs-storageclass`](../storageclass/Readme.md).
+With Helm, it is one release of the chart [`panfs-storageclass`](../panfs-storageclass/Readme.md).
 The name of the release is the name of the StorageClass, and no value is needed.
 The chart installs only when the `TenantNetwork` is `Ready` (step 4):
 
@@ -402,7 +402,7 @@ helm upgrade --install acme-storage ../storageclass \
 ```
 
 The PanFS parameters and the other settings of the StorageClass are values of that chart, for example
-`--set reclaimPolicy=Retain`; see its [values](../storageclass/Readme.md#values).
+`--set reclaimPolicy=Retain`; see its [values](../panfs-storageclass/Readme.md#values).
 
 The chart creates a `PanfsStorageClass`. Without Helm, apply the same resource yourself. The smallest one is only a name:
 
@@ -501,7 +501,7 @@ Every field is optional in a namespace with a `TenantNetwork`, and `spec` itself
 | `spec.mountOptions`         | none      | Mount options of the volumes                                                   |
 | `spec.default`              | `false`   | Whether the StorageClass is the default one of the cluster                     |
 
-The parameters are listed in the [StorageClass chart](../storageclass/Readme.md#panfs-specific-volume-parameters),
+The parameters are listed in the [StorageClass chart](../panfs-storageclass/Readme.md#panfs-specific-volume-parameters),
 for example `panfs.csi.vdura.com/layout`. They reach the StorageClass unchanged. The parameters that start with
 `csi.storage.k8s.io/` are set by the operator and are refused in the resource.
 
@@ -548,7 +548,7 @@ spec:
 ```
 
 The Secret has the keys `api` and `token`, and optionally `ca_cert`. The volumes are not bound to nodes.
-With Helm, see [Realm without a tenant network](../storageclass/Readme.md#realm-without-a-tenant-network)
+With Helm, see [Realm without a tenant network](../panfs-storageclass/Readme.md#realm-without-a-tenant-network)
 of the StorageClass chart.
 
 Such a cluster installs the whole operator, although it needs only this part of it: the tenant network part
@@ -618,12 +618,12 @@ not be placed on any node.
 ### Moving a StorageClass of the old StorageClass chart
 
 Up to version 1.2.6 the chart `csi-panfs-storageclass` created a StorageClass and a Secret itself.
-That chart is gone: from version 2.0.0 on, the [StorageClass chart](../storageclass/Readme.md) creates
+That chart is gone: from version 2.0.0 on, the [StorageClass chart](../panfs-storageclass/Readme.md) creates
 a `PanfsStorageClass`. A StorageClass that exists keeps working. To move it to a `PanfsStorageClass`:
 
 1. Keep the Secret. A Helm uninstall deletes the Secret of the chart, so create a Secret of your own with the
    same keys first (`api`, `token`, and `ca_cert` if you use it), or use the Secret of the
-   [tenant chart](../tenant/Readme.md).
+   [tenant chart](../panfs-tenant/Readme.md).
 2. Choose a new name for the `PanfsStorageClass`. The operator does not take over the StorageClass of the chart,
    and the parameters of a StorageClass cannot be changed.
 3. Create the `PanfsStorageClass` with the `parameters`, `reclaimPolicy`, `mountOptions` and

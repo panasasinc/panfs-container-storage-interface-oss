@@ -55,7 +55,7 @@ tenant and one StorageClass release per StorageClass.
 ```mermaid
 graph TD
     subgraph cluster [Installed once per cluster, namespace csi-panfs]
-        DRV[Chart csi-panfs<br/>PanFS CSI driver]
+        DRV[Chart panfs-csi-driver<br/>PanFS CSI driver]
         OP[Chart panfs-tenant-operator<br/>PanFS Tenant operator]
     end
 
@@ -249,7 +249,7 @@ flowchart TD
 
 ### The install stops with "The PanFS CSI driver is not installed in this cluster"
 
-The chart found no CSIDriver object `com.vdura.csi.panfs`. Install the driver first (chart `csi-panfs`). To install
+The chart found no CSIDriver object `com.vdura.csi.panfs`. Install the driver first (chart `panfs-csi-driver`). To install
 the operator before the driver on purpose, add `--set checkDriver=false`; the StorageClass part then reports
 `DriverNotFound` until the driver is there.
 

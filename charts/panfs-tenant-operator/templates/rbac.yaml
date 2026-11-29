@@ -22,7 +22,7 @@
   dry run have no cluster: "lookup" finds nothing there, not even the namespace kube-system, and the check is skipped.
 */}}
 {{- if and .Values.checkDriver (lookup "v1" "Namespace" "" "kube-system") (not (lookup "storage.k8s.io/v1" "CSIDriver" "" "com.vdura.csi.panfs")) }}
-{{- fail "The PanFS CSI driver is not installed in this cluster: the CSIDriver object com.vdura.csi.panfs does not exist. Install the chart csi-panfs first. To skip this check, set checkDriver=false." }}
+{{- fail "The PanFS CSI driver is not installed in this cluster: the CSIDriver object com.vdura.csi.panfs does not exist. Install the chart panfs-csi-driver first. To skip this check, set checkDriver=false." }}
 {{- end }}
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2025 VDURA Inc.

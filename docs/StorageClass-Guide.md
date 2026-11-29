@@ -24,7 +24,7 @@ Before you start, install the [PanFS Tenant operator](Tenant-Operator-Guide.md).
 tenant first with the [Tenant Guide](Tenant-Guide.md).
 
 The full reference of the fields is in the [operator readme](../charts/panfs-tenant-operator/Readme.md#panfsstorageclass),
-and of the chart values in the [StorageClass chart readme](../charts/storageclass/Readme.md).
+and of the chart values in the [StorageClass chart readme](../charts/panfs-storageclass/Readme.md).
 
 ## Table of Contents
 
@@ -121,7 +121,7 @@ The tenant network must be `Ready`. Install one release of the StorageClass char
 name of the release is the name of the StorageClass, and no value is needed:
 
 ```bash
-helm upgrade --install acme-storage charts/storageclass --namespace acme
+helm upgrade --install acme-storage charts/panfs-storageclass --namespace acme
 ```
 
 Useful values:
@@ -135,7 +135,7 @@ Useful values:
 | `mountOptions`                                | `[...]`    | mount options of the volumes                        |
 
 Pass a parameter with `--set-string 'parameters.panfs\.csi\.vdura\.com/storageset=1'`. All PanFS parameters are listed
-in the [StorageClass chart readme](../charts/storageclass/Readme.md#panfs-specific-volume-parameters).
+in the [StorageClass chart readme](../charts/panfs-storageclass/Readme.md#panfs-specific-volume-parameters).
 
 ### Without a tenant network
 
@@ -147,7 +147,7 @@ kubectl -n panfs-realm create secret generic realm-credentials \
     --from-literal=api=<PANAPI_ADDRESS> \
     --from-literal=token=<TOKEN>
 
-helm upgrade --install panfs-storage charts/storageclass \
+helm upgrade --install panfs-storage charts/panfs-storageclass \
     --namespace panfs-realm \
     --set realmSecretName=realm-credentials
 ```

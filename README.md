@@ -17,8 +17,8 @@ For more details on specific topics, refer to the following documents:
 | [Tenant Guide](./docs/Tenant-Guide.md)                      | Putting nodes on the network of a PanFS tenant: deployment, checks, and troubleshooting of `TenantNetwork`                              |
 | [StorageClass Guide](./docs/StorageClass-Guide.md)          | Creating a StorageClass with `PanfsStorageClass`: deployment, checks, and troubleshooting from the claim to the mount                   |
 | [Tenant Operator](./charts/panfs-tenant-operator/Readme.md) | The operator of the `TenantNetwork` and `PanfsStorageClass` resources: tenant networks (VXLAN, VLAN), StorageClasses, status and events |
-| [Tenant Chart](./charts/tenant/Readme.md)                   | Setting up one PanFS tenant with Helm: the Secret with the realm connection and the `TenantNetwork` in one release                      |
-| [StorageClass Chart](./charts/storageclass/Readme.md)       | Creating a StorageClass with Helm: one `PanfsStorageClass` per release, and the PanFS volume parameters                                 |
+| [Tenant Chart](./charts/panfs-tenant/Readme.md)             | Setting up one PanFS tenant with Helm: the Secret with the realm connection and the `TenantNetwork` in one release                      |
+| [StorageClass Chart](./charts/panfs-storageclass/Readme.md) | Creating a StorageClass with Helm: one `PanfsStorageClass` per release, and the PanFS volume parameters                                 |
 | [KMM](./docs/KMM.md)                                        | Installing and configuring the Kernel Module Management (KMM) engine to load the PanFS kernel module on worker nodes                    |
 | [SELinux](./docs/SELinux.md)                                | Configuring SELinux across the OS, container runtime, Kubernetes, and CSI driver layers                                                 |
 | [Upgrade](./docs/Upgrade.md)                                | Upgrading the CSI driver, KMM module, and StorageClass, including validation and rollback procedures                                    |
@@ -105,7 +105,7 @@ The PanFS CSI driver supports custom mount options for PanFS volumes. You can sp
 
 #### Storage class customization (e.g. volume create parameters)
 The PanFS CSI driver supports custom parameters for volume creation in the StorageClass manifest. You can specify parameters such as `storageset`, `layout`, etc., to customize the behavior of the created volumes.
-For the full list of supported parameters, see [PanFS Specific Volume Parameters](./charts/storageclass/Readme.md#panfs-specific-volume-parameters).
+For the full list of supported parameters, see [PanFS Specific Volume Parameters](./charts/panfs-storageclass/Readme.md#panfs-specific-volume-parameters).
 
 ## Compatibility
 
@@ -416,8 +416,8 @@ The fields and the status are described in the
 ##### With Helm
 
 Three charts do steps 3 to 5: the [operator chart](./charts/panfs-tenant-operator/Readme.md), installed once;
-the [tenant chart](./charts/tenant/Readme.md), one release per tenant, which creates the Secret and the `TenantNetwork`;
-and the [StorageClass chart](./charts/storageclass/Readme.md), one release per StorageClass.
+the [tenant chart](./charts/panfs-tenant/Readme.md), one release per tenant, which creates the Secret and the `TenantNetwork`;
+and the [StorageClass chart](./charts/panfs-storageclass/Readme.md), one release per StorageClass.
 The tenant chart and the StorageClass chart check first that the operator is installed. The StorageClass chart
 also checks its namespace: the `TenantNetwork` must be `Ready`, and its Secret must exist.
 The name of a StorageClass release is the name of the StorageClass.
@@ -426,7 +426,7 @@ The name of a StorageClass release is the name of the StorageClass.
 helm upgrade --install panfs-tenant-operator charts/panfs-tenant-operator \
     --namespace csi-panfs
 
-helm upgrade --install <TENANT_NAMESPACE> charts/tenant \
+helm upgrade --install <TENANT_NAMESPACE> charts/panfs-tenant \
     --namespace <TENANT_NAMESPACE> \
     --create-namespace \
     --set realm.api=<PANAPI_ADDRESS> \
@@ -437,7 +437,7 @@ helm upgrade --install <TENANT_NAMESPACE> charts/tenant \
 kubectl -n <TENANT_NAMESPACE> wait tenantnetwork/<TENANT_NAMESPACE> \
     --for=jsonpath='{.status.phase}'=Ready --timeout=5m
 
-helm upgrade --install <STORAGE_CLASS_NAME> charts/storageclass \
+helm upgrade --install <STORAGE_CLASS_NAME> charts/panfs-storageclass \
     --namespace <TENANT_NAMESPACE>
 
 # Optional: let Helm check that the StorageClass is in place
@@ -450,7 +450,7 @@ verified at all, for example because it has no subject alternative name, the `Te
 with the reason and a hint. Switch the check off then:
 
 ```bash
-helm upgrade --install <TENANT_NAMESPACE> charts/tenant \
+helm upgrade --install <TENANT_NAMESPACE> charts/panfs-tenant \
     --namespace <TENANT_NAMESPACE> \
     --create-namespace \
     --set realm.api=https://<PANAPI_ADDRESS> \
@@ -462,11 +462,11 @@ helm upgrade --install <TENANT_NAMESPACE> charts/tenant \
 > **Note:** with `realm.insecureSkipTLSVerify=true` the connection is still encrypted, but the identity of the realm
 > is not checked: a host on the network that poses as the realm can read the token. Use it when the network
 > between the cluster and the realm is trusted; see
-> [Realm with a certificate that the cluster does not trust](./charts/tenant/Readme.md#realm-with-a-certificate-that-the-cluster-does-not-trust).
+> [Realm with a certificate that the cluster does not trust](./charts/panfs-tenant/Readme.md#realm-with-a-certificate-that-the-cluster-does-not-trust).
 
 Without a tenant network, leave out the tenant chart, create the Secret yourself, and name it:
 `--set realmSecretName=<SECRET_NAME>`; see
-[Realm without a tenant network](./charts/storageclass/Readme.md#realm-without-a-tenant-network).
+[Realm without a tenant network](./charts/panfs-storageclass/Readme.md#realm-without-a-tenant-network).
 
 The requirements (Calico setting, namespace, token permissions), the VXLAN and VLAN segment types, the status
 and the events are described in the [operator documentation](./charts/panfs-tenant-operator/Readme.md).

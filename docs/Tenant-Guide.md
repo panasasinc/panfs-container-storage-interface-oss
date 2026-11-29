@@ -25,7 +25,7 @@ its StorageClass with the [StorageClass Guide](StorageClass-Guide.md).
 
 The full reference of the fields and of the chart values is in the
 [operator readme](../charts/panfs-tenant-operator/Readme.md#tenant-network) and the
-[tenant chart readme](../charts/tenant/Readme.md).
+[tenant chart readme](../charts/panfs-tenant/Readme.md).
 
 ## Table of Contents
 
@@ -45,7 +45,7 @@ A tenant lives in a namespace of its own and needs two objects there:
   `token`, and optionally `ca_cert`);
 - a **TenantNetwork** that names the Secret and selects the nodes of the tenant.
 
-The chart [`panfs-tenant`](../charts/tenant/Readme.md) creates both in one Helm release.
+The chart [`panfs-tenant`](../charts/panfs-tenant/Readme.md) creates both in one Helm release.
 
 ```mermaid
 graph TD
@@ -154,7 +154,7 @@ nodes included.
 ### 2. Install the tenant chart
 
 ```bash
-helm upgrade --install <TENANT_NAMESPACE> charts/tenant \
+helm upgrade --install <TENANT_NAMESPACE> charts/panfs-tenant \
     --namespace <TENANT_NAMESPACE> --create-namespace \
     --set realm.api=<PANAPI_ADDRESS> \
     --set realm.token=<TOKEN> \

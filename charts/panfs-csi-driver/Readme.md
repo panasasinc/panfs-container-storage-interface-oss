@@ -14,12 +14,12 @@ A Helm chart for deploying VDURA PanFS CSI controller, node components, and KMM 
 
 ## Components
 
-| Compatible with CSI Version  | Container Image | [Min K8s Version](https://kubernetes-csi.github.io/docs/kubernetes-compatibility.html#minimum-version) | [Recommended K8s Version](https://kubernetes-csi.github.io/docs/kubernetes-compatibility.html#recommended-version) |
-|---|---|---|---|
-| [CSI Spec v1.9.0](https://github.com/container-storage-interface/spec/releases/tag/v1.9.0) | [registry.k8s.io/sig-storage/csi-provisioner:v5.3.0](https://github.com/kubernetes-csi/external-provisioner) | 1.20 | 1.31 |
-| [CSI Spec v1.10.0](https://github.com/container-storage-interface/spec/releases/tag/v1.10.0) | [registry.k8s.io/sig-storage/csi-resizer:v1.14.0](https://github.com/kubernetes-csi/external-resizer) | 1.16 | 1.32 |
-| [CSI Spec v1.5.0](https://github.com/container-storage-interface/spec/releases/tag/v1.5.0) | [registry.k8s.io/sig-storage/csi-attacher:v4.13.0](https://github.com/kubernetes-csi/external-attacher) | 1.17 | 1.36 |
-| [CSI Spec v1.5.0](https://github.com/container-storage-interface/spec/releases/tag/v1.5.0) | [registry.k8s.io/sig-storage/csi-node-driver-registrar:v2.18.0](https://github.com/kubernetes-csi/node-driver-registrar) | 1.13 | 1.23.10 |
+| Compatible with CSI Version                                                                  | Container Image                                                                                                          | [Min K8s Version](https://kubernetes-csi.github.io/docs/kubernetes-compatibility.html#minimum-version) | [Recommended K8s Version](https://kubernetes-csi.github.io/docs/kubernetes-compatibility.html#recommended-version) |
+|----------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------|
+| [CSI Spec v1.9.0](https://github.com/container-storage-interface/spec/releases/tag/v1.9.0)   | [registry.k8s.io/sig-storage/csi-provisioner:v5.3.0](https://github.com/kubernetes-csi/external-provisioner)             | 1.20                                                                                                   | 1.31                                                                                                               |
+| [CSI Spec v1.10.0](https://github.com/container-storage-interface/spec/releases/tag/v1.10.0) | [registry.k8s.io/sig-storage/csi-resizer:v1.14.0](https://github.com/kubernetes-csi/external-resizer)                    | 1.16                                                                                                   | 1.32                                                                                                               |
+| [CSI Spec v1.5.0](https://github.com/container-storage-interface/spec/releases/tag/v1.5.0)   | [registry.k8s.io/sig-storage/csi-attacher:v4.13.0](https://github.com/kubernetes-csi/external-attacher)                  | 1.17                                                                                                   | 1.36                                                                                                               |
+| [CSI Spec v1.5.0](https://github.com/container-storage-interface/spec/releases/tag/v1.5.0)   | [registry.k8s.io/sig-storage/csi-node-driver-registrar:v2.18.0](https://github.com/kubernetes-csi/node-driver-registrar) | 1.13                                                                                                   | 1.23.10                                                                                                            |
 
 > **NOTE**: Version compatibility information is based on the upstream [Kubernetes CSI documentation](https://kubernetes-csi.github.io/docs/kubernetes-compatibility.html).
 
@@ -40,7 +40,7 @@ Below are example Helm commands to manage the CSI PanFS chart.
 Render the chart templates locally to inspect the generated Kubernetes manifests without applying them:
 
 ```bash
-helm template charts/panfs --namespace csi-panfs
+helm template charts/panfs-csi-driver --namespace csi-panfs
 ```
 
 This command prints the generated manifests to the terminal for review.
@@ -49,7 +49,7 @@ This command prints the generated manifests to the terminal for review.
 Install / Upgrade the chart into the `csi-panfs` namespace:
 
 ```bash
-helm upgrade --install csi-panfs charts/panfs --namespace csi-panfs --create-namespace
+helm upgrade --install csi-panfs charts/panfs-csi-driver --namespace csi-panfs --create-namespace
 ```
 
 This installs or updates the deployment while preserving the existing release.
@@ -58,12 +58,12 @@ This installs or updates the deployment while preserving the existing release.
 To customize the installation, create a `custom-values.yaml` file with your desired configurations and use it during installation or upgrade:
 
 ```bash
-helm upgrade --install csi-panfs charts/panfs --namespace csi-panfs --create-namespace -f custom-values.yaml
+helm upgrade --install csi-panfs charts/panfs-csi-driver --namespace csi-panfs --create-namespace -f custom-values.yaml
 ```
 
 Or, to override specific values directly via the command line:
 ```bash
-helm upgrade --install csi-panfs charts/panfs \
+helm upgrade --install csi-panfs charts/panfs-csi-driver \
 			--namespace csi-panfs \
 			--set csi.image="$CSI_IMAGE" \
 			--set dfc.version="$DFC_VERSION" \
@@ -161,7 +161,7 @@ The `values.yaml` file contains configurable parameters.
 To customize, create a `custom-values.yaml` file and apply it during install or upgrade:
 
 ```bash
-helm upgrade --install csi-panfs charts/panfs --namespace csi-panfs -f custom-values.yaml
+helm upgrade --install csi-panfs charts/panfs-csi-driver --namespace csi-panfs -f custom-values.yaml
 ```
 
 ## Notes

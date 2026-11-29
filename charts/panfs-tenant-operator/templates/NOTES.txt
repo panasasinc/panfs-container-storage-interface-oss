@@ -6,7 +6,7 @@ A tenant, whose volumes are reachable only from the network of that tenant:
 1. Create a namespace for the tenant and install the chart panfs-tenant there.
    It creates the Secret with the PanAPI address and the token of the tenant, and the TenantNetwork:
 
-   helm install <NAME> charts/tenant \
+   helm install <NAME> charts/panfs-tenant \
        --namespace <TENANT_NAMESPACE> --create-namespace \
        --set realm.api=<REALM_API> \
        --set realm.token=<TENANT_TOKEN> \
@@ -18,11 +18,11 @@ A tenant, whose volumes are reachable only from the network of that tenant:
 2. When the TenantNetwork is Ready, install the chart panfs-storageclass in the same namespace.
    The name of the release is the name of the StorageClass:
 
-   helm install <STORAGE_CLASS_NAME> charts/storageclass --namespace <TENANT_NAMESPACE>
+   helm install <STORAGE_CLASS_NAME> charts/panfs-storageclass --namespace <TENANT_NAMESPACE>
 
 A realm that is reachable without a tenant network: skip step 1, create a Secret with the keys api and token, and run
 
-   helm install <STORAGE_CLASS_NAME> charts/storageclass \
+   helm install <STORAGE_CLASS_NAME> charts/panfs-storageclass \
        --namespace <NAMESPACE> \
        --set realmSecretName=<SECRET_NAME>
 

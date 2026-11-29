@@ -16,16 +16,19 @@ the [compatibility matrix](README.md#compatibility) lists them, but this reposit
 
 ### Changed
 
+- **Breaking:** every chart directory has the name of its chart, and the driver chart is named after its image.
+  `charts/panfs` (chart `csi-panfs`) is now `charts/panfs-csi-driver` (chart `panfs-csi-driver`), and
+  `charts/storageclass` is now `charts/panfs-storageclass`.
 - **Breaking:** the driver manages volumes through PanAPI, the REST API of the PanFS realm, with a service account token.
   It no longer sends `pancli` commands over SSH. The realm must provide PanAPI.
 - **Breaking:** the StorageClass Secret has the keys `api` and `token`, and an optional `ca_cert`.
   The keys of the SSH backend are not read, and a Secret without the new keys is refused.
   Create the Secret and the StorageClass again; see the [upgrade guide](docs/Upgrade.md#migration-from-the-ssh-backend-to-panapi).
-- **Breaking:** the chart in `charts/storageclass` (now `panfs-storageclass`, was `csi-panfs-storageclass`) creates
+- **Breaking:** the chart in `charts/panfs-storageclass` (now `panfs-storageclass`, was `csi-panfs-storageclass`) creates
   a `PanfsStorageClass` resource, and the PanFS Tenant operator creates the StorageClass from it. The chart no longer
   creates the StorageClass, the Secret, the `Role` and the `RoleBinding` itself, and its values changed: the `realm.*`,
   `csiPanFSDriver.namespace`, `allowedTopologies`, `setAsDefaultStorageClass` and `volumeReclaimPolicy` values are gone.
-  The Secret comes from the `TenantNetwork` of the namespace (chart `charts/tenant`) or, with `realmSecretName`,
+  The Secret comes from the `TenantNetwork` of the namespace (chart `charts/panfs-tenant`) or, with `realmSecretName`,
   from a Secret that you create. A StorageClass of an earlier version keeps working; see
   [Moving a StorageClass of the old StorageClass chart](charts/panfs-tenant-operator/Readme.md#moving-a-storageclass-of-the-old-storageclass-chart).
 - **Breaking:** the `Makefile` variables `REALM_API`, `REALM_TOKEN`, `REALM_CA_CERT` and `STORAGESET`, and the inputs
@@ -36,7 +39,7 @@ the [compatibility matrix](README.md#compatibility) lists them, but this reposit
 - `panfs.csi.vdura.com/storageset` is optional. A number is the id of the storageset and other text is its name.
   Without the parameter, the driver uses the first storageset that is assigned to the tenant of the token.
 - `panfs.csi.vdura.com/user` and `panfs.csi.vdura.com/group` accept numeric ids only.
-- `kmm.encryptionSupport` defaults to `false` in `charts/panfs`.
+- `kmm.encryptionSupport` defaults to `false` in `charts/panfs-csi-driver`.
 - **Breaking:** the driver reports topology (the plugin capability `VOLUME_ACCESSIBILITY_CONSTRAINTS`).
   A StorageClass with `volumeBindingMode: WaitForFirstConsumer` and with `allowedTopologies` on a label that the
   CSI node plugin does not report, for example the ready label of the tenant network, no longer provisions volumes.
@@ -81,7 +84,7 @@ the [compatibility matrix](README.md#compatibility) lists them, but this reposit
 - PersistentVolume node affinity: the controller returns the `allowedTopologies` of the StorageClass as the
   topology of a new volume. Every pod of a volume of a tenant is placed on a node where the tenant network works,
   without a node selector in the workload.
-- PanFS Tenant chart (`charts/tenant`): one Helm release per tenant with the Secret of the realm connection
+- PanFS Tenant chart (`charts/panfs-tenant`): one Helm release per tenant with the Secret of the realm connection
   and the `TenantNetwork`. It checks that the PanFS Tenant operator is installed before it creates anything.
 - The `Makefile` targets `build-tenant-operator-image`, `deploy-tenant-operator`, `uninstall-tenant-operator`
   and `manifest-tenant-operator`, and the variable `TENANT_OPERATOR_IMAGE`.

@@ -126,7 +126,7 @@ This ensures that the correct kernel module is loaded for each node, based on it
 
 Deploy using Helm:
 ```
-helm upgrade --install csi-panfs charts/panfs \
+helm upgrade --install csi-panfs charts/panfs-csi-driver \
   --namespace csi-panfs --wait
 ```
 
