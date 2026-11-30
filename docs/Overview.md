@@ -94,39 +94,14 @@ Terms used on this page:
 
 ## Deployment
 
-Four Helm charts install the driver. Install them in this order:
-each later chart checks that the earlier ones are there.
-
-```mermaid
-flowchart TD
-    C1["1. charts/panfs-csi-driver (once)"]
-    R1["CSIDriver com.vdura.csi.panfs, controller Deployment,<br/>node DaemonSet, KMM Module panfs, RBAC"]
-    C2["2. charts/panfs-tenant-operator (once)"]
-    R2["Operator Deployment, RBAC,<br/>CRDs PanfsNetwork and PanfsStorageClass"]
-    C1 --> R1
-    C2 --> R2
-    C3["3. charts/panfs-tenant (per tenant)"] --> R3["Secret (api, token), PanfsNetwork"]
-    C4["4. charts/panfs-storageclass (per StorageClass)"] --> R4["PanfsStorageClass"]
-    R3 -.->|"the operator creates"| R5["Tenant network DaemonSet, its ServiceAccount and RBAC"]
-    R4 -.->|"the operator creates"| R6["StorageClass, Role and RoleBinding to read the Secret"]
-    C1 --> C2 --> C3 --> C4
-```
-
-| Chart                          | Install          | Namespace                     | Checks before it installs                                         |
-|:-------------------------------|:-----------------|:------------------------------|:------------------------------------------------------------------|
-| `charts/panfs-csi-driver`      | Once per cluster | Driver (`csi-panfs`)          | None; KMM must be installed when `kmm.enabled=true`               |
-| `charts/panfs-tenant-operator` | Once per cluster | Driver (`csi-panfs`)          | The `CSIDriver` object exists                                     |
-| `charts/panfs-tenant`          | Once per tenant  | Tenant (`<TENANT_NAMESPACE>`) | The operator CRD exists; no other `PanfsNetwork` in the namespace |
-| `charts/panfs-storageclass`    | Per StorageClass | Tenant (`<TENANT_NAMESPACE>`) | The `PanfsNetwork` is `Ready`; the Secret has `api` and `token`   |
-
-The StorageClass that the operator creates has:
-
-- the Secret references for `provisioner`, `node-publish` and `controller-expand`, all to the realm Secret;
-- `allowedTopologies` on the ready label of the tenant, so every volume of the tenant gets node affinity;
-- the PanFS parameters of the `PanfsStorageClass`, unchanged.
-
-A realm without a tenant network needs no `panfs-tenant` chart: the `PanfsStorageClass` names a Secret with
-`realmSecretName`. Plain manifests are in [deploy/k8s](../deploy/k8s/Readme.md).
+Four Helm charts install the driver, in this order: `panfs-csi-driver` and `panfs-tenant-operator` once per
+cluster, `panfs-tenant` once per tenant, and `panfs-storageclass` once per StorageClass.
+For a `PanfsNetwork`, the operator then creates the tenant network DaemonSet. For a `PanfsStorageClass`, it creates
+the StorageClass and the permission of the CSI controller to read the realm Secret.
+The [charts readme](../charts/Readme.md) lists what each chart creates and checks.
+A realm without a tenant network needs no `panfs-tenant` chart; see
+[Without a tenant network](./StorageClass.md#without-a-tenant-network).
+Plain manifests are in [deploy/k8s](../deploy/k8s/Readme.md).
 
 ## Volume flows
 
@@ -253,15 +228,9 @@ flowchart LR
     IF -->|"VXLAN to the realm nodes, or VLAN"| DIR["Tenant directors on the subnet"]
 ```
 
-1. The operator reads the tenant of the token from PanAPI and runs a tenant network pod on every selected node.
-2. The pod attaches the node to the tenant subnet. PanAPI returns the overlay address and the segment type.
-3. The pod builds a VXLAN or a VLAN interface, as the realm reports, and moves it to a firewalld zone
-   (`trusted` by default).
-4. While a director answers a ping on that interface, the pod sets the ready label on the node.
-5. The StorageClass allows only nodes with the ready label, so every pod of a tenant volume runs on such a node.
-
-When a node leaves the selector, or the `PanfsNetwork` is deleted, the pod removes the interface and, by default,
-detaches the node. A restart or an upgrade of the pods does not detach a node.
+The operator runs a tenant network pod on every selected node. The pod attaches the node to the tenant subnet,
+builds the tenant interface and sets the ready label while a director answers on it. The StorageClass allows only
+nodes with the ready label, so every pod of a tenant volume runs on such a node.
 The [Tenant Guide](./Tenant.md) covers the details and the troubleshooting. All node labels that decide where the
 PanFS parts and the pods of PanFS volumes run are listed in [Node labels](./Troubleshooting.md#node-labels).
 
@@ -293,17 +262,17 @@ Who reads the Secret:
 
 All permissions are for the tenant of the token.
 
-| Operation                          | Caller             | PanAPI requests                                        | Permissions                         |
-|------------------------------------|--------------------|--------------------------------------------------------|-------------------------------------|
-| CreateVolume                       | CSI controller     | `GET /volumes`, `POST /volumes`, `GET /volumes/{id}`   | List, read and create volumes       |
-| CreateVolume, storageset not an id | CSI controller     | `GET /auth/me`, `GET /tenants/{id}/storagesets`        | Read the storagesets of the tenant  |
-| CreateVolume, mount address        | CSI controller     | `GET /subnets`, `GET /subnets/{id}/mount-info`         | List subnets, read the mount recipe |
-| ControllerExpandVolume             | CSI controller     | `GET /volumes/{id}`, `PATCH /volumes/{id}`             | Read and update volumes             |
-| DeleteVolume                       | CSI controller     | `DELETE /volumes/{id}`                                 | Delete volumes                      |
-| ValidateVolumeCapabilities         | CSI controller     | `GET /volumes/{id}`                                    | Read volumes                        |
-| Find the tenant of a PanfsNetwork  | Operator, node pod | `GET /auth/me`, `GET /tenants/{id}`, subnets as above  | Read the tenant, subnets as above   |
-| Attach and detach a node           | Tenant network pod | `POST`, `GET`, `DELETE` on `/subnets/{id}/attachments` | Create, list and delete attachments |
-| Mount and unmount                  | CSI node           | None                                                   | None                                |
+| Operation                          | Caller             | PanAPI requests                                        | Permissions                                 |
+|------------------------------------|--------------------|--------------------------------------------------------|---------------------------------------------|
+| CreateVolume                       | CSI controller     | `GET /volumes`, `POST /volumes`, `GET /volumes/{id}`   | List, read and create volumes               |
+| CreateVolume, storageset not an id | CSI controller     | `GET /auth/me`, `GET /tenants/{id}/storagesets`        | Read the storagesets assigned to the tenant |
+| CreateVolume, mount address        | CSI controller     | `GET /subnets`, `GET /subnets/{id}/mount-info`         | List subnets, read the mount recipe         |
+| ControllerExpandVolume             | CSI controller     | `GET /volumes/{id}`, `PATCH /volumes/{id}`             | Read and update volumes                     |
+| DeleteVolume                       | CSI controller     | `DELETE /volumes/{id}`                                 | Delete volumes                              |
+| ValidateVolumeCapabilities         | CSI controller     | `GET /volumes/{id}`                                    | Read volumes                                |
+| Find the tenant of a PanfsNetwork  | Operator, node pod | `GET /auth/me`, `GET /tenants/{id}`, subnets as above  | Read the tenant, subnets as above           |
+| Attach and detach a node           | Tenant network pod | `POST`, `GET`, `DELETE` on `/subnets/{id}/attachments` | Create, list and delete attachments         |
+| Mount and unmount                  | CSI node           | None                                                   | None                                        |
 
 A volume ID that is a volume name (a static or a 1.x volume) is looked up with `GET /volumes` first.
 A refused request (HTTP 401 or 403) reaches Kubernetes as the gRPC code `Unauthenticated`, in the events of the claim.
@@ -335,8 +304,12 @@ Mounted volumes do not depend on the token.
 | `insecure_skip_tls_verify: "true"`    | HTTPS without a certificate check: a host that poses as the realm can read the token |
 | `api` with `http://`                  | Plain HTTP: the token crosses the network in clear text; the driver logs a warning   |
 
+The system trust store is the one of the containers that call PanAPI, not of the nodes.
+The certificate must name the address in `api` as a subject alternative name. A certificate with only a Common Name
+fails the check (`x509: certificate relies on legacy Common Name field`), and `ca_cert` does not help then.
 TLS 1.2 is the minimum version. A failed certificate check returns an error that names the keys `ca_cert`
-and `insecure_skip_tls_verify`.
+and `insecure_skip_tls_verify`. [Auth and TLS to PanAPI](./Troubleshooting.md#auth-and-tls-to-panapi) lists the
+errors and their fixes.
 
 ## Changes from 1.x (SSH)
 

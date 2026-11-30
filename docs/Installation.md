@@ -68,17 +68,8 @@ The driver talks to the realm through PanAPI over HTTPS (or HTTP, when the addre
 - **Storage set:** at least one storage set is assigned to the tenant.
 - **Tenant network:** a volume of a tenant is reachable only from the network of that tenant. The
   [PanFS Tenant operator](./Tenant.md) attaches the nodes that you label to that network.
-- **Permissions of the token,** all for its own tenant:
-
-| Permission                                       | Used for                                      |
-|:-------------------------------------------------|:----------------------------------------------|
-| Read the tenant and its storage set assignments  | Choosing the storage set of a new volume      |
-| List, read, create, update and delete volumes    | Volume provisioning, expansion and deletion   |
-| List subnets, read the mount recipe of a subnet  | Finding the address that the nodes mount from |
-| List, read, create and delete subnet attachments | Attaching the nodes (tenant operator)         |
-
-When the token may not read the subnets, the volume is still created, and the nodes mount from the host of the
-PanAPI address. The [Overview](./Overview.md) lists the permissions per driver operation.
+- **Permissions of the token:** the realm role `csi-driver` (step 5) grants them, all for the tenant of the token.
+  [Permissions per operation](./Overview.md#permissions-per-operation) lists them.
 
 Steps 1 to 6 create a tenant, a service account and a token that meet these requirements.
 If your realm administrator gives you a tenant and a token, set `REALM_API`, `TENANT_NAMESPACE` and `REALM_TOKEN`,
@@ -177,7 +168,8 @@ kubectl apply -k \
 
 ### Step 8: Create the pull Secret and label the nodes
 
-The namespace `csi-panfs` holds the driver and the operator. The pull Secret pulls the DFC images.
+The namespace `csi-panfs` holds the driver and the operator. The CSI node pods are privileged, so the namespace
+gets the Pod Security level `privileged`. The pull Secret pulls the DFC images.
 The label `panfs.vdura.com/tenant` selects the nodes that mount volumes of the tenant. Put it only on nodes in
 `kmm.selector` of the driver chart (by default, nodes with `node-role.kubernetes.io/worker`), where KMM loads the
 PanFS module; see [Node labels](./Troubleshooting.md#node-labels).
@@ -192,6 +184,7 @@ export DFC_VERSION="<DFC_VERSION>"        # DFC release version
 NODES="<NODE_1> <NODE_2>"                 # worker nodes that mount volumes of the tenant
 
 kubectl create namespace csi-panfs --dry-run=client -o yaml | kubectl apply -f -
+kubectl label namespace csi-panfs pod-security.kubernetes.io/enforce=privileged --overwrite
 kubectl create secret docker-registry "${IMAGE_PULL_SECRET_NAME}" \
   --docker-server="${REGISTRY}" \
   --docker-username="${REGISTRY_USER}" \
@@ -221,13 +214,14 @@ helm upgrade --install csi-panfs charts/panfs-csi-driver \
 helm upgrade --install panfs-tenant-operator charts/panfs-tenant-operator \
   --namespace csi-panfs --wait
 
-# The tenant: the realm Secret and the PanfsNetwork, which attaches the labelled nodes to the tenant network
-helm upgrade --install "${TENANT_NAMESPACE}-tenant" charts/panfs-tenant \
+# The tenant: the realm Secret and the PanfsNetwork, which attaches the labelled nodes to the tenant network.
+# The name of the release is the name of the PanfsNetwork.
+helm upgrade --install "${TENANT_NAMESPACE}" charts/panfs-tenant \
   --namespace "${TENANT_NAMESPACE}" --create-namespace \
   --set realm.api="${REALM_API}" --set realm.insecureSkipTLSVerify=true \
   --set realm.token="${REALM_TOKEN}" \
   --set "nodeSelector.panfs\.vdura\.com/tenant=${TENANT_NAMESPACE}" --wait
-kubectl -n "${TENANT_NAMESPACE}" wait panfsnetwork/"${TENANT_NAMESPACE}-tenant" \
+kubectl -n "${TENANT_NAMESPACE}" wait panfsnetwork/"${TENANT_NAMESPACE}" \
   --for=jsonpath='{.status.phase}'=Ready --timeout=5m
 
 # The StorageClass: the chart creates a PanfsStorageClass, and the operator creates the StorageClass from it.
@@ -337,32 +331,19 @@ are deployed and ready.
 
 ## Options
 
-- **Pod Security:** the node pods of the tenant network need the Pod Security level `privileged`.
-  On a cluster that enforces Pod Security, label the namespace of the tenant before you install the tenant:
-  `kubectl label namespace "${TENANT_NAMESPACE}" pod-security.kubernetes.io/enforce=privileged`.
-  The Makefile and step 9c do this.
-- **TLS:** `insecureSkipTLSVerify` is for test realms only. The connection is still encrypted, but the identity of
-  the realm is not checked: a host that poses as the realm can read the token. The normal way is to verify the realm
-  certificate. Leave out the setting when the cluster trusts the certificate. For a certificate that a private CA
-  signed, add the CA: `--set-file realm.caCert=<CA_CERT_FILE>` with Helm, `REALM_CA_CERT` with the Makefile, or the
-  Secret key `ca_cert` with kubectl. See [TLS to PanAPI](./Overview.md#tls-to-panapi).
-- **Token out of the Helm values:** Helm stores the values of a release in the cluster. To keep the token
-  out of them, create the Secret yourself and name it with `existingSecret`:
-
-  ```bash
-  kubectl create namespace "${TENANT_NAMESPACE}" --dry-run=client -o yaml | kubectl apply -f -
-  kubectl -n "${TENANT_NAMESPACE}" create secret generic "${TENANT_NAMESPACE}-realm" \
-    --from-literal=api="${REALM_API}" --from-literal=token="${REALM_TOKEN}"
-  helm upgrade --install "${TENANT_NAMESPACE}-tenant" charts/panfs-tenant \
-    --namespace "${TENANT_NAMESPACE}" \
-    --set existingSecret="${TENANT_NAMESPACE}-realm" \
-    --set "nodeSelector.panfs\.vdura\.com/tenant=${TENANT_NAMESPACE}" --wait
-  ```
-
-  Add the key `ca_cert` with the PEM certificate of the CA, or the key `insecure_skip_tls_verify` with the value
-  `"true"` for a test realm, as the TLS note describes.
-- **A realm without a tenant network:** leave out the tenant and name your own Secret in the StorageClass;
-  see [Realm without a tenant network](../charts/panfs-storageclass/Readme.md#realm-without-a-tenant-network).
+- **Pod Security:** the node pods of the tenant network need the Pod Security level `privileged`. On a cluster
+  that enforces Pod Security, label the namespace of the tenant before the tenant is installed; see the
+  [Tenant guide requirements](./Tenant.md#requirements). The Makefile and step 9c do this.
+- **TLS:** `insecureSkipTLSVerify` is for test realms only: a host that poses as the realm can read the token.
+  Leave out the setting when the system trust store of the driver containers trusts the realm certificate.
+  For a certificate that a private CA signed, add the CA: `--set-file realm.caCert=<CA_CERT_FILE>` with Helm,
+  `REALM_CA_CERT` with the Makefile, or the Secret key `ca_cert` with kubectl.
+  See [TLS to PanAPI](./Overview.md#tls-to-panapi).
+- **Token out of the Helm values:** Helm stores the values of a release in the cluster. To keep the token out of
+  them, create the Secret `<TENANT_NAMESPACE>-realm` and name it with `existingSecret`;
+  see [Deploy a tenant](./Tenant.md#2-install-the-tenant-chart).
+- **A realm without a tenant network:** leave out the tenant and name a Secret in the StorageClass;
+  see [Without a tenant network](./StorageClass.md#without-a-tenant-network).
 
 ## Uninstall
 
@@ -383,7 +364,7 @@ kubectl get pv -o jsonpath='{.items[?(@.spec.csi.driver=="com.vdura.csi.panfs")]
 # The StorageClass and the tenant, while the operator still runs.
 # The tenant release waits until the nodes are off the tenant network.
 helm uninstall csi-panfs-storage-class --namespace "${TENANT_NAMESPACE}" --wait
-helm uninstall "${TENANT_NAMESPACE}-tenant" --namespace "${TENANT_NAMESPACE}" --wait
+helm uninstall "${TENANT_NAMESPACE}" --namespace "${TENANT_NAMESPACE}" --wait
 kubectl delete namespace "${TENANT_NAMESPACE}"
 
 # The operator and its resource definitions (Helm does not delete them)

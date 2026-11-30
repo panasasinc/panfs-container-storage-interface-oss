@@ -94,31 +94,14 @@ reclaimPolicy: Retain
 helm upgrade --install <TENANT_NAMESPACE>-storage ./ --namespace <TENANT_NAMESPACE> --values overrides.yaml
 ```
 
-`parameters`, `reclaimPolicy` and `volumeBindingMode` cannot change after the StorageClass exists.
-To change them, uninstall the release and install it again.
+Some fields cannot change after the StorageClass exists;
+see [Change or delete a StorageClass](../../docs/StorageClass.md#change-or-delete-a-storageclass).
 
 ### Realm without a tenant network
 
-When the nodes reach the realm without a tenant network, the namespace has no `PanfsNetwork`.
-The chart does not create the Secret. Create it first with the keys `api` and `token`:
-
-```bash
-kubectl create namespace <NAMESPACE>
-kubectl -n <NAMESPACE> create secret generic <SECRET_NAME> \
-    --from-literal=api=<PANAPI_ADDRESS> \
-    --from-literal=token=<PANAPI_TOKEN>
-```
-
-The Secret can also have the key `ca_cert`: the CA certificate that PanAPI is checked with.
-Then name the Secret:
-
-```bash
-helm upgrade --install realm-storage ./ \
-    --namespace <NAMESPACE> \
-    --set realmSecretName=<SECRET_NAME>
-```
-
-The PanFS Tenant operator is needed in this case too.
+When the nodes reach the realm without a tenant network, the namespace has no `PanfsNetwork`. Create a Secret with
+the keys `api` and `token`, and name it with `realmSecretName`;
+see [Without a tenant network](../../docs/StorageClass.md#without-a-tenant-network).
 
 ## Test
 
@@ -156,9 +139,8 @@ helm template <TENANT_NAMESPACE>-storage ./ --namespace <TENANT_NAMESPACE> \
 helm uninstall <TENANT_NAMESPACE>-storage --namespace <TENANT_NAMESPACE>
 ```
 
-Helm deletes the `PanfsStorageClass`, and the operator deletes the StorageClass. Existing volumes keep working.
-The operator keeps the `Role` and the `RoleBinding` `panfs-storage-class-<RELEASE>` while volumes of the
-StorageClass exist; see the [StorageClass Guide](../../docs/StorageClass.md).
+Helm deletes the `PanfsStorageClass`, and the operator deletes the StorageClass. Existing volumes keep working;
+see [Change or delete a StorageClass](../../docs/StorageClass.md#change-or-delete-a-storageclass).
 
 {{ template "chart.valuesSection" . }}
 
@@ -192,4 +174,5 @@ The permission values are `none`, `read-only`, `write-only`, `execute-only`, `re
 - The driver rejects `description`, `encryption` and `recovery` from earlier driver versions.
   Use `recoverypriority` in place of `recovery`. Volume encryption is not supported.
 - Do not set keys that start with `csi.storage.k8s.io/`. The operator sets them, and refuses the resource otherwise.
-- The size of the claim is the soft and the hard quota of the volume.
+- The size of the claim is the soft quota of the volume.
+  The limit of the claim is the hard quota, or the size of the claim when the claim has no limit.

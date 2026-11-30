@@ -144,27 +144,11 @@ kubectl -n csi-panfs logs <POD_NAME> -c csi-panfs-plugin --previous
 ## KMM module
 
 Kernel Module Management (KMM) loads the PanFS kernel module on the nodes and labels each node where the module is
-loaded. [KMM.md](./KMM.md) describes how it works and how to install it.
+loaded. The causes and fixes are in the troubleshooting part of [KMM](./KMM.md#troubleshooting).
 
 ```bash
 kubectl -n csi-panfs describe module panfs
-kubectl get nodemodulesconfigs -o wide
 kubectl get nodes -l kmm.node.kubernetes.io/csi-panfs.panfs.ready   # nodes with the module loaded
-kubectl get nodes -o custom-columns=NAME:.metadata.name,KERNEL:.status.nodeInfo.kernelVersion
-```
-
-| Symptom                                   | Cause                                                       | Fix                                                   |
-|-------------------------------------------|-------------------------------------------------------------|-------------------------------------------------------|
-| `no matches for kind "Module"` at install | KMM is not installed                                        | Install cert-manager and KMM, see [KMM.md](./KMM.md)  |
-| The module pod has `ImagePullBackOff`     | No image `panfs-kmm:<KERNEL>-<DFC_VERSION>` for this kernel | Get a DFC image for that kernel, or fix `dfc.version` |
-| The module is not loaded on a worker      | The node does not match `kmm.selector`                      | Label the node, or change `kmm.selector`              |
-| The node has no kernel mapping            | `kmm.kernelMappings` does not match the kernel of the node  | Add a mapping for that kernel                         |
-| `modprobe` fails                          | The DFC build does not support the kernel                   | Read the kernel log of the node, see below            |
-
-Read the module state and the kernel log of one node with `kubectl debug`:
-
-```bash
-kubectl debug node/<NODE_NAME> -it --image=busybox -- chroot /host sh -c 'lsmod | grep panfs; dmesg | grep -i panfs | tail -50'
 ```
 
 ## Tenant network
@@ -197,14 +181,16 @@ kubectl -n csi-panfs logs -l app=csi-panfs-controller -c csi-panfs-plugin --tail
 kubectl -n csi-panfs logs -l app=csi-panfs-controller -c csi-provisioner --tail=200
 ```
 
-| Symptom                                                | Cause                                                            | Fix                                                           |
-|--------------------------------------------------------|------------------------------------------------------------------|---------------------------------------------------------------|
-| No event on the claim                                  | No StorageClass, or its provisioner is not `com.vdura.csi.panfs` | Check `kubectl get storageclass <NAME> -o yaml`               |
-| `missing api in secrets` or `missing token in secrets` | The Secret lacks the key `api` or `token`                        | Create the Secret again with the keys `api` and `token`       |
-| `no storageset is assigned to the tenant of the token` | The tenant has no storageset                                     | Assign a storageset to the tenant in the realm                |
-| `no storageset named "..." is assigned to the tenant`  | The `storageset` parameter names a storageset the tenant lacks   | Fix the parameter, or remove it to use the first assigned one |
-| `parameter ... is not supported`                       | The StorageClass has `description`, `encryption` or `recovery`   | Remove it; `recovery` is now `recoverypriority`               |
-| HTTP 401, 403 or a certificate error                   | PanAPI rejects the token or the connection                       | See [Auth and TLS to PanAPI](#auth-and-tls-to-panapi)         |
+| Symptom                                                                            | Cause                                                                           | Fix                                                                                                                                     |
+|------------------------------------------------------------------------------------|---------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------|
+| No event on the claim                                                              | No StorageClass, or its provisioner is not `com.vdura.csi.panfs`                | Check `kubectl get storageclass <NAME> -o yaml`                                                                                         |
+| `missing api in secrets` or `missing token in secrets`                             | The Secret lacks the key `api` or `token`                                       | Create the Secret again with the keys `api` and `token`                                                                                 |
+| `no storageset is assigned to the tenant of the token`                             | The tenant has no storageset                                                    | Assign a storageset to the tenant in the realm                                                                                          |
+| `no storageset named "..." is assigned to the tenant`                              | The `storageset` parameter names a storageset the tenant lacks                  | Fix the parameter, or remove it to use the first assigned one                                                                           |
+| `Requested hard quota ... exceeds the 0 bytes available on storageset ...`         | The hard quotas of the volumes of the tenant use up its quota on the storageset | Delete volumes that are not needed, or raise the quota of the tenant in the realm                                                       |
+| `parameter ... is not supported`                                                   | The StorageClass has `description`, `encryption` or `recovery`                  | Remove it; `recovery` is now `recoverypriority`                                                                                         |
+| `panfs.csi.vdura.com/... must be one of`, `... is not integer`, `... is not valid` | A parameter value is not allowed                                                | Create a StorageClass with a valid value; see the [parameters](../charts/panfs-storageclass/Readme.md#panfs-specific-volume-parameters) |
+| HTTP 401, 403 or a certificate error                                               | PanAPI rejects the token or the connection                                      | See [Auth and TLS to PanAPI](#auth-and-tls-to-panapi)                                                                                   |
 
 ## Auth and TLS to PanAPI
 
@@ -216,13 +202,14 @@ kubectl -n <NAMESPACE> get secret <SECRET_NAME> -o jsonpath='{.data}' | jq 'keys
 kubectl -n csi-panfs logs -l app=csi-panfs-controller -c csi-panfs-plugin | grep -i -E 'HTTP 40|x509|certificate'
 ```
 
-| Symptom                                         | Cause                                                             | Fix                                                                                             |
-|-------------------------------------------------|-------------------------------------------------------------------|-------------------------------------------------------------------------------------------------|
-| HTTP 401                                        | The token is wrong, expired or revoked                            | Put a valid service account token in the Secret                                                 |
-| HTTP 403                                        | The service account lacks a permission                            | Grant the permissions of [PanFS realm requirements](./Installation.md#panfs-realm-requirements) |
-| `x509: certificate signed by unknown authority` | The realm certificate is signed by a private CA                   | Add the PEM certificate of the CA to the Secret key `ca_cert`                                   |
-| A certificate error that names a host           | The certificate does not name the address in `api`                | Use an address that the certificate names                                                       |
-| Timeout or `connection refused`                 | The controller does not reach PanAPI (HTTPS, port 443 by default) | Open the path from the controller nodes to PanAPI                                               |
+| Symptom                                                | Cause                                                             | Fix                                                                                           |
+|--------------------------------------------------------|-------------------------------------------------------------------|-----------------------------------------------------------------------------------------------|
+| HTTP 401                                               | The token is wrong, expired or revoked                            | Put a valid service account token in the Secret                                               |
+| HTTP 403                                               | The service account lacks a permission                            | Grant the permissions of [Permissions per operation](./Overview.md#permissions-per-operation) |
+| `x509: certificate signed by unknown authority`        | The realm certificate is signed by a private CA                   | Add the PEM certificate of the CA to the Secret key `ca_cert` (tenant chart: `realm.caCert`)  |
+| A certificate error that names a host                  | The certificate does not name the address in `api`                | Use an address that the certificate names                                                     |
+| `x509: certificate relies on legacy Common Name field` | The certificate has no subject alternative name                   | Get a certificate with a subject alternative name; `ca_cert` does not help                    |
+| Timeout or `connection refused`                        | The controller does not reach PanAPI (HTTPS, port 443 by default) | Open the path from the controller nodes to PanAPI                                             |
 
 For a test realm only, the Secret key `insecure_skip_tls_verify: "true"` turns the certificate check off.
 A host that poses as the realm can then read the token.
@@ -239,14 +226,15 @@ kubectl get pv <PV_NAME> -o jsonpath='{.spec.csi.volumeAttributes.panfs\.csi\.vd
 
 The last command shows the mount addresses of the tenant network that the controller passed to the node.
 
-| Symptom                                             | Cause                                                                               | Fix                                                                  |
-|-----------------------------------------------------|-------------------------------------------------------------------------------------|----------------------------------------------------------------------|
-| `driver name com.vdura.csi.panfs not found`         | No CSI node pod runs on that node, for example a tenant node outside `kmm.selector` | See [Driver pods](#driver-pods) and [Node labels](#node-labels)      |
-| The mount times out                                 | The node is not on the network of the tenant                                        | Label the node for the tenant; see [Tenant network](#tenant-network) |
-| The PV has no `rmlist` attribute                    | The token may not read the subnets, or the tenant has no subnet                     | Grant the subnet permissions, or create the subnet of the tenant     |
-| The mount is refused                                | Without `rmlist`, the node mounts from the PanAPI host                              | Fix the cause of the missing `rmlist`                                |
-| `Permission denied` inside the container on SELinux | The files have the wrong SELinux label                                              | See [SELinux.md](./SELinux.md)                                       |
-| The pod runs on a node outside the tenant network   | The workload has no node rule                                                       | Use a StorageClass from a `PanfsStorageClass`                        |
+| Symptom                                             | Cause                                                                               | Fix                                                                                         |
+|-----------------------------------------------------|-------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------|
+| `driver name com.vdura.csi.panfs not found`         | No CSI node pod runs on that node, for example a tenant node outside `kmm.selector` | See [Driver pods](#driver-pods) and [Node labels](#node-labels)                             |
+| The mount times out                                 | The node is not on the network of the tenant                                        | Label the node for the tenant; see [Tenant network](#tenant-network)                        |
+| The PV has no `rmlist` attribute                    | The token may not read the subnets, or the tenant has no subnet                     | Grant the subnet permissions, or create the subnet of the tenant                            |
+| The mount is refused                                | Without `rmlist`, the node mounts from the PanAPI host                              | Fix the cause of the missing `rmlist`                                                       |
+| `Permission denied` inside the container on SELinux | The files have the wrong SELinux label                                              | See [SELinux.md](./SELinux.md)                                                              |
+| `Permission denied` inside the container            | Owner and permissions of the volume                                                 | Set `panfs.csi.vdura.com/user`, `group` and the `*perm` parameters, or `fsGroup` in the pod |
+| The pod runs on a node outside the tenant network   | The workload has no node rule                                                       | Use a StorageClass from a `PanfsStorageClass`                                               |
 
 Test from the node that it reaches a mount address. PanFS also needs its client ports open between the nodes and
 the realm (typically 106, 988 and 7406).

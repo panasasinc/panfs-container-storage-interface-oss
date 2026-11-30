@@ -42,10 +42,10 @@ New to the driver? Read the [Overview](./docs/Overview.md), then follow [Install
 
 ### Operate and fix
 
-- **[Tenant](./docs/Tenant.md)** covers the PanFS Tenant operator and the `PanfsNetwork`, which puts the nodes of
-  a tenant on the network of that tenant: the requirements, the Secret, the status, the events and the usual failures.
+- **[Tenant](./docs/Tenant.md)** covers the PanFS Tenant operator and the `PanfsNetwork`, which puts the nodes of a
+  tenant on its network: the requirements, the Secret, the fields, the status, the events and the usual failures.
 - **[StorageClass](./docs/StorageClass.md)** covers the `PanfsStorageClass`, from which the operator creates a
-  StorageClass: the parameters, the checks, changes and the usual failures.
+  StorageClass: the fields, the checks, changes and the usual failures.
 - **[KMM](./docs/KMM.md)** explains how Kernel Module Management loads the PanFS kernel module (DFC) on the nodes,
   and how to check it.
 - **[SELinux](./docs/SELinux.md)** explains how to run the driver on nodes with SELinux.
@@ -56,9 +56,8 @@ New to the driver? Read the [Overview](./docs/Overview.md), then follow [Install
 
 - **[Helm charts](./charts/Readme.md)** says what each of the four charts installs and in which order. The readme
   of each chart lists all its values: [driver](./charts/panfs-csi-driver/Readme.md),
-  [operator](./charts/panfs-tenant-operator/Readme.md) (with the fields of `PanfsNetwork` and `PanfsStorageClass`),
-  [tenant](./charts/panfs-tenant/Readme.md) and [StorageClass](./charts/panfs-storageclass/Readme.md)
-  (with the PanFS volume parameters).
+  [operator](./charts/panfs-tenant-operator/Readme.md), [tenant](./charts/panfs-tenant/Readme.md) and
+  [StorageClass](./charts/panfs-storageclass/Readme.md) (with the PanFS volume parameters).
 - **[Plain manifests](./deploy/k8s/Readme.md)** lists the manifests for clusters without Helm, and their placeholders.
 - **[CHANGELOG](./CHANGELOG.md)** lists the changes of each release.
 

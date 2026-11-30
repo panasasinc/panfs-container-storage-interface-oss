@@ -28,7 +28,7 @@ selected nodes on the network of the tenant. Install one release per tenant, eac
 
 The concepts, the requirements of the tenant network and troubleshooting are in the
 [Tenant Guide](../../docs/Tenant.md). The fields and the status of `PanfsNetwork` are in the
-[operator chart readme](../panfs-tenant-operator/Readme.md).
+[PanfsNetwork reference](../../docs/Tenant.md#panfsnetwork-reference).
 
 > **Note:** Installation into the `default` namespace is not permitted. Pass `--namespace <namespace>`.
 
@@ -68,25 +68,8 @@ helm upgrade --install <TENANT_NAMESPACE> ./ \
     --set 'nodeSelector.panfs\.vdura\.com/tenant=<TENANT_NAMESPACE>'
 ```
 
-Without `nodeSelector`, all nodes of the cluster are used, the control plane nodes included.
-A label key with dots needs a backslash before each dot on the command line; a values file needs none.
-
-To keep the token out of the Helm values, create the Secret yourself and name it with `existingSecret`:
-
-```bash
-kubectl create namespace <TENANT_NAMESPACE>
-kubectl -n <TENANT_NAMESPACE> create secret generic <TENANT_NAMESPACE>-credentials \
-    --from-literal=api=<PANAPI_ADDRESS> \
-    --from-literal=token=<TOKEN>
-
-helm upgrade --install <TENANT_NAMESPACE> ./ --namespace <TENANT_NAMESPACE> \
-    --set existingSecret=<TENANT_NAMESPACE>-credentials \
-    --set 'nodeSelector.panfs\.vdura\.com/tenant=<TENANT_NAMESPACE>'
-```
-
-For a realm certificate signed by a private CA, add `--set-file realm.caCert=ca.pem`.
-For a test realm whose certificate cannot be verified, add `--set realm.insecureSkipTLSVerify=true`;
-the connection stays encrypted, but a host that poses as the realm can then read the token.
+[Deploy a tenant](../../docs/Tenant.md#deploy-a-tenant) explains the node selector, a Secret created by hand
+(`existingSecret`) and the TLS values `realm.caCert` and `realm.insecureSkipTLSVerify`.
 
 `helm template` has no cluster to ask, so the operator check fails there. Pass
 `--api-versions panfs.vdura.com/v1alpha1/PanfsNetwork`, or, for `helm lint`, `--set checkOperator=false`.
@@ -117,8 +100,8 @@ Remove the StorageClasses and the workloads that use volumes of the tenant first
 helm uninstall <TENANT_NAMESPACE> --namespace <TENANT_NAMESPACE> --wait
 ```
 
-The operator takes the nodes off the tenant network: every node pod removes the ready label and the tenant
-interface, and detaches its node in the realm. Until that is done, the `PanfsNetwork` shows the phase `Removing`.
+The operator then takes the nodes off the tenant network; see
+[Change or remove a tenant](../../docs/Tenant.md#change-or-remove-a-tenant).
 
 ## Values
 
