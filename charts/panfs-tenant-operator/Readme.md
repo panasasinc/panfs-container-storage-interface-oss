@@ -106,18 +106,18 @@ in a namespace gets its effect on the selected nodes. One ServiceAccount holds t
 |-----|------|---------|-------------|
 | checkDriver | bool | `true` | Stop the install when the PanFS CSI driver is not installed: the CSIDriver object `com.vdura.csi.panfs` is missing. Set it to `false` to install the operator before the driver. |
 | csiControllerServiceAccount | string | `""` | ServiceAccount of the CSI controller in that namespace. Leave it empty to use the name that the driver chart gives it: `<namespace of the driver>-controller`, for example `csi-panfs-controller`. |
-| csiDriverNamespace | string | `""` | Namespace of the PanFS CSI driver: the CSI controller in that namespace gets the permission to read the realm Secret of a StorageClass. Leave it empty to read the namespace from the CSIDriver object `com.vdura.csi.panfs`, where the driver chart writes it. |
-| detachOnRemoval | bool | `true` | Default for what a node pod does when its node leaves the tenant: the label `panfs.vdura.com/tenant` is removed from the node, or the PanfsNetwork is deleted. With `true`, the pod removes the tenant interface and detaches the node from the subnet in the realm. With `false`, both stay. A restart or an upgrade of the pods never detaches a node. |
+| csiDriverNamespace | string | `""` | Namespace of the PanFS CSI driver. Empty means the namespace written on the CSIDriver object `com.vdura.csi.panfs`. |
+| detachOnRemoval | bool | `true` | Default for what a node pod does when its node leaves the tenant: the node no longer matches the PanfsNetwork `nodeSelector`, or the node or the PanfsNetwork is deleted. With `true`, the pod removes the tenant interface and detaches the node from the subnet; with `false`, both stay. A restart or an upgrade never detaches a node. |
 | firewalldZone | string | `"trusted"` | Default firewalld zone that the tenant interface is moved to on nodes that run firewalld. The realm opens connections to the PanFS client, and the default zone usually drops them. Set it to an empty string to leave firewalld alone. |
-| image | string | `...` | Image of the PanFS Tenant operator. The operator and the pods it creates on the nodes of a tenant network use the same image. |
+| image | string | `...` | Image of the PanFS Tenant operator. The node pods it creates and the test pod use the same image. |
 | imagePullSecrets | list | `[]` | List of image pull secrets for private registries. Each Secret must exist in the namespace of the operator and in the namespace of every PanfsNetwork, because the operator creates the node pods there. |
-| interval | string | `"30s"` | Default time between two checks of the tenant network on a node |
+| interval | string | `"30s"` | Default time between two checks of the tenant network on a node. At least `1s`. |
 | labels | object | `{}` | Labels for the operator Deployment and its pod |
 | logLevel | int | `2` | Log verbosity (klog level) of the operator and of the node pods |
 | nodePriorityClassName | string | `""` | Priority class of the node pods |
-| pullPolicy | string | `"IfNotPresent"` | Image pull policy |
+| pullPolicy | string | `"IfNotPresent"` | Image pull policy of the operator, of the node pods it creates, and of the test pod. |
 | resources | object | `{}` | Resource requests and limits of the operator container |
-| resync | string | `"15s"` | Time between two passes of the operator over the PanfsNetwork and the PanfsStorageClass resources |
+| resync | string | `"15s"` | Time between two passes of the operator over the PanfsNetwork and the PanfsStorageClass resources. At least `1s`. |
 | test.enabled | bool | `true` | Create the ServiceAccount and the read-only permissions of the test pod with the release. The pod runs the operator image with `--check`. With `false`, `helm test` has no test. |
 | test.timeout | string | `"120s"` | How long the check waits for the operator to be available and to process every resource |
 | vlanParentInterface | string | `""` | Only for a realm that places subnets on VLAN segments: default name of the interface of the nodes that carries the VLAN. An empty value means the interface with the underlay address of the node. |

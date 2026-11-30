@@ -69,7 +69,7 @@ Delete the workloads, StorageClasses and tenant networks first, then the release
 | controllerServer.attacher.resources | object | `{...}` | Resource requests and limits of the csi-attacher sidecar. |
 | controllerServer.attacher.timeout | string | `"60s"` | Timeout of one csi-attacher call to the driver. |
 | controllerServer.podDisruptionBudget | object | `{"minAvailable":1}` | PodDisruptionBudget of the controller pods. |
-| controllerServer.podDisruptionBudget.minAvailable | int | `1` | Number of controller pods that must stay available during a voluntary disruption. |
+| controllerServer.podDisruptionBudget.minAvailable | int | `1` | Number of controller pods that must stay available during a voluntary disruption. Keep it lower than `replicaCount`, or node drains are blocked. |
 | controllerServer.priorityClassName | string | `"system-cluster-critical"` | Priority class of the controller pods. |
 | controllerServer.provisioner.image | string | `"registry.k8s.io/sig-storage/csi-provisioner:v5.3.0"` | Image of the csi-provisioner sidecar. |
 | controllerServer.provisioner.logLevel | int | `5` | Log verbosity (`--v`) of the csi-provisioner sidecar. |
@@ -84,24 +84,22 @@ Delete the workloads, StorageClasses and tenant networks first, then the release
 | controllerServer.resizer.pullPolicy | string | `"IfNotPresent"` | Image pull policy of the csi-resizer sidecar. |
 | controllerServer.resizer.resources | object | `{...}` | Resource requests and limits of the csi-resizer sidecar. |
 | controllerServer.resizer.timeout | string | `"60s"` | Timeout of one csi-resizer call to the driver. |
-| controllerServer.strategy | object | `{...}` | Update strategy of the controller Deployment. |
-| controllerServer.tolerations | list | `[...]` | Tolerations of the controller pods. Empty by default. |
-| csi.fsGroupPolicy | string | `"File"` | Not used: the CSIDriver object always sets `fsGroupPolicy: File`. |
-| csi.image | string | `...` | Image of the PanFS CSI plugin. |
-| csi.logLevel | int | `5` | Log verbosity (`--v`) of the PanFS CSI plugin. |
-| csi.pullPolicy | string | `"Always"` | Image pull policy of the PanFS CSI plugin. |
-| csi.requiresRepublish | bool | `false` | Set `requiresRepublish` on the CSIDriver object: the kubelet then calls NodePublishVolume again and again for published volumes. |
-| csi.resources | object | `{...}` | Resource requests and limits of the PanFS CSI plugin. |
+| controllerServer.strategy | object | `{...}` | Update strategy of the controller Deployment: `RollingUpdate` or `Recreate`. The chart writes `rollingUpdate` only for `RollingUpdate`. |
+| controllerServer.tolerations | list | `[]` | Tolerations of the controller pods. Empty by default. |
+| csi.image | string | `...` | Image of the PanFS CSI plugin. The controller pods run it; the node pods copy the plugin binary from it and run the binary in the DFC image. |
+| csi.logLevel | int | `5` | Log verbosity (`--v`) of the PanFS CSI plugin, in the controller pods and the node pods. |
+| csi.pullPolicy | string | `"Always"` | Image pull policy of the PanFS CSI plugin image, in the controller pods and the node pods. |
+| csi.requiresRepublish | bool | `false` | Set `requiresRepublish` on the CSIDriver object: the kubelet then calls NodePublishVolume periodically for published volumes. |
+| csi.resources | object | `{...}` | Resource requests and limits of the PanFS CSI plugin container, in the controller pods and the node pods. |
 | csi.seLinuxMount | bool | `true` | Set `seLinuxMount` on the CSIDriver object: the kubelet mounts volumes with the SELinux label of the pod. |
-| csi.seLinuxOptions | object | `{"level":"s0","role":"system_r","type":"container_t","user":"system_u"}` | SELinux options of the plugin containers. Used only when `seLinux` is `true`. |
-| dfc.privateRegistry | string | `"<PANFS_DFC_KMM_PRIVATE_REGISTRY>"` | Registry that holds the DFC images (`panfs-dfc` and `panfs-kmm`). |
-| dfc.pullPolicy | string | `"Always"` | Image pull policy of the DFC image. |
-| dfc.version | string | `<DFC_RELEASE_VERSION>` | Release version of the DFC (the PanFS client) image. Set it to the DFC release that matches your realm. |
-| imagePullSecrets | list | `[]` | Names of image pull secrets in the release namespace, for private registries. |
-| kmm.enabled | bool | `true` | Create the KMM Module that loads the PanFS kernel module on the nodes. |
-| kmm.encryptionSupport | bool | `false` | Enable volume encryption: KMM also loads `libwolfssl`. Not supported with the PanAPI backend. |
+| dfc.privateRegistry | string | `"<PANFS_DFC_KMM_PRIVATE_REGISTRY>"` | Registry that holds the DFC images (`panfs-dfc` and `panfs-kmm`). It must be set. |
+| dfc.pullPolicy | string | `"Always"` | Image pull policy of the `panfs-dfc` image, which runs the node plugin. |
+| dfc.version | string | `"<DFC_RELEASE_VERSION>"` | DFC (PanFS client) release that matches the realm. It is the tag of `panfs-dfc` and the tag suffix of `panfs-kmm`. It must be set: the placeholder default gives an image that cannot be pulled. |
+| imagePullSecrets | list | `[]` | Names of image pull secrets in the release namespace, for the controller and the node pods. The KMM Module takes one Secret: it uses the first name. |
+| kmm.enabled | bool | `true` | Create the KMM Module that loads the PanFS kernel module. When `true`, the node pods run only on nodes with `kmm.nodeReadyLabel`, and `nodeServer.selector` is not used. |
+| kmm.encryptionSupport | bool | `false` | Also load the `libwolfssl` kernel module with the PanFS module. It does not make new volumes encrypted: the driver has no encryption setting. |
 | kmm.kernelMappings | list | `[...]` | DFC images per kernel version. KMM picks the entry whose `regexp` matches the node kernel. |
-| kmm.nodeReadyLabel | object | `{"kmm.node.kubernetes.io/<csi-driver-namespace>.<module-name>.ready": ""}` | Label that KMM sets on a node after it loads the PanFS kernel module. The node pods run only on nodes with this label. |
+| kmm.nodeReadyLabel | object | `{name: kmm.node.kubernetes.io/<release namespace>.panfs.ready, value: ""}` | Node label (`name`, `value`) that KMM sets after it loads the PanFS kernel module. When `kmm.enabled` is `true`, the node pods run only on nodes with this label. |
 | kmm.pullPolicy | string | `"Always"` | Image pull policy of the KMM module image. |
 | kmm.selector | object | `{"node-role.kubernetes.io/worker":""}` | Node selector of the KMM module: the nodes on which KMM loads the PanFS kernel module. |
 | labels | object | `{}` | Extra labels for the CSI driver resources. |
@@ -113,9 +111,10 @@ Delete the workloads, StorageClasses and tenant networks first, then the release
 | nodeServer.priorityClassName | string | `"system-cluster-critical"` | Priority class of the node pods. |
 | nodeServer.selector | object | `{"node-role.kubernetes.io/worker":""}` | Node selector of the node pods. Used only when `kmm.enabled` is `false`; otherwise `kmm.nodeReadyLabel` selects the nodes. |
 | nodeServer.tolerations | list | `[...]` | Tolerations of the node pods. The default tolerates every taint. |
+| nodeServer.updateStrategy | object | `{...}` | Update strategy of the node DaemonSet. |
 | nodeServer.updateStrategy.rollingUpdate.maxUnavailable | string | `"100%"` | Node pods that may be unavailable during an update. |
-| nodeServer.updateStrategy.type | string | `"RollingUpdate"` | Update strategy of the node DaemonSet. |
-| seLinux | bool | `true` | Enable SELinux support in the node driver. It mounts `/sys/fs/selinux` and `/etc/selinux` into the node pod. |
+| nodeServer.updateStrategy.type | string | `"RollingUpdate"` | Update strategy type of the node DaemonSet: `RollingUpdate` or `OnDelete`. |
+| seLinux | bool | `true` | Mount `/sys/fs/selinux` and `/etc/selinux` of the host into the node plugin container, for nodes with SELinux. Both directories must exist on every node. Set it to `false` on nodes without SELinux. |
 
 ## Sidecar images
 

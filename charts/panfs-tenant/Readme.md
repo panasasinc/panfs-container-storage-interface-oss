@@ -107,17 +107,17 @@ The operator then takes the nodes off the tenant network; see
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| checkNamespace | bool | `true` | Check the namespace before anything is created: it has no other `PanfsNetwork`, and the Secret that `existingSecret` names exists with the keys `api` and `token`. The install stops with a message otherwise. Helm reads these objects with your permissions. Set it to `false` to install first and let the operator report the state in the status of the resource. |
+| checkNamespace | bool | `true` | Check the namespace before anything is created: it has no other `PanfsNetwork`, and the Secret that `existingSecret` names exists with the keys `api` and `token`. The install stops with a message otherwise. Helm reads these objects with the permissions of the user who runs it. Set it to `false` to install first and let the operator report the state in the status of the resource. |
 | checkOperator | bool | `true` | Stop the install when the PanFS Tenant operator is not installed in the cluster. Set it to `false` for tools that render the chart without a cluster and cannot pass `--api-versions panfs.vdura.com/v1alpha1/PanfsNetwork`, for example `helm lint`. |
 | detachOnRemoval | string | `null` | Whether a pod removes the tenant interface and detaches its node from the subnet when the node leaves the tenant. Leave it unset (`null`) to use the default of the operator. |
-| existingSecret | string | `""` | Name of an existing Secret in the release namespace with the keys `api` and `token`, and optionally `ca_cert`. When it is set, the chart creates no Secret and `realm` is not used. Use it to keep the token out of the Helm values. |
+| existingSecret | string | `""` | Name of an existing Secret in the release namespace with the keys `api` and `token`, and optionally `ca_cert` and `insecure_skip_tls_verify`. When it is set, the chart creates no Secret and `realm` is not used. Use it to keep the token out of the Helm values. |
 | firewalldZone | string | `null` | firewalld zone of the tenant interface on nodes that run firewalld; an empty string leaves firewalld alone. Leave it unset (`null`) to use the default of the operator. |
 | interval | string | `""` | Time between two checks of the tenant network on a node, for example `30s`. Leave it empty to use the default of the operator. |
 | nodeSelector | object | `{}` | Labels that select the nodes of the tenant. Without them, all nodes of the cluster are put on the tenant network. |
-| realm.api | string | `""` | PanAPI address of the PanFS realm: a host name or IP address (HTTPS is used), or a full `https://` or `http://` URL. |
+| realm.api | string | `""` | PanAPI address of the PanFS realm: a host name or IP address (HTTPS is used), or a full `https://` or `http://` URL. Required unless `existingSecret` is set. |
 | realm.caCert | string | `""` | Optional PEM certificate of the CA that signed the realm certificate. Leave empty to use the system trust store. |
 | realm.insecureSkipTLSVerify | bool | `false` | Do not verify the realm certificate. Use it for a realm whose certificate cannot be verified, for example because it has no subject alternative name. The connection stays encrypted, but the identity of the realm is not checked: a host that poses as the realm can read the token. Prefer `realm.caCert` where it works. |
-| realm.token | string | `""` | PanAPI service account token of the tenant |
+| realm.token | string | `""` | PanAPI service account token of the tenant. Required unless `existingSecret` is set. |
 | test.enabled | bool | `true` | Create the ServiceAccount, the Role and the RoleBinding of the test pod with the release. The Role allows reading the PanfsNetwork of the release only. With `false`, `helm test` has no test. |
 | test.image | string | `"registry.k8s.io/kubectl:v1.33.1"` | Image of the test pod. It must have `kubectl` |
 | test.imagePullSecrets | list | `[]` | List of image pull secrets of the test pod, for an image in a private registry |

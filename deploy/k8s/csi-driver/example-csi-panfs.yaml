@@ -462,14 +462,6 @@ spec: # csi-panfs-node
       imagePullSecrets:
         # - name: <IMAGE_PULL_SECRET_NAME>
 
-      # SELinux security context
-      securityContext:
-        seLinuxOptions:
-          level: s0
-          role: system_r
-          type: container_t
-          user: system_u
-
       # Tolerations for scheduling the DaemonSet pods
       # Should match the tolerations of the PanFS consumer workloads
       # Double-check that the tolerations are correct:
@@ -487,7 +479,7 @@ spec: # csi-panfs-node
         # Init container to enable PanFS mount helper
         - name: get-plugin-bin
           image: ghcr.io/panasasinc/panfs-container-storage-interface-oss/panfs-csi-driver:2.0.0
-          imagePullPolicy: IfNotPresent
+          imagePullPolicy: Always
           command: ["cp", "/panfs-csi", "/var/panfs/"]
           volumeMounts:
             - name: csi-plugin-bin
@@ -526,15 +518,10 @@ spec: # csi-panfs-node
             successThreshold: 1
             failureThreshold: 3
 
-          # Must run in privileged mode
+          # Must run in privileged mode. No SELinux label is set: on containerd a privileged container runs as
+          # spc_t anyway, and on CRI-O an explicit container_t label would block the PanFS mounts.
           securityContext:
             privileged: true
-            # SELinux security context
-            seLinuxOptions:
-              level: s0
-              role: system_r
-              type: container_t
-              user: system_u
 
           volumeMounts:
             - name: csi-plugin-bin

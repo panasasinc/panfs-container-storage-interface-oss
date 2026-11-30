@@ -447,14 +447,6 @@ spec: # csi-panfs-node
       imagePullSecrets:
         - name: ghcr-pull-secret
 
-      # SELinux security context
-      securityContext:
-        seLinuxOptions:
-          level: s0
-          role: system_r
-          type: container_t
-          user: system_u
-
       # Tolerations for scheduling the DaemonSet pods
       # Should match the tolerations of the PanFS consumer workloads
       # Double-check that the tolerations are correct:
@@ -513,12 +505,6 @@ spec: # csi-panfs-node
           # Must run in privileged mode
           securityContext:
             privileged: true
-            # SELinux security context
-            seLinuxOptions:
-              level: s0
-              role: system_r
-              type: container_t
-              user: system_u
 
           volumeMounts:
             - name: dfc-bin

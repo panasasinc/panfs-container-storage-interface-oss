@@ -12,30 +12,28 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# -- Image of the PanFS Tenant operator. The operator and the pods it creates on the nodes of a tenant network use the same image.
+# -- Image of the PanFS Tenant operator. The node pods it creates and the test pod use the same image.
 # @default -- `...`
 image: ghcr.io/panasasinc/panfs-container-storage-interface-oss/panfs-tenant-operator:{{ .Chart.AppVersion }}
 
-# -- Image pull policy
+# -- Image pull policy of the operator, of the node pods it creates, and of the test pod.
 pullPolicy: IfNotPresent
 
 # -- List of image pull secrets for private registries. Each Secret must exist in the namespace of the operator
 # and in the namespace of every PanfsNetwork, because the operator creates the node pods there.
 imagePullSecrets: []
 
-# -- Time between two passes of the operator over the PanfsNetwork and the PanfsStorageClass resources
+# -- Time between two passes of the operator over the PanfsNetwork and the PanfsStorageClass resources. At least `1s`.
 resync: 15s
 
-# -- Namespace of the PanFS CSI driver: the CSI controller in that namespace gets the permission to read the realm Secret
-# of a StorageClass. Leave it empty to read the namespace from the CSIDriver object `com.vdura.csi.panfs`,
-# where the driver chart writes it.
+# -- Namespace of the PanFS CSI driver. Empty means the namespace written on the CSIDriver object `com.vdura.csi.panfs`.
 csiDriverNamespace: ""
 
 # -- ServiceAccount of the CSI controller in that namespace. Leave it empty to use the name that the driver chart
 # gives it: `<namespace of the driver>-controller`, for example `csi-panfs-controller`.
 csiControllerServiceAccount: ""
 
-# -- Default time between two checks of the tenant network on a node
+# -- Default time between two checks of the tenant network on a node. At least `1s`.
 interval: 30s
 
 # -- Default firewalld zone that the tenant interface is moved to on nodes that run firewalld.
@@ -47,9 +45,9 @@ firewalldZone: trusted
 # that carries the VLAN. An empty value means the interface with the underlay address of the node.
 vlanParentInterface: ""
 
-# -- Default for what a node pod does when its node leaves the tenant: the label `panfs.vdura.com/tenant` is removed
-# from the node, or the PanfsNetwork is deleted. With `true`, the pod removes the tenant interface and detaches the node
-# from the subnet in the realm. With `false`, both stay. A restart or an upgrade of the pods never detaches a node.
+# -- Default for what a node pod does when its node leaves the tenant: the node no longer matches the PanfsNetwork
+# `nodeSelector`, or the node or the PanfsNetwork is deleted. With `true`, the pod removes the tenant interface
+# and detaches the node from the subnet; with `false`, both stay. A restart or an upgrade never detaches a node.
 detachOnRemoval: true
 
 # -- Stop the install when the PanFS CSI driver is not installed: the CSIDriver object `com.vdura.csi.panfs`

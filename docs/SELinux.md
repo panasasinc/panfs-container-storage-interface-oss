@@ -35,14 +35,14 @@ flowchart LR
 
 ## What to set
 
-| Layer             | Setting                                                               | Why                                                                                   |
-|-------------------|-----------------------------------------------------------------------|---------------------------------------------------------------------------------------|
-| Node OS           | SELinux `enforcing`, policy `targeted`, `container-selinux` installed | The container policy defines `container_t` and `container_file_t`                     |
-| Container runtime | containerd: `enable_selinux = true`; CRI-O: `selinux = true`          | The runtime starts containers with their SELinux labels                               |
-| Driver chart      | `seLinux: true` (default)                                             | The node pod gets the SELinux files of the host and the label of `csi.seLinuxOptions` |
-| Driver chart      | `csi.seLinuxMount: true` (default)                                    | Sets `seLinuxMount` in the `CSIDriver`, so the kubelet may mount with `-o context=`   |
-| StorageClass      | `mountOptions`, for example `defcontext=...`                          | Sets the default label of files on the volume                                         |
-| Workload          | `securityContext.seLinuxOptions` of the pod                           | Gives the pod its label, for example a unique MCS level                               |
+| Layer             | Setting                                                               | Why                                                                                 |
+|-------------------|-----------------------------------------------------------------------|-------------------------------------------------------------------------------------|
+| Node OS           | SELinux `enforcing`, policy `targeted`, `container-selinux` installed | The container policy defines `container_t` and `container_file_t`                   |
+| Container runtime | containerd: `enable_selinux = true`; CRI-O: `selinux = true`          | The runtime starts containers with their SELinux labels                             |
+| Driver chart      | `seLinux: true` (default)                                             | Mounts `/sys/fs/selinux` and `/etc/selinux` of the host into the node pod           |
+| Driver chart      | `csi.seLinuxMount: true` (default)                                    | Sets `seLinuxMount` in the `CSIDriver`, so the kubelet may mount with `-o context=` |
+| StorageClass      | `mountOptions`, for example `defcontext=...`                          | Sets the default label of files on the volume                                       |
+| Workload          | `securityContext.seLinuxOptions` of the pod                           | Gives the pod its label, for example a unique MCS level                             |
 
 On nodes with SELinux off, set `seLinux: false`, or use the manifest
 `deploy/k8s/csi-driver/template-csi-panfs-without-selinux.yaml`.
@@ -118,6 +118,9 @@ spec:
     SELinuxMount: true
   ```
 
+- **Label of the node pod.** The chart sets no SELinux label on the node plugin. It runs privileged, and on containerd
+  a privileged container runs as `spc_t` whatever label the pod asks for. On CRI-O an explicit `container_t` label would
+  be applied, and it blocks the PanFS mounts.
 - **Booleans.** Kubernetes on SELinux usually needs `setsebool -P container_manage_cgroup 1`.
 - **Wrong labels on the node.** Restore them with `restorecon -R /var/lib/kubelet` only when `ls -Z` shows that they
   are wrong.

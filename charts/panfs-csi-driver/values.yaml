@@ -16,7 +16,8 @@
 controllerServer:
   # -- Number of controller pods. With more than one, the sidecars use leader election.
   replicaCount: 3
-  # -- Update strategy of the controller Deployment.
+  # -- Update strategy of the controller Deployment: `RollingUpdate` or `Recreate`.
+  # The chart writes `rollingUpdate` only for `RollingUpdate`.
   # @default -- `{...}`
   strategy:
     type: RollingUpdate
@@ -47,6 +48,7 @@ controllerServer:
   # -- PodDisruptionBudget of the controller pods.
   podDisruptionBudget:
     # -- Number of controller pods that must stay available during a voluntary disruption.
+    # Keep it lower than `replicaCount`, or node drains are blocked.
     minAvailable: 1
 
   # Sidecar csi-provisioner: creates volumes
@@ -115,7 +117,6 @@ controllerServer:
         memory: 200Mi
 
   # -- Tolerations of the controller pods. Empty by default.
-  # @default -- `[...]`
   tolerations: []
   # Example: allow the controller pods on control-plane nodes
   # - key: "node-role.kubernetes.io/control-plane"
@@ -156,36 +157,42 @@ nodeServer:
   tolerations:
   - operator: "Exists"
 
+  # -- Update strategy of the node DaemonSet.
+  # @default -- `{...}`
   updateStrategy:
-    # -- Update strategy of the node DaemonSet.
+    # -- Update strategy type of the node DaemonSet: `RollingUpdate` or `OnDelete`.
     type: RollingUpdate
     rollingUpdate:
       # -- Node pods that may be unavailable during an update.
       maxUnavailable: 100%
 
-# -- Enable SELinux support in the node driver. It mounts `/sys/fs/selinux` and `/etc/selinux` into the node pod.
+# -- Mount `/sys/fs/selinux` and `/etc/selinux` of the host into the node plugin container, for nodes with SELinux.
+# Both directories must exist on every node. Set it to `false` on nodes without SELinux.
 seLinux: true
 
 dfc:
-  # -- Release version of the DFC (the PanFS client) image. Set it to the DFC release that matches your realm.
-  # @default -- `<DFC_RELEASE_VERSION>`
-  version: "<DFC_RELEASE_VERSION> # Update with the desired DFC release version"
+  # -- DFC (PanFS client) release that matches the realm. It is the tag of `panfs-dfc` and the tag suffix of `panfs-kmm`.
+  # It must be set: the placeholder default gives an image that cannot be pulled.
+  # @default -- `"<DFC_RELEASE_VERSION>"`
+  version: "<DFC_RELEASE_VERSION>"
 
-  # -- Registry that holds the DFC images (`panfs-dfc` and `panfs-kmm`).
+  # -- Registry that holds the DFC images (`panfs-dfc` and `panfs-kmm`). It must be set.
   privateRegistry: "<PANFS_DFC_KMM_PRIVATE_REGISTRY>"
 
-  # -- Image pull policy of the DFC image.
+  # -- Image pull policy of the `panfs-dfc` image, which runs the node plugin.
   pullPolicy: Always
 
 kmm:
-  # -- Create the KMM Module that loads the PanFS kernel module on the nodes.
+  # -- Create the KMM Module that loads the PanFS kernel module. When `true`, the node pods run only on nodes
+  # with `kmm.nodeReadyLabel`, and `nodeServer.selector` is not used.
   enabled: true
 
   # -- Image pull policy of the KMM module image.
   pullPolicy: Always
 
-  # -- Label that KMM sets on a node after it loads the PanFS kernel module. The node pods run only on nodes with this label.
-  # @default -- `{"kmm.node.kubernetes.io/<csi-driver-namespace>.<module-name>.ready": ""}`
+  # -- Node label (`name`, `value`) that KMM sets after it loads the PanFS kernel module.
+  # When `kmm.enabled` is `true`, the node pods run only on nodes with this label.
+  # @default -- `{name: kmm.node.kubernetes.io/<release namespace>.panfs.ready, value: ""}`
   nodeReadyLabel:
     # Naming convention: kmm.node.kubernetes.io/<csi-driver-namespace>.<module-name>.ready
     name: kmm.node.kubernetes.io/{{ .Release.Namespace }}.panfs.ready
@@ -195,7 +202,8 @@ kmm:
   selector:
     node-role.kubernetes.io/worker: ""
 
-  # -- Enable volume encryption: KMM also loads `libwolfssl`. Not supported with the PanAPI backend.
+  # -- Also load the `libwolfssl` kernel module with the PanFS module.
+  # It does not make new volumes encrypted: the driver has no encryption setting.
   encryptionSupport: false
 
   # -- DFC images per kernel version. KMM picks the entry whose `regexp` matches the node kernel.
@@ -207,28 +215,23 @@ kmm:
 # -- Extra labels for the CSI driver resources.
 labels: {}
 
-# -- Names of image pull secrets in the release namespace, for private registries.
+# -- Names of image pull secrets in the release namespace, for the controller and the node pods.
+# The KMM Module takes one Secret: it uses the first name.
 imagePullSecrets: []
 
 csi:
-  # -- Image of the PanFS CSI plugin.
+  # -- Image of the PanFS CSI plugin. The controller pods run it;
+  # the node pods copy the plugin binary from it and run the binary in the DFC image.
   # @default -- `...`
   image: ghcr.io/panasasinc/panfs-container-storage-interface-oss/panfs-csi-driver:{{ .Chart.AppVersion }}
   
-  # -- Image pull policy of the PanFS CSI plugin.
+  # -- Image pull policy of the PanFS CSI plugin image, in the controller pods and the node pods.
   pullPolicy: Always
   
-  # -- Log verbosity (`--v`) of the PanFS CSI plugin.
+  # -- Log verbosity (`--v`) of the PanFS CSI plugin, in the controller pods and the node pods.
   logLevel: 5
 
-  # -- SELinux options of the plugin containers. Used only when `seLinux` is `true`.
-  seLinuxOptions:
-    user: system_u
-    role: system_r
-    type: container_t
-    level: s0
-
-  # -- Resource requests and limits of the PanFS CSI plugin.
+  # -- Resource requests and limits of the PanFS CSI plugin container, in the controller pods and the node pods.
   # @default -- `{...}`
   resources:
     requests:
@@ -238,11 +241,9 @@ csi:
       cpu: 300m
       memory: 600Mi
 
-  # -- Set `requiresRepublish` on the CSIDriver object: the kubelet then calls NodePublishVolume again and again for published volumes.
+  # -- Set `requiresRepublish` on the CSIDriver object: the kubelet then calls NodePublishVolume periodically for published volumes.
   requiresRepublish: false
 
   # -- Set `seLinuxMount` on the CSIDriver object: the kubelet mounts volumes with the SELinux label of the pod.
   seLinuxMount: true
 
-  # -- Not used: the CSIDriver object always sets `fsGroupPolicy: File`.
-  fsGroupPolicy: File

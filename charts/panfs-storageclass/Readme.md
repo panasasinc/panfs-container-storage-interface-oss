@@ -147,12 +147,12 @@ see [Change or delete a StorageClass](../../docs/StorageClass.md#change-or-delet
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | allowVolumeExpansion | bool | `nil` | Whether a volume can be expanded. Empty means the default of the operator: `true`. |
-| checkNamespace | bool | `true` | Check the cluster before anything is created: the namespace has a `PanfsNetwork` that is `Ready` (for a new release), or `realmSecretName` is set and it has none; the Secret exists with the keys `api` and `token`; and no other StorageClass has the name of the release. The install stops with a message otherwise. Helm reads these objects with your permissions. Set it to `false` to install first and let the operator report the state in the status of the resource. |
+| checkNamespace | bool | `true` | Before the install, check that the namespace has a Ready `PanfsNetwork` (or `realmSecretName` is set and there is none), that the Secret has `api` and `token`, and that the StorageClass name is free. Set it to `false` to skip the check. |
 | checkOperator | bool | `true` | Check that the PanFS Tenant operator is installed before anything is created. Set it to `false` only to render or lint the chart without a cluster. |
 | default | bool | `false` | Make the StorageClass the default one of the cluster |
 | mountOptions | list | `[]` | Mount options of the volumes |
-| parameters | object | `{}` | PanFS parameters of new volumes, for example `panfs.csi.vdura.com/layout`. Without them the defaults of the driver apply. They cannot change after the StorageClass was created. |
-| realmSecretName | string | `""` | Only for a realm that is reachable without a tenant network, in a namespace without a `PanfsNetwork`: name of a Secret in the namespace of the release with the keys `api` and `token`, and optionally `ca_cert`. Leave it empty in the namespace of a `PanfsNetwork`: the operator uses the Secret of the `PanfsNetwork`. |
+| parameters | object | `{}` | PanFS parameters of new volumes, for example `panfs.csi.vdura.com/layout`. Without them the defaults of the driver apply. Keys that start with `csi.storage.k8s.io/` are not allowed. They cannot change after the StorageClass was created. |
+| realmSecretName | string | `""` | Only for a realm that is reachable without a tenant network, in a namespace without a `PanfsNetwork`: name of a Secret in the namespace of the release with the keys `api` and `token`, and optionally `ca_cert` and `insecure_skip_tls_verify`. Leave it empty in the namespace of a `PanfsNetwork`: the operator uses the Secret of the `PanfsNetwork`. |
 | reclaimPolicy | string | `""` | `Delete` or `Retain`. Empty means the default of the operator: `Delete`. It cannot change after the StorageClass was created. |
 | test.enabled | bool | `true` | Create the ServiceAccount, the Role and the RoleBinding of the test pod with the release. The Role allows reading the PanfsStorageClass of the release only. With `false`, `helm test` has no test. |
 | test.image | string | `"registry.k8s.io/kubectl:v1.33.1"` | Image of the test pod. It must have `kubectl` |

@@ -15,12 +15,13 @@
 # Everything is optional. In the namespace of a PanfsNetwork, the defaults give a working StorageClass.
 
 # -- Only for a realm that is reachable without a tenant network, in a namespace without a `PanfsNetwork`:
-# name of a Secret in the namespace of the release with the keys `api` and `token`, and optionally `ca_cert`.
+# name of a Secret in the namespace of the release with the keys `api` and `token`,
+# and optionally `ca_cert` and `insecure_skip_tls_verify`.
 # Leave it empty in the namespace of a `PanfsNetwork`: the operator uses the Secret of the `PanfsNetwork`.
 realmSecretName: ""
 
 # -- PanFS parameters of new volumes, for example `panfs.csi.vdura.com/layout`. Without them the defaults of the driver apply.
-# They cannot change after the StorageClass was created.
+# Keys that start with `csi.storage.k8s.io/` are not allowed. They cannot change after the StorageClass was created.
 parameters: {}
   # panfs.csi.vdura.com/layout: "raid6+"
   # panfs.csi.vdura.com/stripeunit: "64k"
@@ -55,11 +56,8 @@ test:
   # -- How long the test waits for the phase `Ready`
   timeout: 120s
 
-# -- Check the cluster before anything is created: the namespace has a `PanfsNetwork` that is `Ready` (for a new release),
-# or `realmSecretName` is set and it has none; the Secret exists with the keys `api` and `token`; and no other
-# StorageClass has the name of the release. The install stops with a message otherwise.
-# Helm reads these objects with your permissions.
-# Set it to `false` to install first and let the operator report the state in the status of the resource.
+# -- Before the install, check that the namespace has a Ready `PanfsNetwork` (or `realmSecretName` is set and there is none),
+# that the Secret has `api` and `token`, and that the StorageClass name is free. Set it to `false` to skip the check.
 checkNamespace: true
 
 # -- Check that the PanFS Tenant operator is installed before anything is created.
