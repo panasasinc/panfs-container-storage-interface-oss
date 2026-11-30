@@ -57,8 +57,8 @@ controllerServer:
     image: registry.k8s.io/sig-storage/csi-provisioner:v5.3.0
     # -- Image pull policy of the csi-provisioner sidecar.
     pullPolicy: IfNotPresent
-    # -- Log verbosity (`--v`) of the csi-provisioner sidecar.
-    logLevel: 5
+    # -- Log verbosity (`--v`) of the csi-provisioner sidecar. 2 logs each operation; 5 also logs each gRPC call and lease renewal.
+    logLevel: 2
     # -- Timeout of one csi-provisioner call to the driver.
     timeout: 60s
     # -- Number of volumes the csi-provisioner sidecar handles in parallel.
@@ -82,8 +82,8 @@ controllerServer:
     image: registry.k8s.io/sig-storage/csi-attacher:v4.13.0
     # -- Image pull policy of the csi-attacher sidecar.
     pullPolicy: IfNotPresent
-    # -- Log verbosity (`--v`) of the csi-attacher sidecar.
-    logLevel: 5
+    # -- Log verbosity (`--v`) of the csi-attacher sidecar. 2 logs each operation; 5 also logs each gRPC call and lease renewal.
+    logLevel: 2
     # -- Timeout of one csi-attacher call to the driver.
     timeout: 60s
     # -- Resource requests and limits of the csi-attacher sidecar.
@@ -102,8 +102,8 @@ controllerServer:
     image: registry.k8s.io/sig-storage/csi-resizer:v1.14.0
     # -- Image pull policy of the csi-resizer sidecar.
     pullPolicy: IfNotPresent
-    # -- Log verbosity (`--v`) of the csi-resizer sidecar.
-    logLevel: 5
+    # -- Log verbosity (`--v`) of the csi-resizer sidecar. 2 logs each operation; 5 also logs each gRPC call and lease renewal.
+    logLevel: 2
     # -- Timeout of one csi-resizer call to the driver.
     timeout: 60s
     # -- Resource requests and limits of the csi-resizer sidecar.
@@ -134,8 +134,8 @@ nodeServer:
     image: registry.k8s.io/sig-storage/csi-node-driver-registrar:v2.18.0
     # -- Image pull policy of the node-driver-registrar sidecar.
     pullPolicy: IfNotPresent
-    # -- Log verbosity (`--v`) of the node-driver-registrar sidecar.
-    logLevel: 5
+    # -- Log verbosity (`--v`) of the node-driver-registrar sidecar. 2 logs the registration; 5 also logs each gRPC call.
+    logLevel: 2
     # -- Timeout of one node-driver-registrar call to the driver.
     timeout: 60s
     # -- Resource requests and limits of the node-driver-registrar sidecar.
@@ -229,7 +229,8 @@ csi:
   pullPolicy: Always
   
   # -- Log verbosity (`--v`) of the PanFS CSI plugin, in the controller pods and the node pods.
-  logLevel: 5
+  # 2 logs each CSI call and its result; 5 also logs each PanAPI request and the mount command, for debugging.
+  logLevel: 2
 
   # -- Resource requests and limits of the PanFS CSI plugin container, in the controller pods and the node pods.
   # @default -- `{...}`

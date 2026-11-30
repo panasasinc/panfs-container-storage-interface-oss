@@ -64,7 +64,7 @@ Delete the workloads, StorageClasses and tenant networks first, then the release
 |-----|------|---------|-------------|
 | controllerServer.affinity | object | `{...}` | Affinity rules of the controller pods. The default spreads the pods over different nodes when possible. |
 | controllerServer.attacher.image | string | `"registry.k8s.io/sig-storage/csi-attacher:v4.13.0"` | Image of the csi-attacher sidecar. |
-| controllerServer.attacher.logLevel | int | `5` | Log verbosity (`--v`) of the csi-attacher sidecar. |
+| controllerServer.attacher.logLevel | int | `2` | Log verbosity (`--v`) of the csi-attacher sidecar. 2 logs each operation; 5 also logs each gRPC call and lease renewal. |
 | controllerServer.attacher.pullPolicy | string | `"IfNotPresent"` | Image pull policy of the csi-attacher sidecar. |
 | controllerServer.attacher.resources | object | `{...}` | Resource requests and limits of the csi-attacher sidecar. |
 | controllerServer.attacher.timeout | string | `"60s"` | Timeout of one csi-attacher call to the driver. |
@@ -72,7 +72,7 @@ Delete the workloads, StorageClasses and tenant networks first, then the release
 | controllerServer.podDisruptionBudget.minAvailable | int | `1` | Number of controller pods that must stay available during a voluntary disruption. Keep it lower than `replicaCount`, or node drains are blocked. |
 | controllerServer.priorityClassName | string | `"system-cluster-critical"` | Priority class of the controller pods. |
 | controllerServer.provisioner.image | string | `"registry.k8s.io/sig-storage/csi-provisioner:v5.3.0"` | Image of the csi-provisioner sidecar. |
-| controllerServer.provisioner.logLevel | int | `5` | Log verbosity (`--v`) of the csi-provisioner sidecar. |
+| controllerServer.provisioner.logLevel | int | `2` | Log verbosity (`--v`) of the csi-provisioner sidecar. 2 logs each operation; 5 also logs each gRPC call and lease renewal. |
 | controllerServer.provisioner.pullPolicy | string | `"IfNotPresent"` | Image pull policy of the csi-provisioner sidecar. |
 | controllerServer.provisioner.resources | object | `{...}` | Resource requests and limits of the csi-provisioner sidecar. |
 | controllerServer.provisioner.retryIntervalStart | string | `"5s"` | First wait time before the csi-provisioner sidecar retries a failed operation. The wait grows after each failure. |
@@ -80,14 +80,14 @@ Delete the workloads, StorageClasses and tenant networks first, then the release
 | controllerServer.provisioner.workerThreads | int | `5` | Number of volumes the csi-provisioner sidecar handles in parallel. |
 | controllerServer.replicaCount | int | `3` | Number of controller pods. With more than one, the sidecars use leader election. |
 | controllerServer.resizer.image | string | `"registry.k8s.io/sig-storage/csi-resizer:v1.14.0"` | Image of the csi-resizer sidecar. |
-| controllerServer.resizer.logLevel | int | `5` | Log verbosity (`--v`) of the csi-resizer sidecar. |
+| controllerServer.resizer.logLevel | int | `2` | Log verbosity (`--v`) of the csi-resizer sidecar. 2 logs each operation; 5 also logs each gRPC call and lease renewal. |
 | controllerServer.resizer.pullPolicy | string | `"IfNotPresent"` | Image pull policy of the csi-resizer sidecar. |
 | controllerServer.resizer.resources | object | `{...}` | Resource requests and limits of the csi-resizer sidecar. |
 | controllerServer.resizer.timeout | string | `"60s"` | Timeout of one csi-resizer call to the driver. |
 | controllerServer.strategy | object | `{...}` | Update strategy of the controller Deployment: `RollingUpdate` or `Recreate`. The chart writes `rollingUpdate` only for `RollingUpdate`. |
 | controllerServer.tolerations | list | `[]` | Tolerations of the controller pods. Empty by default. |
 | csi.image | string | `...` | Image of the PanFS CSI plugin. The controller pods run it; the node pods copy the plugin binary from it and run the binary in the DFC image. |
-| csi.logLevel | int | `5` | Log verbosity (`--v`) of the PanFS CSI plugin, in the controller pods and the node pods. |
+| csi.logLevel | int | `2` | Log verbosity (`--v`) of the PanFS CSI plugin, in the controller pods and the node pods. 2 logs each CSI call and its result; 5 also logs each PanAPI request and the mount command, for debugging. |
 | csi.pullPolicy | string | `"Always"` | Image pull policy of the PanFS CSI plugin image, in the controller pods and the node pods. |
 | csi.requiresRepublish | bool | `false` | Set `requiresRepublish` on the CSIDriver object: the kubelet then calls NodePublishVolume periodically for published volumes. |
 | csi.resources | object | `{...}` | Resource requests and limits of the PanFS CSI plugin container, in the controller pods and the node pods. |
@@ -104,7 +104,7 @@ Delete the workloads, StorageClasses and tenant networks first, then the release
 | kmm.selector | object | `{"node-role.kubernetes.io/worker":""}` | Node selector of the KMM module: the nodes on which KMM loads the PanFS kernel module. |
 | labels | object | `{}` | Extra labels for the CSI driver resources. |
 | nodeServer.driverRegistrar.image | string | `"registry.k8s.io/sig-storage/csi-node-driver-registrar:v2.18.0"` | Image of the node-driver-registrar sidecar. |
-| nodeServer.driverRegistrar.logLevel | int | `5` | Log verbosity (`--v`) of the node-driver-registrar sidecar. |
+| nodeServer.driverRegistrar.logLevel | int | `2` | Log verbosity (`--v`) of the node-driver-registrar sidecar. 2 logs the registration; 5 also logs each gRPC call. |
 | nodeServer.driverRegistrar.pullPolicy | string | `"IfNotPresent"` | Image pull policy of the node-driver-registrar sidecar. |
 | nodeServer.driverRegistrar.resources | object | `{...}` | Resource requests and limits of the node-driver-registrar sidecar. |
 | nodeServer.driverRegistrar.timeout | string | `"60s"` | Timeout of one node-driver-registrar call to the driver. |
