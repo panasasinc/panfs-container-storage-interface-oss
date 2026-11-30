@@ -68,7 +68,6 @@ Delete the workloads, StorageClasses and tenant networks first, then the release
 | controllerServer.attacher.pullPolicy | string | `"IfNotPresent"` | Image pull policy of the csi-attacher sidecar. |
 | controllerServer.attacher.resources | object | `{...}` | Resource requests and limits of the csi-attacher sidecar. |
 | controllerServer.attacher.timeout | string | `"60s"` | Timeout of one csi-attacher call to the driver. |
-| controllerServer.hostNetwork | bool | `true` | Not used: the templates do not set host networking on the controller pods. |
 | controllerServer.podDisruptionBudget | object | `{"minAvailable":1}` | PodDisruptionBudget of the controller pods. |
 | controllerServer.podDisruptionBudget.minAvailable | int | `1` | Number of controller pods that must stay available during a voluntary disruption. |
 | controllerServer.priorityClassName | string | `"system-cluster-critical"` | Priority class of the controller pods. |

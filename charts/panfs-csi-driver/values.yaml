@@ -16,8 +16,6 @@
 controllerServer:
   # -- Number of controller pods. With more than one, the sidecars use leader election.
   replicaCount: 3
-  # -- Not used: the templates do not set host networking on the controller pods.
-  hostNetwork: true
   # -- Update strategy of the controller Deployment.
   # @default -- `{...}`
   strategy:
