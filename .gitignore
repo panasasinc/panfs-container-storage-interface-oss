@@ -34,3 +34,5 @@ go.work.sum
 
 # helm files
 override*.yaml
+# Output of docs/scripts/collect-csi-diagnostics.sh: data of a cluster, never commit it
+panfs-csi-diagnostics-*

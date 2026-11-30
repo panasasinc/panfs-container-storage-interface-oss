@@ -29,8 +29,8 @@ This page is the reference: what the chart creates, security, and the fields of 
 
 How to install and use it:
 
-- [Tenant Guide](../../docs/Tenant-Guide.md): install the operator, deploy a tenant network, troubleshoot.
-- [StorageClass Guide](../../docs/StorageClass-Guide.md): create a StorageClass with a `PanfsStorageClass`.
+- [Tenant Guide](../../docs/Tenant.md): install the operator, deploy a tenant network, troubleshoot.
+- [StorageClass Guide](../../docs/StorageClass.md): create a StorageClass with a `PanfsStorageClass`.
 
 ```bash
 helm upgrade --install panfs-tenant-operator ./ --namespace csi-panfs --wait
@@ -206,11 +206,11 @@ which Kubernetes does not know as a standard type: select it with `--field-selec
 | `TenantAlreadyServed`, `NodeSelectorOverlap`   | error: another `PanfsNetwork` has the tenant, the namespace or a node |
 | `ReconcileFailed`                              | error: any other failure of the operator                              |
 
-What each error means and how to fix it is in the [Tenant Guide](../../docs/Tenant-Guide.md).
+What each error means and how to fix it is in the [Tenant Guide](../../docs/Tenant.md).
 
 ## PanfsStorageClass
 
-How to create and change one is in the [StorageClass Guide](../../docs/StorageClass-Guide.md).
+How to create and change one is in the [StorageClass Guide](../../docs/StorageClass.md).
 
 ```yaml
 apiVersion: panfs.vdura.com/v1alpha1

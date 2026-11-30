@@ -124,7 +124,7 @@ the [compatibility matrix](README.md#compatibility) lists them, but this reposit
   The optional volume attribute `panfs.csi.vdura.com/rmlist` sets its mount address.
 - The optional Secret key `insecure_skip_tls_verify` (chart value `realm.insecureSkipTLSVerify`, `Makefile` variable
   `REALM_INSECURE_SKIP_TLS_VERIFY`) turns the verification of the realm certificate off, for test realms.
-- The token permissions and the network requirements are documented in the [README](README.md#panfs-realm-requirements).
+- The token permissions and the network requirements are documented in [Installation](docs/Installation.md#panfs-realm-requirements).
 
 ### Removed
 

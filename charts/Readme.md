@@ -4,7 +4,7 @@
 
 This folder holds the four Helm charts that install the PanFS CSI driver and connect a Kubernetes cluster
 to PanFS tenants. Two charts are installed once per cluster, and two are installed for each tenant.
-The [README](../README.md#installation-with-helm) shows the full install, step by step.
+[Installation](../docs/Installation.md) shows the full install, step by step.
 
 | Chart                                                      | What it installs                                                                 | Install          | Namespace            |
 |:-----------------------------------------------------------|:---------------------------------------------------------------------------------|:-----------------|:---------------------|

@@ -8,8 +8,8 @@
 
 This chart installs the PanFS CSI driver: the controller that creates volumes through PanAPI, the node plugin that
 mounts them, and the KMM `Module` that loads the PanFS kernel module on the nodes.
-Install it once per cluster, in the namespace `csi-panfs`. The [README](../../README.md) shows the full install,
-from an empty cluster to a pod with a PanFS volume.
+Install it once per cluster, in the namespace `csi-panfs`. [Installation](../../docs/Installation.md) shows
+the full install, from an empty cluster to a pod with a PanFS volume.
 
 ## What the chart creates
 
@@ -23,7 +23,7 @@ from an empty cluster to a pod with a PanFS volume.
 | ServiceAccounts, ClusterRoles, Roles, bindings | `csi-panfs-...`            | Permissions of the controller and the node plugin              |
 
 The chart creates no StorageClass and no Secret with realm credentials. The PanFS Tenant operator makes them,
-see the [Tenant Guide](../../docs/Tenant-Guide.md) and the [StorageClass Guide](../../docs/StorageClass-Guide.md).
+see the [Tenant Guide](../../docs/Tenant.md) and the [StorageClass Guide](../../docs/StorageClass.md).
 
 ## Prerequisites
 
@@ -65,7 +65,7 @@ If one is missing, see [Troubleshooting](../../docs/Troubleshooting.md).
 helm uninstall csi-panfs --namespace csi-panfs --wait
 ```
 
-Delete the workloads, StorageClasses and tenant networks first; the [README](../../README.md) gives the order.
+Delete the workloads, StorageClasses and tenant networks first; [Installation](../../docs/Installation.md#uninstall) gives the order.
 
 ## Values
 

@@ -65,7 +65,7 @@ The container runtime, in `/etc/containerd/config.toml`:
 ```
 
 A StorageClass made by the PanFS Tenant operator, with a default file label (see
-[StorageClass Guide](./StorageClass-Guide.md)):
+[StorageClass Guide](./StorageClass.md)):
 
 ```yaml
 apiVersion: panfs.vdura.com/v1alpha1

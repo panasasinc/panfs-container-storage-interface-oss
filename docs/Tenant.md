@@ -22,7 +22,7 @@ A volume of a PanFS tenant is reachable only from the network of that tenant.
 The PanFS Tenant operator puts Kubernetes nodes on that network and marks the nodes where it works.
 You install the operator once per cluster, then one `panfs-tenant` Helm release per tenant.
 This guide is for cluster administrators: it covers install, check, change, remove, and troubleshooting.
-After the tenant is ready, create its StorageClass with the [StorageClass Guide](StorageClass-Guide.md).
+After the tenant is ready, create its StorageClass with the [StorageClass Guide](StorageClass.md).
 
 The field reference, the status, the events and all chart values are in the
 [operator chart readme](../charts/panfs-tenant-operator/Readme.md) and the

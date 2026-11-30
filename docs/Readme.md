@@ -16,6 +16,18 @@
 
 # PanFS CSI Driver: Usage Guide
 
+This page shows how workloads use PanFS volumes. The other documents of this folder:
+
+| Document                                | Read it to                                                                            |
+|:----------------------------------------|:--------------------------------------------------------------------------------------|
+| [Overview](./Overview.md)               | Understand the architecture: components, flows, network, permissions                  |
+| [Installation](./Installation.md)       | Install the driver with Helm, the Makefile or kubectl, from an empty cluster to a pod |
+| [Tenant](./Tenant.md)                   | Set up the PanFS Tenant operator and the network of a tenant, and fix it              |
+| [StorageClass](./StorageClass.md)       | Create a StorageClass with `PanfsStorageClass`, and fix it                            |
+| [KMM](./KMM.md)                         | Load the PanFS kernel module on the nodes with Kernel Module Management               |
+| [SELinux](./SELinux.md)                 | Run the driver on nodes with SELinux                                                  |
+| [Troubleshooting](./Troubleshooting.md) | Find the cause of a problem, and collect data for VDURA Technical Support             |
+
 ## In short
 
 - This guide shows how workloads use PanFS volumes. It is for anyone who deploys applications on the cluster.
@@ -34,9 +46,9 @@ flowchart LR
 
 ## Before you start
 
-- The PanFS CSI driver is installed. See the [README](../README.md).
-- A PanFS StorageClass exists. See the [StorageClass Guide](StorageClass-Guide.md).
-- With a tenant network, the network of the tenant is `Ready`. See the [Tenant Guide](Tenant-Guide.md).
+- The PanFS CSI driver is installed. See [Installation](Installation.md).
+- A PanFS StorageClass exists. See the [StorageClass Guide](StorageClass.md).
+- With a tenant network, the network of the tenant is `Ready`. See the [Tenant Guide](Tenant.md).
 
 The examples use the StorageClass name `csi-panfs-storage-class`. Install your StorageClass under that name, or
 change `storageClassName` in your copy of the example. For example, with the StorageClass `<TENANT_NAMESPACE>-storage`:
@@ -185,10 +197,10 @@ With `Retain`, deleting the claim and the PersistentVolume does not delete the v
 
 ## Troubleshooting
 
-| Symptom                                             | Cause                                                              | Fix                                                                                                    |
-|:----------------------------------------------------|:-------------------------------------------------------------------|:-------------------------------------------------------------------------------------------------------|
-| The claim stays `Pending`                           | wrong `storageClassName`, or the driver cannot create the volume   | `kubectl -n <APP_NAMESPACE> describe pvc <CLAIM>`; see the [StorageClass Guide](StorageClass-Guide.md) |
-| The pod stays `Pending`                             | no node has the ready label of the tenant or of the driver         | `kubectl -n <APP_NAMESPACE> describe pod <POD>`; see the [StorageClass Guide](StorageClass-Guide.md)   |
-| The pod stays `ContainerCreating` with mount errors | the node cannot reach the realm, or the PanFS module is not loaded | see [Troubleshooting](Troubleshooting.md) and [KMM](KMM.md)                                            |
-| `Permission denied` inside the container            | owner and permissions of the volume                                | set `fsGroup` in the pod, or the owner parameters of the StorageClass                                  |
-| A static volume does not mount                      | wrong `volumeHandle`, or a Secret the node cannot use              | use the volume name, not its id; check the Secret reference                                            |
+| Symptom                                             | Cause                                                              | Fix                                                                                              |
+|:----------------------------------------------------|:-------------------------------------------------------------------|:-------------------------------------------------------------------------------------------------|
+| The claim stays `Pending`                           | wrong `storageClassName`, or the driver cannot create the volume   | `kubectl -n <APP_NAMESPACE> describe pvc <CLAIM>`; see the [StorageClass Guide](StorageClass.md) |
+| The pod stays `Pending`                             | no node has the ready label of the tenant or of the driver         | `kubectl -n <APP_NAMESPACE> describe pod <POD>`; see the [StorageClass Guide](StorageClass.md)   |
+| The pod stays `ContainerCreating` with mount errors | the node cannot reach the realm, or the PanFS module is not loaded | see [Troubleshooting](Troubleshooting.md) and [KMM](KMM.md)                                      |
+| `Permission denied` inside the container            | owner and permissions of the volume                                | set `fsGroup` in the pod, or the owner parameters of the StorageClass                            |
+| A static volume does not mount                      | wrong `volumeHandle`, or a Secret the node cannot use              | use the volume name, not its id; check the Secret reference                                      |

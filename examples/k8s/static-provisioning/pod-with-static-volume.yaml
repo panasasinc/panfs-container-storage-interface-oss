@@ -83,7 +83,7 @@ spec:
   csi:
     driver: com.vdura.csi.panfs
     volumeHandle: "/static-volume"
-    # The Secret with the realm connection: in the README guide, the tenant chart creates <TENANT>-tenant
+    # The Secret with the realm connection: in docs/Installation.md, the tenant chart creates <TENANT>-tenant
     # in the namespace <TENANT>.
     nodePublishSecretRef:
       name: <TENANT_NAMESPACE>-tenant
