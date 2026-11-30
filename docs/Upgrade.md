@@ -41,8 +41,10 @@ flowchart LR
 helm list -A | grep -E 'panfs|csi'
 ```
 
-The examples below use the release names of the [README](../README.md) install, for the tenant `acme`: `csi-panfs` and
-`panfs-tenant-operator` in namespace `csi-panfs`, and `acme-tenant` and `csi-panfs-storage-class` in namespace `acme`.
+The examples below use the release names of the [README](../README.md) install:
+
+- `csi-panfs` and `panfs-tenant-operator` in the namespace `csi-panfs`;
+- `<TENANT_NAMESPACE>-tenant` and `csi-panfs-storage-class` in the namespace of the tenant, `<TENANT_NAMESPACE>`.
 
 **PanFS kernel module (DFC) version:** if you change `dfc.version`, KMM loads a new `panfs.ko` and the CSI node pods
 restart with the new DFC image. Stop the workloads that mount PanFS volumes first; see [KMM.md](./KMM.md).
@@ -58,10 +60,12 @@ kubectl apply -f charts/panfs-tenant-operator/crds/
 helm upgrade panfs-tenant-operator charts/panfs-tenant-operator --namespace csi-panfs --reset-then-reuse-values --wait
 
 # 3. Each tenant. Its tenant network pods restart one node at a time; a restart does not detach a node.
-helm upgrade acme-tenant charts/panfs-tenant --namespace acme --reset-then-reuse-values --wait
+helm upgrade <TENANT_NAMESPACE>-tenant charts/panfs-tenant --namespace <TENANT_NAMESPACE> \
+  --reset-then-reuse-values --wait
 
 # 4. Each StorageClass
-helm upgrade csi-panfs-storage-class charts/panfs-storageclass --namespace acme --reset-then-reuse-values --wait
+helm upgrade csi-panfs-storage-class charts/panfs-storageclass --namespace <TENANT_NAMESPACE> \
+  --reset-then-reuse-values --wait
 ```
 
 `--reset-then-reuse-values` keeps your values and takes the new defaults of the chart. Add `-f` or `--set`
@@ -80,8 +84,8 @@ kubectl -n csi-panfs get module panfs
 
 # The operator, the tenant networks and the StorageClasses
 helm test panfs-tenant-operator --namespace csi-panfs --logs
-helm test acme-tenant --namespace acme
-helm test csi-panfs-storage-class --namespace acme
+helm test <TENANT_NAMESPACE>-tenant --namespace <TENANT_NAMESPACE>
+helm test csi-panfs-storage-class --namespace <TENANT_NAMESPACE>
 kubectl get panfsnetwork,panfsstorageclass -A
 ```
 

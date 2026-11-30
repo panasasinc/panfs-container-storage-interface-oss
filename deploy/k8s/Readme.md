@@ -68,19 +68,20 @@ A volume of a tenant is reachable only from the network of that tenant. A `Panfs
 to it. Create one per tenant, in a namespace of the tenant, with a Secret that holds the PanAPI address and the token.
 
 ```bash
-kubectl create namespace acme
-kubectl label namespace acme pod-security.kubernetes.io/enforce=privileged
-kubectl -n acme create secret generic acme-realm \
+kubectl create namespace <TENANT_NAMESPACE>
+kubectl label namespace <TENANT_NAMESPACE> pod-security.kubernetes.io/enforce=privileged
+kubectl -n <TENANT_NAMESPACE> create secret generic <TENANT_NAMESPACE>-realm \
   --from-literal=api=<REALM_API> --from-literal=token="${REALM_TOKEN}"
-kubectl label node <NODE_NAME> panfs.vdura.com/tenant=acme
+kubectl label node <NODE_NAME> panfs.vdura.com/tenant=<TENANT_NAMESPACE>
 ```
 
-In a copy of `tenant-operator/template-panfsnetwork.yaml`, replace `<NAME>`, `<TENANT_NAMESPACE>` (`acme`),
-`<SECRET_NAME>` (`acme-realm`), and `<LABEL_KEY>: <LABEL_VALUE>` (`panfs.vdura.com/tenant: acme`).
+In a copy of `tenant-operator/template-panfsnetwork.yaml`, replace `<NAME>`, `<TENANT_NAMESPACE>`,
+`<SECRET_NAME>` (`<TENANT_NAMESPACE>-realm`),
+and `<LABEL_KEY>: <LABEL_VALUE>` (`panfs.vdura.com/tenant: <TENANT_NAMESPACE>`).
 
 ```bash
-kubectl apply -f panfsnetwork-acme.yaml
-kubectl -n acme get panfsnetwork      # the phase must become Ready
+kubectl apply -f panfsnetwork.yaml
+kubectl -n <TENANT_NAMESPACE> get panfsnetwork      # the phase must become Ready
 ```
 
 The [Tenant Guide](../../docs/Tenant-Guide.md) explains the Secret keys, TLS, the requirements and the troubleshooting.
@@ -90,11 +91,11 @@ Skip this step only when the nodes reach the realm without a tenant network.
 
 A `PanfsStorageClass` makes a StorageClass with the name of the resource. In a copy of
 `storage-class/template-panfsstorageclass.yaml`, replace `<STORAGE_CLASS_NAME>` and set `<NAMESPACE>` to the namespace
-of the `PanfsNetwork` (`acme`). The comments in the file describe the optional fields.
+of the `PanfsNetwork` (`<TENANT_NAMESPACE>`). The comments in the file describe the optional fields.
 
 ```bash
-kubectl apply -f panfsstorageclass-acme.yaml
-kubectl -n acme get panfsstorageclass   # the phase must become Ready
+kubectl apply -f panfsstorageclass.yaml
+kubectl -n <TENANT_NAMESPACE> get panfsstorageclass   # the phase must become Ready
 kubectl get storageclass <STORAGE_CLASS_NAME>
 ```
 
@@ -129,8 +130,8 @@ Delete in the reverse order, with the same files: the workloads, the `PanfsStora
 (while the operator runs, so that it cleans up the nodes), the operator, and the driver.
 
 ```bash
-kubectl delete -f panfsstorageclass-acme.yaml
-kubectl delete -f panfsnetwork-acme.yaml
+kubectl delete -f panfsstorageclass.yaml
+kubectl delete -f panfsnetwork.yaml
 kubectl delete -f tenant-operator/panfs-tenant-operator.yaml
 kubectl delete -f csi-panfs.yaml
 ```

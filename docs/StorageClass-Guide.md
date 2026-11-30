@@ -39,16 +39,17 @@
 ## What the operator builds
 
 You give a name and, if you want, PanFS volume parameters. The operator fills in the rest. The example tenant
-is `acme` in the namespace `acme`, and the CSI driver runs in the namespace `csi-panfs`.
+is `<TENANT_NAMESPACE>`, in the namespace of the same name, and the CSI driver runs in the namespace `csi-panfs`.
 
 ```mermaid
 flowchart LR
-    PSC["PanfsStorageClass acme-storage<br/>(namespace acme)"] --> OP(("PanFS Tenant operator"))
-    NET["PanfsNetwork acme"] -->|"Secret name, ready label"| OP
-    OP -->|creates| SC["StorageClass acme-storage<br/>(cluster-wide)"]
-    OP -->|creates| RBAC["Role + RoleBinding<br/>panfs-storage-class-acme-storage"]
+    PSC["PanfsStorageClass #lt;TENANT_NAMESPACE#gt;-storage<br/>(namespace #lt;TENANT_NAMESPACE#gt;)"]
+    PSC --> OP(("PanFS Tenant operator"))
+    NET["PanfsNetwork #lt;TENANT_NAMESPACE#gt;"] -->|"Secret name, ready label"| OP
+    OP -->|creates| SC["StorageClass #lt;TENANT_NAMESPACE#gt;-storage<br/>(cluster-wide)"]
+    OP -->|creates| RBAC["Role + RoleBinding<br/>panfs-storage-class-#lt;TENANT_NAMESPACE#gt;-storage"]
     SC -.->|"secret references"| SEC["Secret of the realm<br/>(keys api, token)"]
-    SC -.->|"allowedTopologies"| LBL["node label<br/>panfs.vdura.com/tenant-network=acme"]
+    SC -.->|"allowedTopologies"| LBL["node label<br/>panfs.vdura.com/tenant-network=#lt;TENANT_NAMESPACE#gt;"]
     RBAC -->|"lets read"| SEC
     CTRL["CSI controller<br/>(namespace csi-panfs)"] -.->|reads| SEC
 ```
@@ -89,7 +90,7 @@ sequenceDiagram
     participant N as Node with the ready label
     participant DIR as Realm directors
 
-    U->>K: PersistentVolumeClaim, storageClassName acme-storage
+    U->>K: PersistentVolumeClaim, storageClassName #lt;TENANT_NAMESPACE#gt;-storage
     K->>C: CreateVolume with the Secret and allowedTopologies
     C->>API: create the volume in the tenant
     API-->>C: volume id
@@ -122,7 +123,7 @@ The name of the release is the name of the StorageClass. The namespace of the re
 No value is needed:
 
 ```bash
-helm upgrade --install acme-storage charts/panfs-storageclass --namespace acme
+helm upgrade --install <TENANT_NAMESPACE>-storage charts/panfs-storageclass --namespace <TENANT_NAMESPACE>
 ```
 
 Common values:
@@ -188,16 +189,16 @@ Set `checkNamespace=false` to skip these checks. The operator then reports the p
 ## Check the StorageClass
 
 ```bash
-helm test acme-storage --namespace acme
-kubectl -n acme get panfsstorageclass acme-storage
-kubectl get storageclass acme-storage
+helm test <TENANT_NAMESPACE>-storage --namespace <TENANT_NAMESPACE>
+kubectl -n <TENANT_NAMESPACE> get panfsstorageclass <TENANT_NAMESPACE>-storage
+kubectl get storageclass <TENANT_NAMESPACE>-storage
 ```
 
 `helm test` passes when the resource reaches the phase `Ready`. A healthy resource looks like this:
 
 ```text
-NAME           STORAGECLASS   PANFSNETWORK   PHASE   AGE
-acme-storage   acme-storage   acme           Ready   1m
+NAME                         STORAGECLASS                 PANFSNETWORK         PHASE   AGE
+<TENANT_NAMESPACE>-storage   <TENANT_NAMESPACE>-storage   <TENANT_NAMESPACE>   Ready   1m
 ```
 
 To check the whole chain, create a claim and a pod. See the [Usage Guide](Usage-Guide.md).
@@ -222,15 +223,16 @@ The operator applies a change of `spec.allowVolumeExpansion`, `spec.mountOptions
 To delete a StorageClass:
 
 ```bash
-helm uninstall acme-storage --namespace acme
+helm uninstall <TENANT_NAMESPACE>-storage --namespace <TENANT_NAMESPACE>
 ```
 
 The operator deletes the StorageClass. Existing volumes keep working. While volumes of the StorageClass exist,
-the `Role` and the `RoleBinding` `panfs-storage-class-acme-storage` stay, because the CSI controller needs the Secret
-to expand and delete those volumes. The event `SecretReaderKept` says so. Delete them when the volumes are gone:
+the `Role` and the `RoleBinding` `panfs-storage-class-<TENANT_NAMESPACE>-storage` stay,
+because the CSI controller needs the Secret to expand and delete those volumes. The event `SecretReaderKept` says so.
+Delete them when the volumes are gone:
 
 ```bash
-kubectl -n acme delete role,rolebinding panfs-storage-class-acme-storage
+kubectl -n <TENANT_NAMESPACE> delete role,rolebinding panfs-storage-class-<TENANT_NAMESPACE>-storage
 ```
 
 ## Limits

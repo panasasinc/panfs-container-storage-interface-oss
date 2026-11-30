@@ -59,13 +59,13 @@ these checks and let the operator report the state in the status of the resource
 Label the nodes of the tenant with a label of your choice, and give the chart the same label:
 
 ```bash
-kubectl label node <NODE_NAME> panfs.vdura.com/tenant=acme
+kubectl label node <NODE_NAME> panfs.vdura.com/tenant=<TENANT_NAMESPACE>
 
-helm upgrade --install acme ./ \
-    --namespace acme --create-namespace \
+helm upgrade --install <TENANT_NAMESPACE> ./ \
+    --namespace <TENANT_NAMESPACE> --create-namespace \
     --set realm.api=<PANAPI_ADDRESS> \
     --set realm.token=<TOKEN> \
-    --set 'nodeSelector.panfs\.vdura\.com/tenant=acme'
+    --set 'nodeSelector.panfs\.vdura\.com/tenant=<TENANT_NAMESPACE>'
 ```
 
 Without `nodeSelector`, all nodes of the cluster are used, the control plane nodes included.
@@ -74,14 +74,14 @@ A label key with dots needs a backslash before each dot on the command line; a v
 To keep the token out of the Helm values, create the Secret yourself and name it with `existingSecret`:
 
 ```bash
-kubectl create namespace acme
-kubectl -n acme create secret generic acme-credentials \
+kubectl create namespace <TENANT_NAMESPACE>
+kubectl -n <TENANT_NAMESPACE> create secret generic <TENANT_NAMESPACE>-credentials \
     --from-literal=api=<PANAPI_ADDRESS> \
     --from-literal=token=<TOKEN>
 
-helm upgrade --install acme ./ --namespace acme \
-    --set existingSecret=acme-credentials \
-    --set 'nodeSelector.panfs\.vdura\.com/tenant=acme'
+helm upgrade --install <TENANT_NAMESPACE> ./ --namespace <TENANT_NAMESPACE> \
+    --set existingSecret=<TENANT_NAMESPACE>-credentials \
+    --set 'nodeSelector.panfs\.vdura\.com/tenant=<TENANT_NAMESPACE>'
 ```
 
 For a realm certificate signed by a private CA, add `--set-file realm.caCert=ca.pem`.
@@ -97,23 +97,24 @@ The install does not wait for the node pods. `helm test` runs a pod that waits u
 phase `Ready`, and fails after `test.timeout` (300 seconds):
 
 ```bash
-helm test acme --namespace acme
-kubectl -n acme describe panfsnetwork acme   # why, when the test fails
+helm test <TENANT_NAMESPACE> --namespace <TENANT_NAMESPACE>
+kubectl -n <TENANT_NAMESPACE> describe panfsnetwork <TENANT_NAMESPACE>   # why, when the test fails
 ```
 
 The test pod uses `test.image`, which must have `kubectl`. Its `Role` may only read the `PanfsNetwork` of the
 release. A failed test pod stays so that its log can be read; `helm uninstall` does not remove it:
-`kubectl -n acme delete pod acme-test`.
+`kubectl -n <TENANT_NAMESPACE> delete pod <TENANT_NAMESPACE>-test`.
 
-A ready node has the label `panfs.vdura.com/tenant-network=acme`. Then create the StorageClass of the tenant with the
-chart [`panfs-storageclass`](../panfs-storageclass/Readme.md) in the same namespace.
+A ready node has the label `panfs.vdura.com/tenant-network=<TENANT_NAMESPACE>`.
+Then create the StorageClass of the tenant with the chart [`panfs-storageclass`](../panfs-storageclass/Readme.md)
+in the same namespace.
 
 ## Uninstall
 
 Remove the StorageClasses and the workloads that use volumes of the tenant first. Then:
 
 ```bash
-helm uninstall acme --namespace acme --wait
+helm uninstall <TENANT_NAMESPACE> --namespace <TENANT_NAMESPACE> --wait
 ```
 
 The operator takes the nodes off the tenant network: every node pod removes the ready label and the tenant

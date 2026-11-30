@@ -153,18 +153,12 @@ kubectl apply -k \
 Create the namespace of the driver and the Secret that pulls the DFC images, then install the driver chart.
 
 ```bash
-# Container registry that holds the DFC images
-REGISTRY="<REGISTRY>"
-# User of that registry
-REGISTRY_USER="<REGISTRY_USER>"
-# Password of that user
-REGISTRY_PASSWORD="<REGISTRY_PASSWORD>"
-# Name of the Secret that pulls the DFC images
-PULL_SECRET="<PULL_SECRET_NAME>"
-# Registry path of the DFC images, for example <REGISTRY>/<PROJECT>
-DFC_REGISTRY="<DFC_REGISTRY>"
-# DFC release version
-DFC_VERSION="<DFC_VERSION>"
+REGISTRY="<REGISTRY>"                     # container registry that holds the DFC images
+REGISTRY_USER="<REGISTRY_USER>"           # user of that registry
+REGISTRY_PASSWORD="<REGISTRY_PASSWORD>"   # password of that user
+PULL_SECRET="<PULL_SECRET_NAME>"          # name of the Secret that pulls the DFC images
+DFC_REGISTRY="<DFC_REGISTRY>"             # registry path of the DFC images, for example <REGISTRY>/<PROJECT>
+DFC_VERSION="<DFC_VERSION>"               # DFC release version
 
 kubectl create namespace csi-panfs --dry-run=client -o yaml | kubectl apply -f -
 kubectl create secret docker-registry "${PULL_SECRET}" \
@@ -193,8 +187,7 @@ helm upgrade --install panfs-tenant-operator charts/panfs-tenant-operator \
 Log in as the platform administrator. `panctl` asks for the password, or reads `PANCTL_PASSWORD`.
 
 ```bash
-# PanAPI address: a host name, or a full https:// or http:// URL
-REALM="<REALM_API>"
+REALM="<REALM_API>"                       # PanAPI address: a host name, or a full https:// or http:// URL
 
 panctl auth login "${REALM}" --username=platform/admin
 ```
@@ -202,10 +195,8 @@ panctl auth login "${REALM}" --username=platform/admin
 #### Step 5: Create the tenant
 
 ```bash
-# Name of the realm tenant, and the Kubernetes namespace of the tenant
-TENANT="<TENANT_NAMESPACE>"
-# Contact email address of the tenant
-TENANT_ADMIN_EMAIL="<TENANT_ADMIN_EMAIL>"
+TENANT="<TENANT_NAMESPACE>"               # name of the realm tenant, and the Kubernetes namespace of the tenant
+TENANT_ADMIN_EMAIL="<TENANT_ADMIN_EMAIL>" # contact email address of the tenant
 
 panctl tenants create --name="${TENANT}" --display-name="${TENANT}" \
   --email="${TENANT_ADMIN_EMAIL}"
@@ -217,10 +208,8 @@ The volumes of the tenant live on its storage sets. Without a storage set, the d
 Use a storage set and a quota of your realm.
 
 ```bash
-# Realm storage set that holds the volumes of the tenant
-STORAGESET_ID=1
-# Space of the tenant on that storage set
-TENANT_QUOTA=100GB
+STORAGESET_ID=1                           # realm storage set that holds the volumes of the tenant
+TENANT_QUOTA=100GB                        # space of the tenant on that storage set
 
 panctl tenants assign-storagesets --tenant="${TENANT}" \
   --storageset-id="${STORAGESET_ID}" --quota="${TENANT_QUOTA}"
@@ -232,12 +221,9 @@ The tenant network of the nodes uses this subnet. Use addresses that are free in
 tenant is active.
 
 ```bash
-# Address range of the tenant subnet
-SUBNET_CIDR=192.168.0.0/16
-# Gateway of the tenant subnet
-SUBNET_GATEWAY=192.168.0.1
-# Network segment of the tenant subnet: a VXLAN VNI or a VLAN ID
-SUBNET_SEGMENT_ID="<VNI>"
+SUBNET_CIDR=192.168.0.0/16                # address range of the tenant subnet
+SUBNET_GATEWAY=192.168.0.1                # gateway of the tenant subnet
+SUBNET_SEGMENT_ID="<VNI>"                 # network segment of the tenant subnet: a VXLAN VNI or a VLAN ID
 
 panctl subnets create --tenant="${TENANT}" --name="subnet-${TENANT}" \
   --cidr="${SUBNET_CIDR}" --gateway="${SUBNET_GATEWAY}" \
@@ -275,8 +261,7 @@ Label the nodes of the tenant, then install the tenant chart. It creates the Sec
 the `PanfsNetwork`, which attaches the labelled nodes to the tenant network.
 
 ```bash
-# Worker nodes that mount volumes of the tenant
-NODES="<NODE_1> <NODE_2>"
+NODES="<NODE_1> <NODE_2>"                 # worker nodes that mount volumes of the tenant
 
 # No quotes around ${NODES}: one argument per node
 kubectl label nodes ${NODES} panfs.vdura.com/tenant="${TENANT}"
