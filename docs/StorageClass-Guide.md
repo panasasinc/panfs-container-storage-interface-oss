@@ -87,6 +87,7 @@ sequenceDiagram
     participant C as CSI controller
     participant API as PanAPI (realm)
     participant N as Node with the ready label
+    participant DIR as Realm directors
 
     U->>K: PersistentVolumeClaim, storageClassName acme-storage
     K->>C: CreateVolume with the Secret and allowedTopologies
@@ -97,7 +98,7 @@ sequenceDiagram
     K->>K: PersistentVolume with node affinity on the ready label
     U->>K: Pod that uses the claim
     K->>N: schedule the Pod on a node with the ready label
-    N->>API: mount the volume from the mount address
+    N->>DIR: mount the volume from the mount address (PanFS data path)
 ```
 
 The size of the claim becomes the soft and the hard quota of the volume.
