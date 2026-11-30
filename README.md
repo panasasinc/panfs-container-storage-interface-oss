@@ -35,7 +35,6 @@ flowchart LR
 | [StorageClass Guide](./docs/StorageClass-Guide.md)                | Create a StorageClass with `PanfsStorageClass`, and fix it                  |
 | [KMM](./docs/KMM.md)                                              | Load the PanFS kernel module on the nodes with Kernel Module Management     |
 | [SELinux](./docs/SELinux.md)                                      | Run the driver on nodes with SELinux                                        |
-| [Upgrade](./docs/Upgrade.md)                                      | Upgrade the driver and the charts                                           |
 | [Troubleshooting](./docs/Troubleshooting.md)                      | Find the cause of a problem, and collect data for VDURA Technical Support   |
 | [Helm charts](./charts/Readme.md)                                 | See what each chart installs, and in which order                            |
 | [Driver chart](./charts/panfs-csi-driver/Readme.md)               | Reference: values of the driver chart                                       |

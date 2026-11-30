@@ -46,7 +46,7 @@ helm upgrade --install csi-panfs charts/panfs-csi-driver --namespace csi-panfs -
 ```
 
 `dfc.version` and `dfc.privateRegistry` have no usable default: set them. To see the manifests before you install,
-run `helm template` with the same options. Upgrades are in [Upgrade](../../docs/Upgrade.md).
+run `helm template` with the same options.
 
 ## Check
 
