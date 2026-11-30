@@ -133,7 +133,7 @@ Run the steps in one shell: later steps use the variables of earlier ones.
 Replace each `<PLACEHOLDER>`; the other values are examples.
 
 `panctl` is the command-line client of PanAPI. The PanFS realm publishes it: download it from your realm.
-The realm steps (4 to 7) need the platform administrator of the realm.
+The realm steps (4 to 9) need the platform administrator of the realm.
 
 #### Step 1: Install cert-manager and the KMM engine
 
@@ -187,28 +187,43 @@ REALM="<REALM_API>"                       # PanAPI address: a host name, or a fu
 panctl auth login "${REALM}" --username=platform/admin
 ```
 
-#### Step 5: Create the tenant and its subnet
-
-Create the realm tenant, give it storage, and create its subnet. Use the storage set, the quota and the addresses
-of your realm.
+#### Step 5: Create the tenant
 
 ```bash
 TENANT="<TENANT_NAMESPACE>"               # name of the realm tenant, and the Kubernetes namespace of the tenant
 TENANT_ADMIN_EMAIL="<TENANT_ADMIN_EMAIL>" # contact email address of the tenant
+
+panctl tenants create --name="${TENANT}" --display-name="${TENANT}" --email="${TENANT_ADMIN_EMAIL}"
+```
+
+#### Step 6: Assign a storage set to the tenant
+
+The volumes of the tenant live on its storage sets. Without a storage set, the driver cannot create volumes.
+Use a storage set and a quota of your realm.
+
+```bash
 STORAGESET_ID=1                           # realm storage set that holds the volumes of the tenant
 TENANT_QUOTA=100GB                        # space of the tenant on that storage set
+
+panctl tenants assign-storagesets --tenant="${TENANT}" --storageset-id="${STORAGESET_ID}" --quota="${TENANT_QUOTA}"
+```
+
+#### Step 7: Create the subnet of the tenant
+
+The tenant network of the nodes uses this subnet. Use addresses that are free in your realm, then wait until the
+tenant is active.
+
+```bash
 SUBNET_CIDR=192.168.0.0/16                # address range of the tenant subnet
 SUBNET_GATEWAY=192.168.0.1                # gateway of the tenant subnet
 SUBNET_SEGMENT_ID="<VNI>"                 # network segment of the tenant subnet: a VXLAN VNI or a VLAN ID
 
-panctl tenants create --name="${TENANT}" --display-name="${TENANT}" --email="${TENANT_ADMIN_EMAIL}"
-panctl tenants assign-storagesets --tenant="${TENANT}" --storageset-id="${STORAGESET_ID}" --quota="${TENANT_QUOTA}"
 panctl subnets create --tenant="${TENANT}" --name="subnet-${TENANT}" \
   --cidr="${SUBNET_CIDR}" --gateway="${SUBNET_GATEWAY}" --segment-id="${SUBNET_SEGMENT_ID}"
 panctl tenants get "${TENANT}" -o jsonpath='{.tenant.status}' --wait-for=active --wait-timeout=600
 ```
 
-#### Step 6: Create the service account of the driver
+#### Step 8: Create the service account of the driver
 
 The service account lives in the tenant and has the realm role `csi-driver`.
 
@@ -218,7 +233,7 @@ panctl service-accounts set-roles --service-account=csi-driver --as-tenant-admin
   --roles=csi-driver --yes
 ```
 
-#### Step 7: Issue a token
+#### Step 9: Issue a token
 
 The token is valid for 30 days. Issue a new token before then and update the Secret; see
 [Token lifetime and rotation](./docs/Overview.md#token-lifetime-and-rotation).
@@ -228,7 +243,7 @@ REALM_TOKEN=$(panctl service-accounts tokens create --service-account=csi-driver
   --name=csi-driver-30d --expires-in-days=30 -o jsonpath='{.token}')
 ```
 
-#### Step 8: Deploy the tenant
+#### Step 10: Deploy the tenant
 
 Label the nodes of the tenant, then install the tenant chart. It creates the Secret with the realm connection and
 the `PanfsNetwork`, which attaches the labelled nodes to the tenant network.
@@ -270,7 +285,7 @@ kubectl -n "${TENANT}" get panfsnetwork
   Add the key `ca_cert` with the PEM certificate of the CA, or the key `insecure_skip_tls_verify` with the value
   `"true"` for a test realm, as the TLS note describes.
 
-#### Step 9: Create the StorageClass
+#### Step 11: Create the StorageClass
 
 The chart creates a `PanfsStorageClass`, and the operator creates the StorageClass from it. The name of the release
 is the name of the StorageClass. It uses the Secret of the `PanfsNetwork` in the same namespace.
@@ -281,7 +296,7 @@ helm upgrade --install csi-panfs-storage-class charts/panfs-storageclass \
 kubectl get storageclass csi-panfs-storage-class
 ```
 
-#### Step 10: Run a demo workload
+#### Step 12: Run a demo workload
 
 A claim of `csi-panfs-storage-class` and a pod that mounts it, in the namespace `default`.
 
