@@ -43,8 +43,7 @@ kind: Pod
 metadata:
   name: pod-with-static-dir-demo
 spec:
-  # Apply nodeSelector to ensure the Pod is scheduled on a node
-  # where the CSI PanFS driver is ready.
+  # Run only on nodes where the PanFS CSI node plugin is ready: it sets this label on its node.
   nodeSelector:
     node.kubernetes.io/csi-driver.panfs.ready: "true"
   containers:
@@ -102,16 +101,15 @@ spec:
   capacity:
     storage: 1Gi
   csi:
-    driver: com.vdura.csi
+    driver: com.vdura.csi.panfs
     # This volumeHandle should point to a static PanFS volume
     # The volume should already exist in the PanFS system
     volumeHandle: /static-volume
-    nodeStageSecretRef:
-      name: csi-panfs-storage-class
-      namespace: csi-panfs-realm
+    # The Secret with the realm connection: in the README guide, the tenant chart creates <TENANT>-tenant
+    # in the namespace <TENANT>.
     nodePublishSecretRef:
-      name: csi-panfs-storage-class
-      namespace: csi-panfs-realm
+      name: acmecsi-tenant
+      namespace: acmecsi
 ---
 apiVersion: v1
 kind: PersistentVolume
@@ -129,9 +127,8 @@ spec:
     # This volumeHandle should point to a directory inside the static volume
     # The directory structure should already exist in the PanFS volume
     volumeHandle: /static-volume/dir1/path/to/somewhere/inside
-    nodeStageSecretRef:
-      name: csi-panfs-storage-class
-      namespace: csi-panfs-realm
+    # The Secret with the realm connection: in the README guide, the tenant chart creates <TENANT>-tenant
+    # in the namespace <TENANT>.
     nodePublishSecretRef:
-      name: csi-panfs-storage-class
-      namespace: csi-panfs-realm
+      name: acmecsi-tenant
+      namespace: acmecsi

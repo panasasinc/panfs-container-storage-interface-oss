@@ -33,7 +33,8 @@ reclaimPolicy: ""
 allowVolumeExpansion:
 
 # -- `Immediate` or `WaitForFirstConsumer`. Empty means the default of the operator: `Immediate` with a tenant network,
-# `WaitForFirstConsumer` without one. It cannot change after the StorageClass was created.
+# `WaitForFirstConsumer` without one. With a tenant network, `WaitForFirstConsumer` is refused.
+# It cannot change after the StorageClass was created.
 volumeBindingMode: ""
 
 # -- Mount options of the volumes
