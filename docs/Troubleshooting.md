@@ -135,8 +135,9 @@ kubectl -n csi-panfs describe pod <POD_NAME>
 kubectl -n csi-panfs logs <POD_NAME> -c csi-panfs-plugin --previous
 ```
 
-The plugin logs at level 2 by default: one line per CSI call and its result. To also see each PanAPI request and the
-mount command, raise `csi.logLevel` to 5, and set it back after the debugging: level 5 is verbose.
+The plugin logs at level 2 by default: each volume operation and its result. Level 4 adds the capability and probe
+calls. To also see each PanAPI request and the mount command, raise `csi.logLevel` to 5, and set it back after the
+debugging: level 5 is verbose.
 
 ```bash
 helm upgrade csi-panfs charts/panfs-csi-driver -n csi-panfs --reset-then-reuse-values --set csi.logLevel=5 --wait

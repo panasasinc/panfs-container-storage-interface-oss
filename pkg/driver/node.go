@@ -265,7 +265,7 @@ func (d *Driver) NodeUnpublishVolume(ctx context.Context, in *csi.NodeUnpublishV
 //	*csi.NodeGetCapabilitiesResponse - The response containing supported capabilities.
 //	error - Always nil.
 func (d *Driver) NodeGetCapabilities(ctx context.Context, in *csi.NodeGetCapabilitiesRequest) (*csi.NodeGetCapabilitiesResponse, error) {
-	d.log.V(2).Info("NodeGetCapabilities called")
+	d.log.V(4).Info("NodeGetCapabilities called")
 
 	return &csi.NodeGetCapabilitiesResponse{
 		Capabilities: []*csi.NodeServiceCapability{

@@ -229,7 +229,8 @@ csi:
   pullPolicy: Always
   
   # -- Log verbosity (`--v`) of the PanFS CSI plugin, in the controller pods and the node pods.
-  # 2 logs each CSI call and its result; 5 also logs each PanAPI request and the mount command, for debugging.
+  # 2 logs each volume operation and its result; 4 also logs the capability and probe calls;
+  # 5 also logs each PanAPI request and the mount command, for debugging.
   logLevel: 2
 
   # -- Resource requests and limits of the PanFS CSI plugin container, in the controller pods and the node pods.

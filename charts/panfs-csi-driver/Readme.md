@@ -87,7 +87,7 @@ Delete the workloads, StorageClasses and tenant networks first, then the release
 | controllerServer.strategy | object | `{...}` | Update strategy of the controller Deployment: `RollingUpdate` or `Recreate`. The chart writes `rollingUpdate` only for `RollingUpdate`. |
 | controllerServer.tolerations | list | `[]` | Tolerations of the controller pods. Empty by default. |
 | csi.image | string | `...` | Image of the PanFS CSI plugin. The controller pods run it; the node pods copy the plugin binary from it and run the binary in the DFC image. |
-| csi.logLevel | int | `2` | Log verbosity (`--v`) of the PanFS CSI plugin, in the controller pods and the node pods. 2 logs each CSI call and its result; 5 also logs each PanAPI request and the mount command, for debugging. |
+| csi.logLevel | int | `2` | Log verbosity (`--v`) of the PanFS CSI plugin, in the controller pods and the node pods. 2 logs each volume operation and its result; 4 also logs the capability and probe calls; 5 also logs each PanAPI request and the mount command, for debugging. |
 | csi.pullPolicy | string | `"Always"` | Image pull policy of the PanFS CSI plugin image, in the controller pods and the node pods. |
 | csi.requiresRepublish | bool | `false` | Set `requiresRepublish` on the CSIDriver object: the kubelet then calls NodePublishVolume periodically for published volumes. |
 | csi.resources | object | `{...}` | Resource requests and limits of the PanFS CSI plugin container, in the controller pods and the node pods. |
