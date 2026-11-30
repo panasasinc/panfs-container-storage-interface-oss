@@ -65,7 +65,7 @@ flowchart TD
 
     PN -->|names| SEC
     OP -->|reads| PN
-    OP -->|"which tenant owns the token?"| API
+    OP -->|"check the token: tenant, subnet"| API
     OP -->|creates| DS
     DS -->|node pod| W1
     DS -->|node pod| W2
@@ -94,18 +94,22 @@ sequenceDiagram
     participant API as PanAPI (realm)
     participant POD as Node pod
     participant N as Node
+    participant DIR as Tenant director
 
     U->>OP: create Secret and PanfsNetwork
-    OP->>API: which tenant owns this token?
-    API-->>OP: tenant acme
+    OP->>API: check the token: its tenant and the subnet of the tenant
+    API-->>OP: tenant acme, subnet found
+    Note over OP: refuse a second PanfsNetwork for the same tenant
     OP->>POD: create DaemonSet: one pod per selected node
     POD->>API: attach this node to the tenant subnet
     API-->>POD: overlay address, segment (VXLAN or VLAN)
     POD->>N: build the tenant interface (VXLAN or VLAN)
     POD->>N: move the interface to the firewalld zone
-    POD->>API: does a tenant director answer on the interface?
-    POD->>N: set label panfs.vdura.com/tenant-network=acme
-    POD-->>OP: report the node state
+    POD->>DIR: ping a director on the tenant interface
+    DIR-->>POD: reply
+    POD->>N: set label panfs.vdura.com/tenant-network=acme and the node annotations
+    Note over POD: the pod becomes Ready
+    OP->>N: read the node annotations and the ready pods of the DaemonSet
     OP->>U: status: phase Ready, nodes, events
 ```
 
@@ -125,6 +129,7 @@ flowchart LR
     P -->|every selected node is ready| R[Ready]
     R -->|a node is not ready, or a new node joins| P
     P -->|wrong Secret, PanAPI error, conflict| E[Error]
+    R -->|wrong Secret, PanAPI error, conflict| E
     E -->|the cause is fixed| P
     P -->|deleted| X[Removing]
     R -->|deleted| X

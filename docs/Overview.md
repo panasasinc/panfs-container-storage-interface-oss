@@ -64,6 +64,7 @@ flowchart LR
     KO -->|"PanFS data path"| DATA
     PN --> OP
     PSC --> OP
+    OP -->|"check the token: tenant, subnet"| API
     OP -->|"runs"| NETPOD
     OP -->|"creates"| SC
     NETPOD -->|"attach node to the tenant subnet"| API
