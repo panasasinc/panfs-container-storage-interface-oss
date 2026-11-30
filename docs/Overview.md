@@ -309,8 +309,9 @@ A refused request (HTTP 401 or 403) reaches Kubernetes as the gRPC code `Unauthe
 
 ### Token lifetime and rotation
 
-A token has an expiry date that you choose when you issue it; the README example uses 30 days.
-Before it expires, issue a new token and put it in the Secret:
+A token has an expiry date that you choose when you issue it; the README example uses 365 days.
+Before it expires, issue a new token for the same service account, with `panctl service-accounts tokens create`
+or in the realm UI, and put it in the Secret:
 
 ```bash
 kubectl -n acme create secret generic <SECRET_NAME> \

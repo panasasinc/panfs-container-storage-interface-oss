@@ -235,12 +235,13 @@ panctl service-accounts set-roles --service-account=csi-driver --as-tenant-admin
 
 #### Step 9: Issue a token
 
-The token is valid for 30 days. Issue a new token before then and update the Secret; see
+The token is valid for 365 days. Before it expires, issue a new token for the same service account, with `panctl`
+or in the realm UI, and put it in the Secret; see
 [Token lifetime and rotation](./docs/Overview.md#token-lifetime-and-rotation).
 
 ```bash
 REALM_TOKEN=$(panctl service-accounts tokens create --service-account=csi-driver --as-tenant-admin="${TENANT}" \
-  --name=csi-driver-30d --expires-in-days=30 -o jsonpath='{.token}')
+  --name=csi-driver-365d --expires-in-days=365 -o jsonpath='{.token}')
 ```
 
 #### Step 10: Deploy the tenant
