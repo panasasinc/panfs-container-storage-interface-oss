@@ -142,8 +142,10 @@ The PanFS kernel module of the DFC is loaded through KMM, and KMM needs cert-man
 ```bash
 helm repo add jetstack https://charts.jetstack.io --force-update
 helm upgrade --install cert-manager jetstack/cert-manager \
-  --namespace cert-manager --create-namespace --version v1.18.2 --set crds.enabled=true --wait
-kubectl apply -k https://github.com/kubernetes-sigs/kernel-module-management/config/default
+  --namespace cert-manager --create-namespace \
+  --version v1.18.2 --set crds.enabled=true --wait
+kubectl apply -k \
+  https://github.com/kubernetes-sigs/kernel-module-management/config/default
 ```
 
 #### Step 2: Deploy the CSI driver
@@ -151,16 +153,24 @@ kubectl apply -k https://github.com/kubernetes-sigs/kernel-module-management/con
 Create the namespace of the driver and the Secret that pulls the DFC images, then install the driver chart.
 
 ```bash
-REGISTRY="<REGISTRY>"                     # container registry that holds the DFC images
-REGISTRY_USER="<REGISTRY_USER>"           # user of that registry
-REGISTRY_PASSWORD="<REGISTRY_PASSWORD>"   # password of that user
-PULL_SECRET="<PULL_SECRET_NAME>"          # name of the Secret that pulls the DFC images
-DFC_REGISTRY="<DFC_REGISTRY>"             # registry path of the DFC images, for example <REGISTRY>/<PROJECT>
-DFC_VERSION="<DFC_VERSION>"               # DFC release version
+# Container registry that holds the DFC images
+REGISTRY="<REGISTRY>"
+# User of that registry
+REGISTRY_USER="<REGISTRY_USER>"
+# Password of that user
+REGISTRY_PASSWORD="<REGISTRY_PASSWORD>"
+# Name of the Secret that pulls the DFC images
+PULL_SECRET="<PULL_SECRET_NAME>"
+# Registry path of the DFC images, for example <REGISTRY>/<PROJECT>
+DFC_REGISTRY="<DFC_REGISTRY>"
+# DFC release version
+DFC_VERSION="<DFC_VERSION>"
 
 kubectl create namespace csi-panfs --dry-run=client -o yaml | kubectl apply -f -
 kubectl create secret docker-registry "${PULL_SECRET}" \
-  --docker-server="${REGISTRY}" --docker-username="${REGISTRY_USER}" --docker-password="${REGISTRY_PASSWORD}" \
+  --docker-server="${REGISTRY}" \
+  --docker-username="${REGISTRY_USER}" \
+  --docker-password="${REGISTRY_PASSWORD}" \
   --namespace=csi-panfs --dry-run=client -o yaml | kubectl apply -f -
 helm upgrade --install csi-panfs charts/panfs-csi-driver \
   --namespace csi-panfs --wait \
@@ -174,7 +184,8 @@ helm upgrade --install csi-panfs charts/panfs-csi-driver \
 The operator serves the resources `PanfsNetwork` and `PanfsStorageClass`.
 
 ```bash
-helm upgrade --install panfs-tenant-operator charts/panfs-tenant-operator --namespace csi-panfs --wait
+helm upgrade --install panfs-tenant-operator charts/panfs-tenant-operator \
+  --namespace csi-panfs --wait
 ```
 
 #### Step 4: Log in to the realm
@@ -182,7 +193,8 @@ helm upgrade --install panfs-tenant-operator charts/panfs-tenant-operator --name
 Log in as the platform administrator. `panctl` asks for the password, or reads `PANCTL_PASSWORD`.
 
 ```bash
-REALM="<REALM_API>"                       # PanAPI address: a host name, or a full https:// or http:// URL
+# PanAPI address: a host name, or a full https:// or http:// URL
+REALM="<REALM_API>"
 
 panctl auth login "${REALM}" --username=platform/admin
 ```
@@ -190,10 +202,13 @@ panctl auth login "${REALM}" --username=platform/admin
 #### Step 5: Create the tenant
 
 ```bash
-TENANT="<TENANT_NAMESPACE>"               # name of the realm tenant, and the Kubernetes namespace of the tenant
-TENANT_ADMIN_EMAIL="<TENANT_ADMIN_EMAIL>" # contact email address of the tenant
+# Name of the realm tenant, and the Kubernetes namespace of the tenant
+TENANT="<TENANT_NAMESPACE>"
+# Contact email address of the tenant
+TENANT_ADMIN_EMAIL="<TENANT_ADMIN_EMAIL>"
 
-panctl tenants create --name="${TENANT}" --display-name="${TENANT}" --email="${TENANT_ADMIN_EMAIL}"
+panctl tenants create --name="${TENANT}" --display-name="${TENANT}" \
+  --email="${TENANT_ADMIN_EMAIL}"
 ```
 
 #### Step 6: Assign a storage set to the tenant
@@ -202,10 +217,13 @@ The volumes of the tenant live on its storage sets. Without a storage set, the d
 Use a storage set and a quota of your realm.
 
 ```bash
-STORAGESET_ID=1                           # realm storage set that holds the volumes of the tenant
-TENANT_QUOTA=100GB                        # space of the tenant on that storage set
+# Realm storage set that holds the volumes of the tenant
+STORAGESET_ID=1
+# Space of the tenant on that storage set
+TENANT_QUOTA=100GB
 
-panctl tenants assign-storagesets --tenant="${TENANT}" --storageset-id="${STORAGESET_ID}" --quota="${TENANT_QUOTA}"
+panctl tenants assign-storagesets --tenant="${TENANT}" \
+  --storageset-id="${STORAGESET_ID}" --quota="${TENANT_QUOTA}"
 ```
 
 #### Step 7: Create the subnet of the tenant
@@ -214,13 +232,18 @@ The tenant network of the nodes uses this subnet. Use addresses that are free in
 tenant is active.
 
 ```bash
-SUBNET_CIDR=192.168.0.0/16                # address range of the tenant subnet
-SUBNET_GATEWAY=192.168.0.1                # gateway of the tenant subnet
-SUBNET_SEGMENT_ID="<VNI>"                 # network segment of the tenant subnet: a VXLAN VNI or a VLAN ID
+# Address range of the tenant subnet
+SUBNET_CIDR=192.168.0.0/16
+# Gateway of the tenant subnet
+SUBNET_GATEWAY=192.168.0.1
+# Network segment of the tenant subnet: a VXLAN VNI or a VLAN ID
+SUBNET_SEGMENT_ID="<VNI>"
 
 panctl subnets create --tenant="${TENANT}" --name="subnet-${TENANT}" \
-  --cidr="${SUBNET_CIDR}" --gateway="${SUBNET_GATEWAY}" --segment-id="${SUBNET_SEGMENT_ID}"
-panctl tenants get "${TENANT}" -o jsonpath='{.tenant.status}' --wait-for=active --wait-timeout=600
+  --cidr="${SUBNET_CIDR}" --gateway="${SUBNET_GATEWAY}" \
+  --segment-id="${SUBNET_SEGMENT_ID}"
+panctl tenants get "${TENANT}" -o jsonpath='{.tenant.status}' \
+  --wait-for=active --wait-timeout=600
 ```
 
 #### Step 8: Create the service account of the driver
@@ -228,9 +251,10 @@ panctl tenants get "${TENANT}" -o jsonpath='{.tenant.status}' --wait-for=active 
 The service account lives in the tenant and has the realm role `csi-driver`.
 
 ```bash
-panctl service-accounts create --as-tenant-admin="${TENANT}" --name=csi-driver --display-name="PanFS CSI Driver"
-panctl service-accounts set-roles --service-account=csi-driver --as-tenant-admin="${TENANT}" \
-  --roles=csi-driver --yes
+panctl service-accounts create --as-tenant-admin="${TENANT}" \
+  --name=csi-driver --display-name="PanFS CSI Driver"
+panctl service-accounts set-roles --as-tenant-admin="${TENANT}" \
+  --service-account=csi-driver --roles=csi-driver --yes
 ```
 
 #### Step 9: Issue a token
@@ -240,8 +264,9 @@ or in the realm UI, and put it in the Secret; see
 [Token lifetime and rotation](./docs/Overview.md#token-lifetime-and-rotation).
 
 ```bash
-REALM_TOKEN=$(panctl service-accounts tokens create --service-account=csi-driver --as-tenant-admin="${TENANT}" \
-  --name=csi-driver-365d --expires-in-days=365 -o jsonpath='{.token}')
+REALM_TOKEN=$(panctl service-accounts tokens create --as-tenant-admin="${TENANT}" \
+  --service-account=csi-driver --name=csi-driver-365d --expires-in-days=365 \
+  -o jsonpath='{.token}')
 ```
 
 #### Step 10: Deploy the tenant
@@ -250,15 +275,18 @@ Label the nodes of the tenant, then install the tenant chart. It creates the Sec
 the `PanfsNetwork`, which attaches the labelled nodes to the tenant network.
 
 ```bash
-NODES="<NODE_1> <NODE_2>"                 # worker nodes that mount volumes of the tenant
+# Worker nodes that mount volumes of the tenant
+NODES="<NODE_1> <NODE_2>"
 
-kubectl label nodes ${NODES} panfs.vdura.com/tenant="${TENANT}"   # no quotes: one argument per node
+# No quotes around ${NODES}: one argument per node
+kubectl label nodes ${NODES} panfs.vdura.com/tenant="${TENANT}"
 helm upgrade --install "${TENANT}-tenant" charts/panfs-tenant \
   --namespace "${TENANT}" --create-namespace \
   --set realm.api="${REALM}" --set realm.insecureSkipTLSVerify=true \
   --set realm.token="${REALM_TOKEN}" \
   --set "nodeSelector.panfs\.vdura\.com/tenant=${TENANT}" --wait
-kubectl -n "${TENANT}" wait panfsnetwork/"${TENANT}-tenant" --for=jsonpath='{.status.phase}'=Ready --timeout=5m
+kubectl -n "${TENANT}" wait panfsnetwork/"${TENANT}-tenant" \
+  --for=jsonpath='{.status.phase}'=Ready --timeout=5m
 kubectl -n "${TENANT}" get panfsnetwork
 ```
 
