@@ -14,160 +14,92 @@
   limitations under the License.
 -->
 
-# Kernel Module Management (KMM) Guide
+# Kernel Module Management (KMM)
 
-## Overview
+## In short
 
-Kernel Module Management (KMM) automates the building, loading, and management of kernel modules in Kubernetes clusters. In this project, KMM is used to ensure the PanFS kernel module is available and loaded on all required nodes.
+A node mounts PanFS volumes with the PanFS kernel module, part of the DFC (the PanFS kernel client).
+[Kernel Module Management](https://kmm.sigs.k8s.io/) (KMM) is a Kubernetes operator that loads kernel modules on
+nodes. The driver chart creates a KMM `Module` named `panfs`. KMM picks the DFC image that matches the kernel of
+each node, loads the module and labels the node. The CSI node pod runs only on labelled nodes.
+You need KMM on every cluster that uses the chart with `kmm.enabled=true`, the default.
 
----
-
-## Prerequisites: KMM Engine Configuration
-
-Before deploying the PanFS CSI Driver, ensure the KMM engine and its dependencies are properly configured.
-
-### 1. Install cert-manager
-
-```sh
-helm repo add jetstack https://charts.jetstack.io --force-update
-helm upgrade --install \
-  cert-manager jetstack/cert-manager \
-  --namespace cert-manager \
-  --create-namespace \
-  --version v1.18.0 \
-  --set crds.enabled=true
+```mermaid
+flowchart LR
+    M["Module panfs (KMM)"] --> I["DFC image per kernel: panfs-kmm:KERNEL-DFC_VERSION"]
+    I --> L["panfs module loaded on the node"]
+    L --> N["Node label kmm.node.kubernetes.io/csi-panfs.panfs.ready"]
+    N --> P["csi-panfs-node pod starts"]
 ```
 
-### 2. Install Kernel Module Management (KMM)
+## Install cert-manager and KMM
 
-```sh
+KMM needs cert-manager. Install both once per cluster, before the driver:
+
+```bash
+helm repo add jetstack https://charts.jetstack.io --force-update
+helm upgrade --install cert-manager jetstack/cert-manager \
+  --namespace cert-manager --create-namespace --version v1.18.2 --set crds.enabled=true --wait
 kubectl apply -k https://github.com/kubernetes-sigs/kernel-module-management/config/default
 ```
 
-### 3. Verify KMM Installation
+Then install the driver as the [README](../README.md) shows. Set the DFC values below.
 
-```sh
-kubectl get all -n cert-manager
-kubectl get crd | grep kmm
-```
+## Chart values
 
----
+These values of the `panfs-csi-driver` chart control the module. The chart reference lists all values.
 
-## CSI-Driver Deployment Steps
+| Value                   | Default                                          | Meaning                                                                          |
+|-------------------------|--------------------------------------------------|----------------------------------------------------------------------------------|
+| `dfc.version`           | `<DFC_RELEASE_VERSION>`                          | DFC release. Set it; it is part of every DFC image tag                           |
+| `dfc.privateRegistry`   | `<PANFS_DFC_KMM_PRIVATE_REGISTRY>`               | Registry path of the DFC images. Set it                                          |
+| `imagePullSecrets`      | `[]`                                             | Pull Secret for that registry. KMM takes one Secret                              |
+| `kmm.enabled`           | `true`                                           | Create the `Module`. With `false`, load the module yourself                      |
+| `kmm.selector`          | `node-role.kubernetes.io/worker: ""`             | Nodes that get the module                                                        |
+| `kmm.kernelMappings`    | one entry: `regexp: '^.*.x86_64$'`               | Kernel of the node to DFC image `panfs-kmm:${KERNEL_FULL_VERSION}-<dfc.version>` |
+| `kmm.nodeReadyLabel`    | `kmm.node.kubernetes.io/<NAMESPACE>.panfs.ready` | Label that KMM sets; the node pods select it                                     |
+| `kmm.pullPolicy`        | `Always`                                         | Pull policy of the DFC image of KMM                                              |
+| `kmm.encryptionSupport` | `false`                                          | Also load `libwolfssl`. PanAPI does not support volume encryption                |
 
-After KMM is installed and configured, proceed with the CSI Driver deployment.
+The DFC registry must hold an image for the exact kernel of every node in `kmm.selector`.
+With `kmm.enabled=false`, the node pods run on the nodes of `nodeServer.selector` instead,
+and the `panfs` module must already be loaded there.
 
-### 1. Prepare Image Pull Secrets
+## Check
 
-Ensure your image pull secret is created in the `csi-panfs` namespace:
-
-```sh
-kubectl create namespace csi-panfs --dry-run=client -o yaml | kubectl apply -f -
-kubectl create secret docker-registry <imagePullSecret> \
-  --docker-server=<your-registry-server> \
-  --docker-username=<your-username> \
-  --docker-password=<your-password> \
-  --docker-email=<your-email> \
-  --namespace=csi-panfs \
-  --dry-run=client -o json | kubectl apply -f -
-```
-
-### 2. PanFS Module KMM Configuration
-
-KMM is configured via a `Module` custom resource. For PanFS, see the `Module` manifest in `deploy/k8s/csi-driver/template-csi-panfs.yaml`:
-
-```yaml
-apiVersion: kmm.sigs.x-k8s.io/v1beta1
-kind: Module
-metadata:
-  name: panfs
-  namespace: csi-panfs
-spec:
-  moduleLoader:
-    container:
-      modprobe:
-        moduleName: panfs
-      imagePullPolicy: Always
-      kernelMappings:
-        - literal: 4.18.0-553.el8_10.x86_64
-          containerImage: <your-registry>/<repository>/panfs-dfc-kmm:4.18.0-553.el8_10.x86_64
-  imageRepoSecret:
-    name: <imagePullSecret>
-  selector:
-    node-role.kubernetes.io/worker: ""
-```
-
-- **moduleName**: Name of the kernel module to load
-- **kernelMappings**: Maps kernel versions to container images containing the module
-- **imageRepoSecret**: Secret for pulling images from private registries
-- **selector**: Node selector for targeting specific nodes
-
-#### About the `containerImage` Format
-
-The `containerImage` field specifies the full path to the container image that contains the kernel module for a specific kernel version. The format is:
-
-```
-containerImage: <registry>/<repository>/<image-name>:<tag>
-```
-
-For example:
-
-```
-containerImage: <your-registry>/<repository>/panfs-dfc-kmm:4.18.0-553.el8_10.x86_64
-```
-
-- `<your-registry>/<repository>` — the container registry and repository
-- `panfs-dfc-kmm` — the image name
-- `4.18.0-553.el8_10.x86_64` — the tag, which must match the kernel version of the target Linux/worker node
-
-This ensures that the correct kernel module is loaded for each node, based on its kernel version.
-
-### 3. Deploy the PanFS CSI Driver and KMM Module
-
-Deploy using Helm:
-```
-helm upgrade --install csi-panfs charts/panfs-csi-driver \
-  --namespace csi-panfs --wait
-```
-
-### 4. Validating PanFS KMM Module Installation
-
-Checking KMM module status:
-```
-kubectl get module panfs -n csi-panfs
-NAME    AGE
-panfs   1m
-
-kubectl get module panfs -n csi-panfs -o custom-columns=\
+```bash
+kubectl -n kmm-operator-system get pods
+kubectl -n csi-panfs get module panfs -o custom-columns=\
 NODES:.status.moduleLoader.nodesMatchingSelectorNumber,\
 LOADED:.status.moduleLoader.availableNumber,\
 DESIRED:.status.moduleLoader.desiredNumber
-NODES   LOADED   DESIRED
-6       6        6
-```
----
-
-### 5. Troubleshooting
-
-- Ensure the correct kernel version is specified in `kernelMappings`.
-- Check pod logs for KMM and PanFS module loader containers.
-- Verify image pull secrets and permissions.
-- Follow [KMM Troubleshooting guide](https://kmm.sigs.k8s.io/documentation/troubleshooting/).
-
----
-
-### 6. Cleanup
-
-To remove the PanFS CSI Driver, KMM module, and related resources from your cluster:
-
-
-```sh
-helm uninstall csi-panfs --namespace csi-panfs --wait
+kubectl get nodes -L kmm.node.kubernetes.io/csi-panfs.panfs.ready
 ```
 
----
+`LOADED` must equal `NODES`. Every node of `kmm.selector` must have the label.
 
-**References:**
-- [KMM Documentation](https://kmm.sigs.k8s.io/)
-- [PanFS CSI Driver Makefile](../Makefile)
-- [KMM Module Example](../deploy/k8s/csi-driver/template-csi-panfs.yaml)
+## Remove
+
+`helm uninstall` of the driver deletes the `Module`, and KMM unloads the module. To remove KMM and cert-manager,
+follow the [KMM documentation](https://kmm.sigs.k8s.io/documentation/install/) and the
+[cert-manager documentation](https://cert-manager.io/docs/installation/).
+
+## Troubleshooting
+
+| Symptom                                       | Cause                                                      | Fix                                                   |
+|-----------------------------------------------|------------------------------------------------------------|-------------------------------------------------------|
+| `no matches for kind "Module"` at install     | KMM is not installed                                       | Install cert-manager and KMM first                    |
+| The KMM pod of a node has `ImagePullBackOff`  | No DFC image for the kernel of the node, or no pull Secret | Check `dfc.*`, `imagePullSecrets` and the node kernel |
+| `LOADED` is lower than `NODES`                | The module does not load on some nodes                     | Read `kubectl -n csi-panfs describe module panfs`     |
+| A worker has no label and no node pod         | The node is outside `kmm.selector`                         | Label the node, or change `kmm.selector`              |
+| KMM starts no pod on a node of `kmm.selector` | No `kmm.kernelMappings` entry matches the kernel           | Add a mapping for that kernel                         |
+
+Read the module state and the kernel log of a node:
+
+```bash
+kubectl get nodes -o custom-columns=NAME:.metadata.name,KERNEL:.status.nodeInfo.kernelVersion
+kubectl debug node/<NODE_NAME> -it --image=busybox -- chroot /host sh -c 'lsmod | grep panfs; dmesg | grep -i panfs | tail -50'
+```
+
+More causes are in [Troubleshooting](./Troubleshooting.md) and the
+[KMM troubleshooting guide](https://kmm.sigs.k8s.io/documentation/troubleshooting/).

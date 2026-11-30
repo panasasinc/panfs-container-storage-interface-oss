@@ -1,39 +1,25 @@
 
 # Contributing Guidelines
 
-## Prerequisites
+## In short
 
-- If you are new to CSI, please review the [CSI Spec](https://github.com/container-storage-interface/spec/blob/master/spec.md) and [CSI driver development guide](https://kubernetes-csi.github.io/docs/developing.html).
+Fork the repository, make your change with tests and documentation, and open a pull request.
+If you are new to CSI, read the [CSI specification](https://github.com/container-storage-interface/spec/blob/master/spec.md)
+and the [CSI driver development guide](https://kubernetes-csi.github.io/docs/developing.html) first.
 
-## Contributing a Change
+## Make a change
 
-1. Fork the repository, develop and test your changes.
-2. Ensure your changes include tests and documentation as needed.
-3. Submit a pull request with a clear description and reference any related issues.
-4. Respond to reviewer feedback and make requested changes.
-5. After merge, your change will be included in a release.
+1. Fork the repository and create a branch.
+2. Make the change. Add or update unit tests, and update the documentation in `docs/`, the charts and `README.md`.
+3. Build and test locally. Run `make help` to list the build and test targets of the Makefile.
+4. Test the driver on a Kubernetes cluster when the change affects its behaviour.
+   For a feature that the automated tests do not cover, describe your manual test in the pull request.
+5. Format the code and run the linters.
+6. Open a pull request with a clear description, and link the related issues.
+7. Answer the review comments. After the merge, the change ships in the next release.
 
-## Development Quickstart Guide
+## Report a problem
 
-### 1. Local Development
-
-- Run `make build-driver-image` to build the driver and check for compiler/syntax errors.
-- Run `make sanity-check` to execute unit tests. Add or update tests for new features or bug fixes.
-
-### 2. Cluster Setup
-
-- Set up a Kubernetes cluster for manual testing.
-- Build and install the driver image using provided Makefile targets.
-- Uninstall the driver after testing.
-
-### 3. Automated E2E Tests
-
-- Create a cluster and build the driver image.
-- Run E2E tests using `make e2e`.
-- Clean up your cluster after testing.
-
-### 4. Before Submitting a PR
-
-- Format code, check with linters and code checks.
-- Ensure your PR includes tests and documentation.
-- Provide evidence of manual testing for features not covered by automation.
+Open an issue with the driver version, the Kubernetes version and the steps that cause the problem.
+Attach the data that [Troubleshooting](./docs/Troubleshooting.md) asks for. Remove tokens and addresses first.
+Report security problems as [SECURITY.md](./SECURITY.md) describes, not in a public issue.
