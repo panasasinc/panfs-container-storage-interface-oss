@@ -87,13 +87,13 @@ follow the [KMM documentation](https://kmm.sigs.k8s.io/documentation/install/) a
 
 ## Troubleshooting
 
-| Symptom                                       | Cause                                                      | Fix                                                   |
-|-----------------------------------------------|------------------------------------------------------------|-------------------------------------------------------|
-| `no matches for kind "Module"` at install     | KMM is not installed                                       | Install cert-manager and KMM first                    |
-| The KMM pod of a node has `ImagePullBackOff`  | No DFC image for the kernel of the node, or no pull Secret | Check `dfc.*`, `imagePullSecrets` and the node kernel |
-| `LOADED` is lower than `NODES`                | The module does not load on some nodes                     | Read `kubectl -n csi-panfs describe module panfs`     |
-| A worker has no label and no node pod         | The node is outside `kmm.selector`                         | Label the node, or change `kmm.selector`              |
-| KMM starts no pod on a node of `kmm.selector` | No `kmm.kernelMappings` entry matches the kernel           | Add a mapping for that kernel                         |
+| Symptom                                       | Cause                                                      | Fix                                                                                           |
+|-----------------------------------------------|------------------------------------------------------------|-----------------------------------------------------------------------------------------------|
+| `no matches for kind "Module"` at install     | KMM is not installed                                       | Install cert-manager and KMM first                                                            |
+| The KMM pod of a node has `ImagePullBackOff`  | No DFC image for the kernel of the node, or no pull Secret | Check `dfc.*`, `imagePullSecrets` and the node kernel                                         |
+| `LOADED` is lower than `NODES`                | The module does not load on some nodes                     | Read `kubectl -n csi-panfs describe module panfs`                                             |
+| A worker has no label and no node pod         | The node is outside `kmm.selector`                         | Label the node, or change `kmm.selector`; see [Node labels](./Troubleshooting.md#node-labels) |
+| KMM starts no pod on a node of `kmm.selector` | No `kmm.kernelMappings` entry matches the kernel           | Add a mapping for that kernel                                                                 |
 
 Read the module state and the kernel log of a node:
 

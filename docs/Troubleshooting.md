@@ -21,6 +21,7 @@
 Start here when a PanFS volume does not work.
 The flowchart below finds the area of the problem. Each area has a table: symptom, cause, fix.
 The tenant network and the StorageClass have their own guides; this page links to them.
+[Node labels](#node-labels) lists the labels that decide where the PanFS pods and the pods of PanFS volumes run.
 When you cannot fix the problem, [collect data for support](#collect-data-for-support).
 
 The driver talks to the realm only through PanAPI, the REST API of the realm, with a service account token.
@@ -61,6 +62,46 @@ kubectl -n <NAMESPACE> get pvc,pod                                 # the workloa
 | The claim stays `Pending`                                      | [Claim stays Pending](#claim-stays-pending)       |
 | The log shows HTTP 401, 403 or a certificate error             | [Auth and TLS to PanAPI](#auth-and-tls-to-panapi) |
 | The claim is `Bound`, but the pod stays in `ContainerCreating` | [Pod mount fails](#pod-mount-fails)               |
+
+## Node labels
+
+Five node labels decide where the PanFS parts run and where the pods of a PanFS volume can be scheduled.
+The cluster administrator sets two of them; the other components set the rest.
+
+| Label                                          | Set by                                                               | Value                | Used for                                                                                                                     |
+|:-----------------------------------------------|:---------------------------------------------------------------------|:---------------------|:-----------------------------------------------------------------------------------------------------------------------------|
+| `node-role.kubernetes.io/worker`               | Cluster administrator or the cluster installer                       | `""`                 | `kmm.selector` of the driver chart: the nodes on which KMM loads the PanFS kernel module. Without KMM, `nodeServer.selector` |
+| `kmm.node.kubernetes.io/csi-panfs.panfs.ready` | KMM, after it loads the module                                       | `""`                 | Node selector of the CSI node DaemonSet: the CSI node pods run only on these nodes                                           |
+| `node.kubernetes.io/csi-driver.panfs.ready`    | CSI node plugin: `true` at start, `""` at shutdown                   | `true`               | Topology that the node plugin reports. It does not decide where pods run                                                     |
+| `panfs.vdura.com/tenant`                       | Cluster administrator                                                | `<TENANT_NAMESPACE>` | `nodeSelector` of the `PanfsNetwork`: the tenant network pods run only on these nodes                                        |
+| `panfs.vdura.com/tenant-network`               | Tenant network pod, while a director answers on the tenant interface | `<TENANT_NAMESPACE>` | `allowedTopologies` of the StorageClass: the node affinity of every volume of the tenant, and so of its pods                 |
+
+The labels form two independent chains:
+
+| Chain  | Labels, in order                                                                                     | Result                                     |
+|:-------|:-----------------------------------------------------------------------------------------------------|:-------------------------------------------|
+| Driver | `node-role.kubernetes.io/worker` → `kmm...panfs.ready` → `node.kubernetes.io/csi-driver.panfs.ready` | A CSI node pod can mount PanFS volumes     |
+| Tenant | `panfs.vdura.com/tenant` → `panfs.vdura.com/tenant-network`                                          | The pods of a tenant volume go to the node |
+
+The scheduler follows only the tenant chain, and no component checks that both chains cover the same nodes.
+A node with `panfs.vdura.com/tenant` but without the KMM ready label joins the tenant network and gets the ready
+label, so pods of tenant volumes are scheduled on it, but no CSI node pod runs there and their mounts fail.
+So the `panfs.vdura.com/tenant` label belongs only on nodes in `kmm.selector`. Check both chains with:
+
+```bash
+kubectl get nodes -l kmm.node.kubernetes.io/csi-panfs.panfs.ready          # nodes with the PanFS module
+kubectl get nodes -L panfs.vdura.com/tenant,panfs.vdura.com/tenant-network  # tenant nodes and ready nodes
+```
+
+Some clusters do not set `node-role.kubernetes.io/worker`. There, KMM loads the module on no node and no CSI node
+pod starts: set `kmm.selector` to a label that the nodes have.
+
+Two keys look like node labels but are not:
+
+| Key                                                                         | Where                                                                                                            | Purpose                                |
+|:----------------------------------------------------------------------------|:-----------------------------------------------------------------------------------------------------------------|:---------------------------------------|
+| `panfs.vdura.com/tenant-network-name`                                       | Label on the objects that the operator creates for a `PanfsNetwork`, such as its DaemonSet; not on pods or nodes | Links them to the `PanfsNetwork`       |
+| `panfs.vdura.com/tenant-network-overlay-ip`, `...-interface`, `...-message` | Annotations on the node                                                                                          | Information about the tenant interface |
 
 ## Driver pods
 
@@ -179,14 +220,14 @@ kubectl get pv <PV_NAME> -o jsonpath='{.spec.csi.volumeAttributes.panfs\.csi\.vd
 
 The last command shows the mount addresses of the tenant network that the controller passed to the node.
 
-| Symptom                                             | Cause                                                           | Fix                                                                  |
-|-----------------------------------------------------|-----------------------------------------------------------------|----------------------------------------------------------------------|
-| `driver name com.vdura.csi.panfs not found`         | No node pod runs on that node                                   | See [Driver pods](#driver-pods)                                      |
-| The mount times out                                 | The node is not on the network of the tenant                    | Label the node for the tenant; see [Tenant network](#tenant-network) |
-| The PV has no `rmlist` attribute                    | The token may not read the subnets, or the tenant has no subnet | Grant the subnet permissions, or create the subnet of the tenant     |
-| The mount is refused                                | Without `rmlist`, the node mounts from the PanAPI host          | Fix the cause of the missing `rmlist`                                |
-| `Permission denied` inside the container on SELinux | The files have the wrong SELinux label                          | See [SELinux.md](./SELinux.md)                                       |
-| The pod runs on a node outside the tenant network   | The workload has no node rule                                   | Use a StorageClass from a `PanfsStorageClass`                        |
+| Symptom                                             | Cause                                                                               | Fix                                                                  |
+|-----------------------------------------------------|-------------------------------------------------------------------------------------|----------------------------------------------------------------------|
+| `driver name com.vdura.csi.panfs not found`         | No CSI node pod runs on that node, for example a tenant node outside `kmm.selector` | See [Driver pods](#driver-pods) and [Node labels](#node-labels)      |
+| The mount times out                                 | The node is not on the network of the tenant                                        | Label the node for the tenant; see [Tenant network](#tenant-network) |
+| The PV has no `rmlist` attribute                    | The token may not read the subnets, or the tenant has no subnet                     | Grant the subnet permissions, or create the subnet of the tenant     |
+| The mount is refused                                | Without `rmlist`, the node mounts from the PanAPI host                              | Fix the cause of the missing `rmlist`                                |
+| `Permission denied` inside the container on SELinux | The files have the wrong SELinux label                                              | See [SELinux.md](./SELinux.md)                                       |
+| The pod runs on a node outside the tenant network   | The workload has no node rule                                                       | Use a StorageClass from a `PanfsStorageClass`                        |
 
 Test from the node that it reaches a mount address. PanFS also needs its client ports open between the nodes and
 the realm (typically 106, 988 and 7406).

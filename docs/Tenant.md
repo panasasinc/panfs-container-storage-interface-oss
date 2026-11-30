@@ -75,10 +75,10 @@ flowchart TD
 
 Two node labels are involved:
 
-| Label                                                                           | Who sets it  | Meaning                                          |
-|:--------------------------------------------------------------------------------|:-------------|:-------------------------------------------------|
-| a label of your choice, for example `panfs.vdura.com/tenant=<TENANT_NAMESPACE>` | you          | the node is meant for this tenant                |
-| `panfs.vdura.com/tenant-network=<namespace>`                                    | the node pod | the network of the tenant works on this node now |
+| Label                                                                           | Who sets it               | Meaning                                          |
+|:--------------------------------------------------------------------------------|:--------------------------|:-------------------------------------------------|
+| a label of your choice, for example `panfs.vdura.com/tenant=<TENANT_NAMESPACE>` | the cluster administrator | the node is meant for this tenant                |
+| `panfs.vdura.com/tenant-network=<namespace>`                                    | the node pod              | the network of the tenant works on this node now |
 
 The second label is the *ready label*. Its value is the namespace of the `PanfsNetwork`, and the status of the
 resource shows it as `managedTopology`. The StorageClass of the tenant uses it, so Kubernetes places every pod
@@ -251,7 +251,9 @@ kubectl label node <NODE_NAME> panfs.vdura.com/tenant=<TENANT_NAMESPACE>
 ```
 
 Any label works. Without a node selector in the next step, **all** nodes of the cluster are used, the control plane
-nodes included.
+nodes included. Label only nodes on which KMM loads the PanFS module (`kmm.selector` of the driver chart): on any
+other node, pods of tenant volumes are scheduled, but no CSI node pod mounts their volumes.
+See [Node labels](./Troubleshooting.md#node-labels).
 
 ### 2. Install the tenant chart
 
