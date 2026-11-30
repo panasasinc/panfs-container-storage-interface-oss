@@ -187,7 +187,7 @@ Driver namespace: ${DRIVER_NAMESPACE}
 70-72  Events of the cluster, admission webhooks, OpenShift SCCs
 
 Start with 03 (versions), then the phase of every PanfsNetwork and PanfsStorageClass (40, 50),
-then the events and the logs. See docs/Troubleshooting.md, docs/Tenant-Guide.md and docs/StorageClass-Guide.md.
+then the events and the logs. See docs/Troubleshooting.md, docs/Tenant.md and docs/StorageClass.md.
 EOF
 
 ARCHIVE="${OUTPUT_DIR}.tar.gz"

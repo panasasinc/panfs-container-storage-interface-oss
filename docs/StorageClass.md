@@ -108,9 +108,9 @@ Kubernetes places every pod of the volume on a node where the tenant network wor
 
 ## Requirements
 
-- The PanFS CSI driver is installed. See the [README](../README.md).
-- The PanFS Tenant operator is installed. See the [Tenant Guide](Tenant-Guide.md).
-- With a tenant network: the `PanfsNetwork` of the tenant exists and is `Ready`. See the [Tenant Guide](Tenant-Guide.md).
+- The PanFS CSI driver is installed. See [Installation](Installation.md).
+- The PanFS Tenant operator is installed. See the [Tenant Guide](Tenant.md).
+- With a tenant network: the `PanfsNetwork` of the tenant exists and is `Ready`. See the [Tenant Guide](Tenant.md).
 - Without a tenant network: a Secret with the keys `api` and `token` exists in the namespace of the release.
 
 ## Deploy a StorageClass
@@ -188,7 +188,7 @@ NAME                         STORAGECLASS                 PANFSNETWORK         P
 <TENANT_NAMESPACE>-storage   <TENANT_NAMESPACE>-storage   <TENANT_NAMESPACE>   Ready   1m
 ```
 
-To check the whole chain, create a claim and a pod. See the [Usage Guide](Usage-Guide.md).
+To check the whole chain, create a claim and a pod. See the [Usage Guide](Readme.md).
 
 The phases of a `PanfsStorageClass`:
 
@@ -252,7 +252,7 @@ Start with the object that fails:
 | `The PanFS Tenant operator is not installed in this cluster`                         | the kind `PanfsStorageClass` is unknown | install the operator first                                             |
 | `Namespace "<NS>" has no PanfsNetwork`                                               | wrong namespace, or no tenant network   | pass `--namespace` with the tenant namespace, or set `realmSecretName` |
 | `Namespace "<NS>" has the PanfsNetwork "<NAME>", so realmSecretName must not be set` | `realmSecretName` in a tenant namespace | remove `realmSecretName`                                               |
-| `The PanfsNetwork "<NAME>" in namespace "<NS>" is not ready`                         | the tenant network is still being built | wait until it is `Ready`; see the [Tenant Guide](Tenant-Guide.md)      |
+| `The PanfsNetwork "<NAME>" in namespace "<NS>" is not ready`                         | the tenant network is still being built | wait until it is `Ready`; see the [Tenant Guide](Tenant.md)            |
 | `The Secret "<NAME>" ... does not exist`, or `... has no key "api"`                  | missing or incomplete Secret            | create or fix the Secret                                               |
 | `A StorageClass with the name "<NAME>" exists already`                               | the name is taken                       | choose another release name                                            |
 
@@ -297,5 +297,5 @@ kubectl -n csi-panfs logs deployment/csi-panfs-controller -c csi-panfs-plugin --
 | What you see                                           | Cause                                                           | Fix                                                                                         |
 |:-------------------------------------------------------|:----------------------------------------------------------------|:--------------------------------------------------------------------------------------------|
 | `Pending`, `node(s) had volume node affinity conflict` | no node has the ready label of the tenant                       | check the `PanfsNetwork`; the pod starts when a node is ready                               |
-| `ContainerCreating`, mount errors in the events        | the node cannot reach the mount address over the tenant network | see the [Tenant Guide](Tenant-Guide.md)                                                     |
+| `ContainerCreating`, mount errors in the events        | the node cannot reach the mount address over the tenant network | see the [Tenant Guide](Tenant.md)                                                           |
 | `Permission denied` inside the container               | owner and permissions of the volume                             | set `panfs.csi.vdura.com/user`, `group` and the `*perm` parameters, or `fsGroup` in the pod |

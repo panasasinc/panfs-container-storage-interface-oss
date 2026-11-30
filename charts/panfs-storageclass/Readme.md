@@ -21,7 +21,7 @@ PanFS StorageClass Chart
 ![Version: 2.0.0](https://img.shields.io/badge/Version-2.0.0-informational?style=flat-square) ![AppVersion: 2.0.0](https://img.shields.io/badge/AppVersion-2.0.0-informational?style=flat-square)
 
 This is the reference of the chart. For concepts, a walk-through and troubleshooting, see the
-[StorageClass Guide](../../docs/StorageClass-Guide.md).
+[StorageClass Guide](../../docs/StorageClass.md).
 
 ## What the chart creates
 
@@ -158,7 +158,7 @@ helm uninstall <TENANT_NAMESPACE>-storage --namespace <TENANT_NAMESPACE>
 
 Helm deletes the `PanfsStorageClass`, and the operator deletes the StorageClass. Existing volumes keep working.
 The operator keeps the `Role` and the `RoleBinding` `panfs-storage-class-<RELEASE>` while volumes of the
-StorageClass exist; see the [StorageClass Guide](../../docs/StorageClass-Guide.md).
+StorageClass exist; see the [StorageClass Guide](../../docs/StorageClass.md).
 
 ## Values
 

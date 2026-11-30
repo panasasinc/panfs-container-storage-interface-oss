@@ -43,7 +43,7 @@ helm upgrade --install cert-manager jetstack/cert-manager \
 kubectl apply -k https://github.com/kubernetes-sigs/kernel-module-management/config/default
 ```
 
-Then install the driver as the [README](../README.md) shows. Set the DFC values below.
+Then install the driver as [Installation](./Installation.md) shows. Set the DFC values below.
 
 ## Chart values
 

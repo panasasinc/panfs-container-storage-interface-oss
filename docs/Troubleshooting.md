@@ -110,7 +110,7 @@ kubectl debug node/<NODE_NAME> -it --image=busybox -- chroot /host sh -c 'lsmod 
 ## Tenant network
 
 A `PanfsNetwork` attaches the labelled nodes to the network of a tenant. The PanFS Tenant operator does this.
-The causes and fixes are in the troubleshooting part of the [Tenant Guide](./Tenant-Guide.md).
+The causes and fixes are in the troubleshooting part of the [Tenant Guide](./Tenant.md).
 
 ```bash
 kubectl get panfsnetworks -A -o wide
@@ -120,7 +120,7 @@ kubectl -n <TENANT_NAMESPACE> describe panfsnetwork <NAME>
 ## StorageClass
 
 A `PanfsStorageClass` makes the StorageClass for a tenant. The causes and fixes are in the troubleshooting part of
-the [StorageClass Guide](./StorageClass-Guide.md).
+the [StorageClass Guide](./StorageClass.md).
 
 ```bash
 kubectl get panfsstorageclasses -A -o wide
@@ -156,13 +156,13 @@ kubectl -n <NAMESPACE> get secret <SECRET_NAME> -o jsonpath='{.data}' | jq 'keys
 kubectl -n csi-panfs logs -l app=csi-panfs-controller -c csi-panfs-plugin | grep -i -E 'HTTP 40|x509|certificate'
 ```
 
-| Symptom                                         | Cause                                                             | Fix                                                               |
-|-------------------------------------------------|-------------------------------------------------------------------|-------------------------------------------------------------------|
-| HTTP 401                                        | The token is wrong, expired or revoked                            | Put a valid service account token in the Secret                   |
-| HTTP 403                                        | The service account lacks a permission                            | Grant the permissions of [PanFS Realm Requirements](../README.md) |
-| `x509: certificate signed by unknown authority` | The realm certificate is signed by a private CA                   | Add the PEM certificate of the CA to the Secret key `ca_cert`     |
-| A certificate error that names a host           | The certificate does not name the address in `api`                | Use an address that the certificate names                         |
-| Timeout or `connection refused`                 | The controller does not reach PanAPI (HTTPS, port 443 by default) | Open the path from the controller nodes to PanAPI                 |
+| Symptom                                         | Cause                                                             | Fix                                                                                             |
+|-------------------------------------------------|-------------------------------------------------------------------|-------------------------------------------------------------------------------------------------|
+| HTTP 401                                        | The token is wrong, expired or revoked                            | Put a valid service account token in the Secret                                                 |
+| HTTP 403                                        | The service account lacks a permission                            | Grant the permissions of [PanFS realm requirements](./Installation.md#panfs-realm-requirements) |
+| `x509: certificate signed by unknown authority` | The realm certificate is signed by a private CA                   | Add the PEM certificate of the CA to the Secret key `ca_cert`                                   |
+| A certificate error that names a host           | The certificate does not name the address in `api`                | Use an address that the certificate names                                                       |
+| Timeout or `connection refused`                 | The controller does not reach PanAPI (HTTPS, port 443 by default) | Open the path from the controller nodes to PanAPI                                               |
 
 For a test realm only, the Secret key `insecure_skip_tls_verify: "true"` turns the certificate check off.
 A host that poses as the realm can then read the token.

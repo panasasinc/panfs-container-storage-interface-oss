@@ -23,7 +23,7 @@ A claim (PersistentVolumeClaim) becomes a PanFS volume, and a pod mounts it thro
 The driver manages volumes through PanAPI, the REST API of the realm, with the token of a realm service account.
 The PanFS Tenant operator connects the worker nodes to the network of a realm tenant and creates the StorageClasses.
 Read this page to understand the parts, the flows, the network and the permissions.
-To install, see the [README](../README.md).
+To install, see [Installation](./Installation.md).
 
 ## Contents
 
@@ -262,14 +262,14 @@ flowchart LR
 
 When a node leaves the selector, or the `PanfsNetwork` is deleted, the pod removes the interface and, by default,
 detaches the node. A restart or an upgrade of the pods does not detach a node.
-The [Tenant Guide](./Tenant-Guide.md) covers the details and the troubleshooting.
+The [Tenant Guide](./Tenant.md) covers the details and the troubleshooting.
 
 ## Authentication and permissions
 
 ### Service account and token
 
 The driver authenticates to PanAPI with the token of a realm service account. The token belongs to one tenant,
-and all volumes of a StorageClass live in that tenant. The [README](../README.md) install creates the service
+and all volumes of a StorageClass live in that tenant. The [installation](./Installation.md) creates the service
 account `csi-driver` in the tenant and gives it the realm role `csi-driver`.
 
 The token lives in a Kubernetes Secret, in the tenant namespace:
@@ -309,7 +309,7 @@ A refused request (HTTP 401 or 403) reaches Kubernetes as the gRPC code `Unauthe
 
 ### Token lifetime and rotation
 
-A token has an expiry date that you choose when you issue it; the README example uses 365 days.
+A token has an expiry date that you choose when you issue it; the [installation](./Installation.md#step-6-issue-a-token) uses 365 days.
 Before it expires, issue a new token for the same service account, with `panctl service-accounts tokens create`
 or in the realm UI, and put it in the Secret:
 

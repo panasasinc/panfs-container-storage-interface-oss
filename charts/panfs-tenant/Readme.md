@@ -27,7 +27,7 @@ PanAPI address and the token of the tenant, and a `PanfsNetwork` that asks the P
 selected nodes on the network of the tenant. Install one release per tenant, each in its own namespace.
 
 The concepts, the requirements of the tenant network and troubleshooting are in the
-[Tenant Guide](../../docs/Tenant-Guide.md). The fields and the status of `PanfsNetwork` are in the
+[Tenant Guide](../../docs/Tenant.md). The fields and the status of `PanfsNetwork` are in the
 [operator chart readme](../panfs-tenant-operator/Readme.md).
 
 > **Note:** Installation into the `default` namespace is not permitted. Pass `--namespace <namespace>`.
@@ -49,7 +49,7 @@ The operator then creates the DaemonSet of the node pods and its permissions in 
 - **One release per namespace.** The chart stops when the namespace has a `PanfsNetwork` of another release.
 - **With `existingSecret`, the Secret exists** and has the keys `api` and `token`. The chart checks this too.
 - The tenant network itself needs more: a privileged namespace, token permissions, and Calico pinned to the node
-  address; see the requirements in the [Tenant Guide](../../docs/Tenant-Guide.md).
+  address; see the requirements in the [Tenant Guide](../../docs/Tenant.md).
 
 Helm reads the `PanfsNetwork` resources and the Secret with your permissions. Set `checkNamespace=false` to skip
 these checks and let the operator report the state in the status of the resource.

@@ -105,7 +105,7 @@ spec:
     # This volumeHandle should point to a static PanFS volume
     # The volume should already exist in the PanFS system
     volumeHandle: /static-volume
-    # The Secret with the realm connection: in the README guide, the tenant chart creates <TENANT>-tenant
+    # The Secret with the realm connection: in docs/Installation.md, the tenant chart creates <TENANT>-tenant
     # in the namespace <TENANT>.
     nodePublishSecretRef:
       name: <TENANT_NAMESPACE>-tenant
@@ -127,7 +127,7 @@ spec:
     # This volumeHandle should point to a directory inside the static volume
     # The directory structure should already exist in the PanFS volume
     volumeHandle: /static-volume/dir1/path/to/somewhere/inside
-    # The Secret with the realm connection: in the README guide, the tenant chart creates <TENANT>-tenant
+    # The Secret with the realm connection: in docs/Installation.md, the tenant chart creates <TENANT>-tenant
     # in the namespace <TENANT>.
     nodePublishSecretRef:
       name: <TENANT_NAMESPACE>-tenant
