@@ -34,16 +34,9 @@ flowchart LR
 
 ## Install cert-manager and KMM
 
-KMM needs cert-manager. Install both once per cluster, before the driver:
-
-```bash
-helm repo add jetstack https://charts.jetstack.io --force-update
-helm upgrade --install cert-manager jetstack/cert-manager \
-  --namespace cert-manager --create-namespace --version v1.18.2 --set crds.enabled=true --wait
-kubectl apply -k https://github.com/kubernetes-sigs/kernel-module-management/config/default
-```
-
-Then install the driver as [Installation](./Installation.md) shows. Set the DFC values below.
+KMM needs cert-manager. Install both once per cluster, before the driver, as
+[Installation step 7](./Installation.md#step-7-install-cert-manager-and-the-kmm-engine) shows.
+Then set the DFC values below.
 
 ## Chart values
 
@@ -94,6 +87,7 @@ follow the [KMM documentation](https://kmm.sigs.k8s.io/documentation/install/) a
 | `LOADED` is lower than `NODES`                | The module does not load on some nodes                     | Read `kubectl -n csi-panfs describe module panfs`                                             |
 | A worker has no label and no node pod         | The node is outside `kmm.selector`                         | Label the node, or change `kmm.selector`; see [Node labels](./Troubleshooting.md#node-labels) |
 | KMM starts no pod on a node of `kmm.selector` | No `kmm.kernelMappings` entry matches the kernel           | Add a mapping for that kernel                                                                 |
+| `modprobe` fails                              | The DFC build does not support the kernel of the node      | Read the kernel log of the node, see below                                                    |
 
 Read the module state and the kernel log of a node:
 

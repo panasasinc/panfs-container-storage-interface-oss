@@ -7,14 +7,6 @@ They install the same objects as the Helm charts, for the namespace `csi-panfs`.
 You replace the placeholders (`<UPPER_SNAKE>`) in a copy of each template, then apply it.
 [Installation](../../docs/Installation.md) shows the whole install with these manifests, with Helm and with the Makefile.
 
-```mermaid
-flowchart LR
-    D["1. CSI driver"] --> O["2. Tenant operator"]
-    O --> N["3. PanfsNetwork (per tenant)"]
-    N --> S["4. PanfsStorageClass"]
-    S --> P["5. PVC and pod"]
-```
-
 | File                                                 | What it installs                                           |
 |------------------------------------------------------|------------------------------------------------------------|
 | `csi-driver/template-csi-panfs.yaml`                 | Driver with KMM and SELinux support: the default           |
