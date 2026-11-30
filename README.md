@@ -37,6 +37,7 @@ flowchart LR
 | [SELinux](./docs/SELinux.md)                                      | Run the driver on nodes with SELinux                                        |
 | [Upgrade](./docs/Upgrade.md)                                      | Upgrade the driver and the charts                                           |
 | [Troubleshooting](./docs/Troubleshooting.md)                      | Find the cause of a problem, and collect data for VDURA Technical Support   |
+| [Helm charts](./charts/Readme.md)                                 | See what each chart installs, and in which order                            |
 | [Driver chart](./charts/panfs-csi-driver/Readme.md)               | Reference: values of the driver chart                                       |
 | [Tenant Operator chart](./charts/panfs-tenant-operator/Readme.md) | Reference: values, and the fields of `PanfsNetwork` and `PanfsStorageClass` |
 | [Tenant chart](./charts/panfs-tenant/Readme.md)                   | Reference: values of the chart for one tenant                               |
