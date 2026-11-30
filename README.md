@@ -1,106 +1,80 @@
 ## VDURA PanFS Container Storage Interface Driver
 
-The official CSI Driver for integrating **PanFS** storage with Container Orchestration Systems like Kubernetes.
+The official CSI driver that connects **PanFS** storage to Kubernetes.
 
 [![Driver deployment](https://github.com/panasasinc/panfs-container-storage-interface-oss/actions/workflows/main.yaml/badge.svg)](https://github.com/panasasinc/panfs-container-storage-interface-oss/actions/workflows/main.yaml)
 [![Vulnerability Scan](https://github.com/panasasinc/panfs-container-storage-interface-oss/actions/workflows/vulnerability.yaml/badge.svg)](https://github.com/panasasinc/panfs-container-storage-interface-oss/actions/workflows/vulnerability.yaml)
 
+## In short
+
+- An application in Kubernetes asks for storage with a PersistentVolumeClaim. The driver creates a PanFS volume
+  for it on the PanFS realm and mounts the volume into the pod.
+- The driver talks to the realm through **PanAPI**, the REST API of the realm, with a service account token.
+- One realm can serve many **tenants**. The PanFS Tenant operator puts the nodes of a tenant on the network of that
+  tenant and creates its StorageClass.
+
+```mermaid
+flowchart LR
+    app["Application pod"] --> pvc["PersistentVolumeClaim"]
+    pvc --> sc["StorageClass"]
+    sc --> drv["PanFS CSI driver"]
+    op["PanFS Tenant operator"] -. "creates" .-> sc
+    op -. "tenant network" .-> node["Kubernetes node<br/>(PanFS client)"]
+    drv -- "PanAPI: create, expand, delete" --> realm[("PanFS realm")]
+    node -- "data: mount" --> realm
+```
+
 ## Documentation
 
-For more details on specific topics, refer to the following documents:
-
-| Document                                                    | Description                                                                                                                            |
-|:------------------------------------------------------------|:---------------------------------------------------------------------------------------------------------------------------------------|
-| [Overview](./docs/Overview.md)                              | Architecture of the driver: controller and node services, sidecars, KMM integration, and operational workflow                          |
-| [Usage Guide](./docs/Usage-Guide.md)                        | Deploying workloads with PanFS volumes: RWX/RWO deployments, StatefulSets, and static provisioning examples                            |
-| [Tenant Operator Guide](./docs/Tenant-Operator-Guide.md)    | Installing, checking and troubleshooting the PanFS Tenant operator, with diagrams of how the charts fit together                       |
-| [Tenant Guide](./docs/Tenant-Guide.md)                      | Putting nodes on the network of a PanFS tenant: deployment, checks, and troubleshooting of `PanfsNetwork`                              |
-| [StorageClass Guide](./docs/StorageClass-Guide.md)          | Creating a StorageClass with `PanfsStorageClass`: deployment, checks, and troubleshooting from the claim to the mount                  |
-| [Tenant Operator](./charts/panfs-tenant-operator/Readme.md) | The operator of the `PanfsNetwork` and `PanfsStorageClass` resources: tenant networks (VXLAN, VLAN), StorageClasses, status and events |
-| [Tenant Chart](./charts/panfs-tenant/Readme.md)             | Setting up one PanFS tenant with Helm: the Secret with the realm connection and the `PanfsNetwork` in one release                      |
-| [StorageClass Chart](./charts/panfs-storageclass/Readme.md) | Creating a StorageClass with Helm: one `PanfsStorageClass` per release, and the PanFS volume parameters                                |
-| [KMM](./docs/KMM.md)                                        | Installing and configuring the Kernel Module Management (KMM) engine to load the PanFS kernel module on worker nodes                   |
-| [SELinux](./docs/SELinux.md)                                | Configuring SELinux across the OS, container runtime, Kubernetes, and CSI driver layers                                                |
-| [Upgrade](./docs/Upgrade.md)                                | Upgrading the CSI driver, KMM module, and StorageClass, including validation and rollback procedures                                   |
-| [Troubleshooting](./docs/Troubleshooting.md)                | Diagnosing and resolving common issues: installation, volume mounting, KMM, authentication, and networking                             |
-| [Diagnostic](./docs/Diagnostic.md)                          | Collecting diagnostic data to submit to VDURA Technical Support                                                                        |
+| Document                                                          | Read it to                                                                  |
+|:------------------------------------------------------------------|:----------------------------------------------------------------------------|
+| [Overview](./docs/Overview.md)                                    | Understand the architecture: components, flows, network, permissions        |
+| [Installation with Helm](#installation-with-helm)                 | Install the whole solution, from an empty cluster to a mounted volume       |
+| [Usage Guide](./docs/Usage-Guide.md)                              | Run workloads with PanFS volumes: dynamic and static provisioning           |
+| [Tenant Guide](./docs/Tenant-Guide.md)                            | Set up the PanFS Tenant operator and the network of a tenant, and fix it    |
+| [StorageClass Guide](./docs/StorageClass-Guide.md)                | Create a StorageClass with `PanfsStorageClass`, and fix it                  |
+| [KMM](./docs/KMM.md)                                              | Load the PanFS kernel module on the nodes with Kernel Module Management     |
+| [SELinux](./docs/SELinux.md)                                      | Run the driver on nodes with SELinux                                        |
+| [Upgrade](./docs/Upgrade.md)                                      | Upgrade the driver and the charts                                           |
+| [Troubleshooting](./docs/Troubleshooting.md)                      | Find the cause of a problem, and collect data for VDURA Technical Support   |
+| [Driver chart](./charts/panfs-csi-driver/Readme.md)               | Reference: values of the driver chart                                       |
+| [Tenant Operator chart](./charts/panfs-tenant-operator/Readme.md) | Reference: values, and the fields of `PanfsNetwork` and `PanfsStorageClass` |
+| [Tenant chart](./charts/panfs-tenant/Readme.md)                   | Reference: values of the chart for one tenant                               |
+| [StorageClass chart](./charts/panfs-storageclass/Readme.md)       | Reference: values and PanFS volume parameters                               |
+| [Plain manifests](./deploy/k8s/Readme.md)                         | Install without Helm                                                        |
 
 ## Contents
 
+* [In short](#in-short)
 * [Documentation](#documentation)
-* [Overview](#overview)
 * [Capabilities](#capabilities)
-  * [CSI Services](#csi-services)
-  * [Volume Features](#volume-features)
-  * [PanFS mount options](#panfs-mount-options)
-  * [Storage class customization](#storage-class-customization-eg-volume-create-parameters)
 * [Compatibility](#compatibility)
 * [Getting started](#getting-started)
   * [Prerequisites](#prerequisites)
-    * [Software Requirements](#software-requirements)
-    * [System Requirements](#system-requirements)
-    * [Access Requirements](#access-requirements)
-    * [PanFS Realm Requirements](#panfs-realm-requirements)
+  * [PanFS Realm Requirements](#panfs-realm-requirements)
   * [Installation with Helm](#installation-with-helm)
   * [Other ways to install](#other-ways-to-install)
 * [Deploying Workloads](#deploying-workloads)
-* [CSI Driver Uninstallation](#csi-driver-uninstallation)
-* [API Documentation](#api-documentation)
-  * [How to Use pkgsite](#how-to-use-pkgsite)
-* [Testing](#testing)
-  * [Kubernetes CSI Sanity tests](#kubernetes-csi-sanity-tests)
-    * [Running CSI Sanity Tests with Docker Compose](#running-csi-sanity-tests-with-docker-compose)
-    * [Notes](#notes)
-  * [Kubernetes CSI E2E tests](#kubernetes-csi-e2e-tests)
-    * [Provided E2E Test Setup](#provided-e2e-test-setup)
-    * [Running E2E Tests](#running-e2e-tests)
-    * [Notes](#notes-1)
-
-## Overview
-
-The Container Storage Interface (CSI) is a standard for exposing arbitrary block and file storage systems to containerized workloads on Container Orchestration Systems like Kubernetes. Using CSI, third-party storage providers can write and deploy plugins exposing new storage systems in Kubernetes without ever having to touch the core Kubernetes code. The Container Storage Interface was designed to help Container Orchestrators replace their existing in-tree storage driver mechanisms - especially vendor-specific plugins.
-
-The PanFS CSI driver allows you to use PanFS volumes in a Kubernetes cluster. It is possible to use volumes from multiple realms within a single CSI driver instance. See the [Deploying Workloads](#deploying-workloads) section for usage examples.
-
-For more details, please see the [Overview documentation](./docs/Overview.md).
+* [Uninstallation](#uninstallation)
+* [Development](#development)
 
 ## Capabilities
 
-### CSI Services
+| Area                    | What the driver does                                                                     |
+|:------------------------|:-----------------------------------------------------------------------------------------|
+| CSI services            | Identity, Controller (`CreateVolume`, `DeleteVolume`, `ControllerExpandVolume`) and Node |
+| Volume expansion        | Grows a volume while a pod uses it                                                       |
+| Quotas and layouts      | Soft and hard quotas; PanFS layouts such as `raid6+`, `raid5+`, `raid10+`                |
+| Static provisioning     | A PersistentVolume can name an existing PanFS volume, or a directory inside it           |
+| Topology                | The pods of a tenant volume run only on nodes of the tenant network                      |
+| Mount options           | Custom PanFS mount options in the `mountOptions` of a PersistentVolume                   |
+| StorageClass parameters | Storage set, layout and more: see [PanFS Specific Volume Parameters][volume-parameters]  |
 
-The driver implements the core CSI services for lifecycle management:
-
-  * **Identity Service**: Used for plugin discovery (`GetPluginInfo`) and health checks (`Probe`).
-  * **Controller Service**: Provides full lifecycle management, including:
-      * `CreateVolume`
-      * `DeleteVolume`
-      * `ControllerExpandVolume`
-  * **Node Service**: Handles volume attachment, mount, and unmount operations.
-  * **Online Volume Expansion**: Supports **resizing volumes** while they are attached and in use by a pod.
-
-### Volume Features
-
-The driver exposes advanced PanFS features through CSI:
-
-  * **Volume Quota Management**: Supports configurable **soft and hard quotas** for PanFS volumes.
-  * **Multiple Volume Layouts**: Provisioning support for various PanFS layouts (e.g., `raid6+`, `raid5+`, `raid10+`).
-  * **Robust Operation**: Includes extensive parameter validation, unit conversion (e.g., GB/bytes), and mapping of PanAPI errors to CSI-compliant error codes.
-  * **Static Provisioning**: A PersistentVolume can name an existing PanFS volume, or a directory inside it.
-  * **Volume Topology**: A new volume gets the `allowedTopologies` of its StorageClass as node affinity, so the pods of a tenant volume run only on nodes of the tenant network.
-
-The driver manages volumes through **PanAPI**, the REST API of the PanFS realm, with a service account token.
 Volume encryption is not supported with PanAPI.
 
-### PanFS mount options
-The PanFS CSI driver supports custom mount options for PanFS volumes. You can specify mount options in the PersistentVolume manifest using the `mountOptions` field. This allows you to customize the mount behavior according to your requirements.
-
-#### Storage class customization (e.g. volume create parameters)
-The PanFS CSI driver supports custom parameters for volume creation in the StorageClass manifest. You can specify parameters such as `storageset`, `layout`, etc., to customize the behavior of the created volumes.
-For the full list of supported parameters, see [PanFS Specific Volume Parameters](./charts/panfs-storageclass/Readme.md#panfs-specific-volume-parameters).
+[volume-parameters]: ./charts/panfs-storageclass/Readme.md#panfs-specific-volume-parameters
 
 ## Compatibility
-
-This matrix defines the supported versions of Kubernetes and the CSI Specification for each PanFS CSI Driver release:
 
 | PanFS CSI Version | Kubernetes Version | CSI Spec Version |
 |:------------------|:-------------------|:-----------------|
@@ -120,52 +94,36 @@ This matrix defines the supported versions of Kubernetes and the CSI Specificati
 
 ### Prerequisites
 
-- Deploy using the kubectl and Helm CLI tools
-- PanFS CSI driver requires the panfs kernel module to be installed and configured on the host nodes
-- Ensure that all required ports are open to allow PanFS to perform mounts (see details in the user guide)
+| Need               | Details                                                                                                                             |
+|:-------------------|:------------------------------------------------------------------------------------------------------------------------------------|
+| Kubernetes         | Version 1.30.1 or later, with cluster-admin rights                                                                                  |
+| Tools              | [kubectl](https://kubernetes.io/docs/tasks/tools/), [Helm 3](https://helm.sh/docs/intro/install/), and `panctl` for the realm steps |
+| `panctl`           | The command-line client of PanAPI. The PanFS realm publishes it                                                                     |
+| Nodes              | A Linux kernel that the PanFS kernel module supports; containerd, CRI-O or Docker                                                   |
+| Network            | The ports that PanFS uses are open between the nodes and the realm (see the PanFS docs)                                             |
+| Container registry | Access to the registry that holds the PanFS DFC (kernel client) images                                                              |
 
+### PanFS Realm Requirements
 
-#### Software Requirements
+The driver talks to the realm through PanAPI over HTTPS (or HTTP, when the address starts with `http://`).
+It does not use SSH.
 
-- **Kubernetes Cluster**: Version 1.30.1+ with cluster-admin privileges
-- **kubectl**: Compatible with your Kubernetes cluster version. See [Kubernetes docs](https://kubernetes.io/docs/tasks/tools/)
-- **Helm**: Version 3. See [Helm docs](https://helm.sh/docs/intro/install/)
-- **panctl**: The command-line client of PanAPI, for the realm steps. The PanFS realm publishes it.
+- **Service account token:** a token of a PanAPI service account. The driver works inside the tenant of the token.
+- **Storage set:** at least one storage set is assigned to the tenant.
+- **Tenant network:** a volume of a tenant is reachable only from the network of that tenant. The
+  [PanFS Tenant operator](./docs/Tenant-Guide.md) attaches the nodes that you label to that network.
+- **Permissions of the token,** all for its own tenant:
 
-#### System Requirements
+| Permission                                       | Used for                                      |
+|:-------------------------------------------------|:----------------------------------------------|
+| Read the tenant and its storage set assignments  | Choosing the storage set of a new volume      |
+| List, read, create, update and delete volumes    | Volume provisioning, expansion and deletion   |
+| List subnets, read the mount recipe of a subnet  | Finding the address that the nodes mount from |
+| List, read, create and delete subnet attachments | Attaching the nodes (tenant operator)         |
 
-- **Linux Kernel**: Compatible with PanFS kernel module (see compatibility matrix below)
-- **Container Runtime**: Docker, containerd, or CRI-O
-- **Network**: Ensure required ports are open for PanFS communication (refer to PanFS documentation)
-
-#### Access Requirements
-
-- **Container Registry Access**: Credentials for pulling/pushing driver images
-- **PanFS Realm Access**: A PanAPI service account token and network connectivity to the PanFS realm
-  (see [PanFS Realm Requirements](#panfs-realm-requirements))
-
-#### PanFS Realm Requirements
-
-The driver talks to the realm through PanAPI. It does not use SSH.
-
-- **PanAPI address**: The CSI controller must reach PanAPI over HTTPS (or HTTP, when the address starts with `http://`).
-- **Service account token**: A token of a PanAPI service account. The driver works inside the tenant of this token.
-- **Storageset**: At least one storageset must be assigned to the tenant.
-- **Token permissions**, all for its own tenant:
-
-| Permission                                      | Used for                                      |
-|:------------------------------------------------|:----------------------------------------------|
-| Read the tenant and its storageset assignments  | Choosing the storageset of a new volume       |
-| List, read, create, update and delete volumes   | Volume provisioning, expansion and deletion   |
-| List subnets, read the mount recipe of a subnet | Finding the address that the nodes mount from |
-
-  When the token may not read the subnets, the volume is still created, and the nodes mount from the host of the PanAPI address.
-- **Tenant network**: A volume of a tenant is reachable only from the network of that tenant.
-  Every worker node must be attached to that network before it mounts a volume.
-  The driver finds the mount address of the network, but it does not attach the nodes.
-  The [PanFS Tenant operator](./charts/panfs-tenant-operator/Readme.md) attaches the nodes that you label for the tenant,
-  and it marks the nodes that are ready; see the [Tenant Guide](./docs/Tenant-Guide.md).
-  It needs these permissions too: list, read, create and delete attachments of a subnet.
+When the token may not read the subnets, the volume is still created, and the nodes mount from the host of the
+PanAPI address.
+The [Overview](./docs/Overview.md) lists the permissions per driver operation.
 
 ### Installation with Helm
 
@@ -301,188 +259,65 @@ and the usual failures.
 
 ## Deploying Workloads
 
-Refer to [Usage-Guide.md](./docs/Usage-Guide.md) for YAML manifests and examples of deploying workloads with the PanFS CSI Driver.
+The [Usage Guide](./docs/Usage-Guide.md) shows how to run workloads with PanFS volumes, with the manifests in
+[examples/k8s](./examples/k8s).
 
----
+## Uninstallation
 
-## CSI Driver Uninstallation
+Remove the parts in the reverse order of the installation. The variables are the ones of the installation guide.
 
-A complete uninstallation ensures that all associated resources—workloads, PersistentVolumes, the StorageClass, driver components, and kernel modules—are cleanly removed from the Kubernetes cluster.
-
-### Identify and Terminate Dependent Workloads
-
-Before deleting the driver, you must ensure no running applications are actively using PanFS volumes.
-
-1.  **Identify all PanFS PersistentVolumes (PVs):**
-    This command lists the names of all PVs provisioned by the PanFS CSI driver.
-
-    ```bash
-    kubectl get pv -o jsonpath='{.items[?(@.spec.csi.driver=="com.vdura.csi.panfs")].metadata.name}'
-    ```
-
-2.  **Delete PVCs and Workloads:**
-    **Manually delete** all **PersistentVolumeClaims (PVCs)** and the **workloads** (Pods, Deployments, StatefulSets) that rely on the identified PVs.
-
-    > ⚠️ **Important:** Deleting the PVCs will trigger the deletion of the associated **PersistentVolumes (PVs)**, which in turn will cause the CSI Controller to delete the corresponding volume data on the backend PanFS storage, based on the `reclaimPolicy` defined in your StorageClass (typically **`Delete`**).
-
-### Remove the StorageClasses, the Tenant Networks and the Operator
-
-Delete every `PanfsStorageClass` and every `PanfsNetwork` while the operator runs, and a `PanfsNetwork` before
-the Secret that it names. The delete of a `PanfsNetwork` waits until the pods have taken the nodes off the tenant
-network: the ready label and the tenant interface are removed, and the nodes are detached from the subnet in the realm.
+> **Warning:** when a claim is deleted, the driver deletes its PanFS volume and the data on it, if the reclaim policy
+> of the StorageClass is `Delete` (the default). Back up the data first.
 
 ```bash
-# Per namespace: the StorageClasses first, then the network, then the Secret with the realm credentials
-kubectl -n <NAMESPACE> delete panfsstorageclass --all
-kubectl -n <NAMESPACE> delete panfsnetwork --all
-kubectl -n <NAMESPACE> delete secret <SECRET_NAME>
+# 1. Find the volumes of the driver. Delete the workloads and the claims that use them.
+kubectl get pv -o jsonpath='{.items[?(@.spec.csi.driver=="com.vdura.csi.panfs")].metadata.name}'
 
-# After the last one: the operator and the two resource definitions
-kubectl delete -f deploy/k8s/tenant-operator/panfs-tenant-operator.yaml
+# 2. Remove the StorageClass and the tenant, while the operator still runs.
+#    The tenant release waits until the nodes are off the tenant network.
+helm uninstall csi-panfs-storage-class --namespace "${TENANT}" --wait
+helm uninstall "${TENANT}-tenant" --namespace "${TENANT}" --wait
+kubectl delete namespace "${TENANT}"
+
+# 3. Remove the operator and its resource definitions (Helm does not delete them)
+helm uninstall panfs-tenant-operator --namespace csi-panfs --wait
+kubectl delete crd panfsnetworks.panfs.vdura.com panfsstorageclasses.panfs.vdura.com
+
+# 4. Remove the driver, the node label that the driver sets, and the namespace
+helm uninstall csi-panfs --namespace csi-panfs --wait
+kubectl label nodes --all node.kubernetes.io/csi-driver.panfs.ready-
+kubectl delete namespace csi-panfs
 ```
 
-With Helm, uninstall the StorageClass releases and the tenant releases first, then the operator release, and delete
-the resource definitions, which Helm does not remove:
-`kubectl delete crd panfsnetworks.panfs.vdura.com panfsstorageclasses.panfs.vdura.com`.
+You can then remove KMM and cert-manager, if nothing else uses them. The realm tenant, its subnet and the service
+account stay on the realm; remove them with `panctl` when you no longer need them.
+For an installation from plain manifests, delete the objects with the same manifests; see
+[deploy/k8s/Readme.md](./deploy/k8s/Readme.md).
 
-A StorageClass that was created without the operator, from a plain manifest of an earlier version, is deleted
-with that manifest: `kubectl delete -f <your-storage-class-manifest>.yaml`.
+## Development
 
-### Uninstall CSI Driver Components and KMM Module
+[CONTRIBUTING.md](./CONTRIBUTING.md) describes how to build and test a change.
 
-Use the original deployment manifest to remove the Controller, Node DaemonSet, KMM Module, and all associated RBAC and custom resources.
+**Go API documentation.** Browse the documentation of the Go packages with
+[pkgsite](https://pkg.go.dev/golang.org/x/pkgsite/cmd/pkgsite):
 
 ```bash
-# Delete the CSI driver Deployment, DaemonSet, CSIDriver object, and KMM Module.
-# Replace 'panfs-csi-driver.yaml' with the actual file name you used.
-kubectl delete -f panfs-csi-driver.yaml
+go install golang.org/x/pkgsite/cmd/pkgsite@latest
+pkgsite -open .
 ```
 
-**Remove Node Labels:**
-
-The KMM deployment sets labels on worker nodes. These labels must be removed to signal a complete cleanup.
+**CSI sanity tests.** [csi-sanity](https://github.com/kubernetes-csi/csi-test/tree/master/cmd/csi-sanity) checks the
+controller and node services against the CSI specification. `tests/csi_sanity/docker-compose.yaml` starts the plugin
+containers and runs the suite. Set `CSI_IMAGE` (the driver image) and `CSI_TEST_IMAGE` (built from
+`tests/csi_sanity/Dockerfile`); the Secret and the parameters of the test are in `tests/csi_sanity/secrets.yaml` and
+`tests/csi_sanity/parameters.yaml`.
 
 ```bash
-# Removes the panfs readiness label from all nodes.
-kubectl label node -l node-role.kubernetes.io/worker= node.kubernetes.io/csi-driver.panfs.ready- --overwrite
+export CSI_IMAGE=<REGISTRY>/panfs-csi-driver:<TAG>
+export CSI_TEST_IMAGE=<REGISTRY>/panfs-csi-sanity:<TAG>
+docker compose -f tests/csi_sanity/docker-compose.yaml up --build
 ```
 
-**Verify Label Removal:**
-
-Ensure no nodes still have the `node.kubernetes.io/csi-driver.panfs.ready` label set. The count should be **0**.
-
-```bash
-kubectl get nodes --show-labels | grep node.kubernetes.io/csi-driver.panfs.ready | wc -l
-0
-```
-
-### Clean Up Cluster Resources
-
-Remove the namespace and any labels or secrets created during the prerequisite steps.
-
-1.  **Remove the CSI Driver Namespace:**
-
-    ```bash
-    kubectl delete namespace csi-panfs
-    ```
-
-2.  **Remove Registry Secret (if it was created in a separate namespace):**
-    If you created the private registry secret in a different namespace, delete it now.
-
-    ```bash
-    kubectl delete secret <your-secret-name> --namespace=<your-namespace>
-    ```
-
-### Remove Dependencies (Optional)
-
-If the cluster was solely dedicated to running the PanFS CSI driver, you may optionally uninstall the dependencies that were installed as prerequisites.
-
-  * **Uninstall KMM (Kernel Module Manager)**: Refer to the [KMM documentation](https://kmm.sigs.k8s.io/documentation/install/).
-  * **Uninstall cert-manager**: Refer to the [cert-manager documentation](https://cert-manager.io/docs/installation/).
-
----
-
-## API Documentation
-
-You can generate and view Go API documentation for this project using the [pkgsite](https://pkg.go.dev/golang.org/x/pkgsite/cmd/pkgsite) tool.
-
-### How to Use pkgsite
-
-1. Install pkgsite:
-  ```bash
-  go install golang.org/x/pkgsite/cmd/pkgsite@latest
-  ```
-
-2. Run pkgsite in the project root:
-  ```bash
-  pkgsite -open .
-  ```
-
-3. Your browser will open automatically; otherwise, navigate to [http://localhost:8080](http://localhost:8080) to view the generated documentation for all Go packages in the repository.
-
-This will provide a browsable interface for all exported types, functions, and documentation comments in your codebase.
-
-## Testing
-
-### Kubernetes CSI Sanity tests
-
-The PanFS CSI driver includes a ready-to-use Docker Compose setup for running CSI Sanity tests, located in `tests/csi_sanity/docker-compose.yaml`.
-
-#### Running CSI Sanity Tests with Docker Compose
-
-1. Build the CSI driver and sanity test images:
-   - Set the environment variables `CSI_IMAGE` (your built PanFS CSI driver image) and `CSI_TEST_IMAGE` (the prebuilt test image, see `tests/csi_sanity/Dockerfile`).
-   - Example:
-     ```bash
-     export CSI_IMAGE=your-registry/panfs-csi-driver:latest
-     export CSI_TEST_IMAGE=your-registry/panfs-csi-sanity:latest
-     docker compose -f tests/csi_sanity/docker-compose.yaml up --build
-     ```
-
-2. The compose file will start controller and node plugin containers, then run the sanity test suite in a dedicated container. Results will be shown in the output.
-
-3. You can customize secrets and test parameters by editing `tests/csi_sanity/secrets.yaml` and environment variables in the compose file.
-
-#### Notes
-
-- The sanity test container uses the `csi-sanity` tool and runs tests against the controller and node endpoints exposed by the plugin containers.
-- Healthchecks ensure the plugins are ready before tests start.
-- You can inspect logs for detailed test output and troubleshooting.
-- For more details on CSI Sanity, see the [CSI Sanity documentation](https://github.com/kubernetes-csi/csi-test/tree/master/cmd/csi-sanity).
-
-### Kubernetes CSI E2E tests
-
-End-to-end (E2E) tests validate the PanFS CSI driver in a real Kubernetes cluster, covering full volume lifecycle operations, dynamic provisioning, expansion, and workload integration.
-
-#### Provided E2E Test Setup
-
-- All manifests and configuration are in `tests/e2e/`:
-  - `e2e-runner.yaml`: Deploys Namespace, ServiceAccount, RBAC, ConfigMap, and a CronJob to run E2E tests.
-  - `test-driver.yaml`: CSI test driver configuration (capabilities, access modes, stress/performance options).
-  - `test-sc.yaml`: StorageClass definition for E2E tests.
-
-#### Running E2E Tests
-
-1. Deploy the E2E test environment:
-  ```bash
-  kubectl apply -f tests/e2e/e2e-runner.yaml
-  ```
-  This creates the namespace, RBAC, config, and a CronJob that runs daily at 2:00 AM.
-
-2. To run the E2E test job immediately:
-  ```bash
-  kubectl create job --from=cronjob/tests -n e2e tests-manual
-  ```
-
-3. You can customize the test driver and StorageClass by editing `test-driver.yaml` and `test-sc.yaml` in the `tests/e2e/` folder. The ConfigMap in `e2e-runner.yaml` references these files.
-
-4. Review job logs for test results and troubleshooting:
-  ```bash
-  kubectl logs job/tests-manual -n e2e
-  ```
-
-#### Notes
-
-- E2E tests require a working Kubernetes cluster and sufficient permissions.
-- The CronJob uses a prebuilt test image and runs tests with the configuration from the ConfigMap.
-- For more details, see `tests/e2e/Readme.md` in this repository.
+**Kubernetes end-to-end tests.** `tests/e2e/test-driver.yaml` describes the driver to the external storage tests of
+Kubernetes (`e2e.test --storage.testdriver=tests/e2e/test-driver.yaml`), and `tests/e2e/test-sc.yaml` is the
+StorageClass that the tests use.
