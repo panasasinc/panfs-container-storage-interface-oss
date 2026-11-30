@@ -41,17 +41,8 @@ For more details on specific topics, refer to the following documents:
     * [System Requirements](#system-requirements)
     * [Access Requirements](#access-requirements)
     * [PanFS Realm Requirements](#panfs-realm-requirements)
-  * [CSI Driver Installation - Quick Start](#csi-driver-installation---quick-start)
-    * [1. Ensure dependencies are installed](#1-ensure-dependencies-are-installed)
-    * [2. Deploy CSI driver with KMM Module](#2-deploy-csi-driver-with-kmm-module)
-      * [2.1 Prerequisites](#21-prerequisites)
-      * [2.2 Configure and Deploy](#22-configure-and-deploy)
-    * [3. Install the PanFS Tenant operator](#3-install-the-panfs-tenant-operator)
-    * [4. Put the nodes on the tenant network](#4-put-the-nodes-on-the-tenant-network)
-      * [4.1 Set up the tenant](#41-set-up-the-tenant)
-      * [4.2 Check the result](#42-check-the-result)
-    * [5. Create the StorageClass](#5-create-the-storageclass)
-      * [With Helm](#with-helm)
+  * [Installation with Helm](#installation-with-helm)
+  * [Other ways to install](#other-ways-to-install)
 * [Deploying Workloads](#deploying-workloads)
 * [CSI Driver Uninstallation](#csi-driver-uninstallation)
 * [API Documentation](#api-documentation)
@@ -129,7 +120,7 @@ This matrix defines the supported versions of Kubernetes and the CSI Specificati
 
 ### Prerequisites
 
-- Deploy using the kubectl CLI tool
+- Deploy using the kubectl and Helm CLI tools
 - PanFS CSI driver requires the panfs kernel module to be installed and configured on the host nodes
 - Ensure that all required ports are open to allow PanFS to perform mounts (see details in the user guide)
 
@@ -138,6 +129,8 @@ This matrix defines the supported versions of Kubernetes and the CSI Specificati
 
 - **Kubernetes Cluster**: Version 1.30.1+ with cluster-admin privileges
 - **kubectl**: Compatible with your Kubernetes cluster version. See [Kubernetes docs](https://kubernetes.io/docs/tasks/tools/)
+- **Helm**: Version 3. See [Helm docs](https://helm.sh/docs/intro/install/)
+- **panctl**: The command-line client of PanAPI, for the realm steps. The PanFS realm publishes it.
 
 #### System Requirements
 
@@ -171,305 +164,140 @@ The driver talks to the realm through PanAPI. It does not use SSH.
   Every worker node must be attached to that network before it mounts a volume.
   The driver finds the mount address of the network, but it does not attach the nodes.
   The [PanFS Tenant operator](./charts/panfs-tenant-operator/Readme.md) attaches the nodes that you label for the tenant,
-  and it marks the nodes that are ready; see [Tenant network](#4-put-the-nodes-on-the-tenant-network).
+  and it marks the nodes that are ready; see the [Tenant Guide](./docs/Tenant-Guide.md).
   It needs these permissions too: list, read, create and delete attachments of a subnet.
 
-### CSI Driver Installation - Quick Start
+### Installation with Helm
 
-For experienced users who want to deploy quickly, here's the essential command sequence:
+This guide goes from an empty cluster to a pod that writes to a PanFS volume of a new tenant.
+It sets up the realm side with `panctl` and the cluster side with Helm, from the root of this repository.
 
-#### 1. Ensure dependencies are installed
-
-Ensure the following Kubernetes ecosystem tools are installed in your cluster:
-
-  * **cert-manager**: Follow the [installation guide](https://cert-manager.io/docs/installation/).
-  * **KMM (Kernel Module Manager)**: Follow the [installation guide](https://kmm.sigs.k8s.io/documentation/install/).
-
----
-
-#### 2. Deploy CSI driver with KMM Module
-
-Create the namespace, configure registry credentials, and deploy the driver using the Kubernetes manifest file.
-
-##### 2.1 Prerequisites
-```bash
-# Create PanFS CSI Driver namespace
-kubectl create namespace csi-panfs
-
-# Configure secret for Private Registry with PanFS DFC KMM images
-# REPLACE placeholders with your actual registry settings:
-kubectl create secret docker-registry <your-secret-name> \
-  --docker-server=<your-registry-server> \
-  --docker-username=<your-username> \
-  --docker-password=<your-password> \
-  --docker-email=<your-email> \
-  --namespace=csi-panfs
-```
-
-##### 2.2 Configure and Deploy
-
-This will deploy CSI driver components and the KMM module.
-
-Please update the settings in [deploy/k8s/csi-driver/template-csi-panfs.yaml](deploy/k8s/csi-driver/template-csi-panfs.yaml) according to your cluster specification and available image tags in your private registry:
-
-Edit the deployment manifest at [deploy/k8s/csi-driver/template-csi-panfs.yaml](deploy/k8s/csi-driver/template-csi-panfs.yaml) to configure essential settings:
-
-  * `<IMAGE_PULL_SECRET_NAME>`: The name of the secret created above.
-  * `<PANFS_DFC_KMM_PRIVATE_REGISTRY>`: The URL of your private registry hosting the DFC/KMM images.
-  * `<DFC_RELEASE_VERSION>`: The specific version tag of the DFC release you are deploying.
-
-> **Note:** Review other settings relevant to your Kubernetes infrastructure, such as:
-> - `replicas`
-> - `tolerations`
-> - `nodeSelector`
-> - etc.
-
-Once configured, deploy the driver and KMM module:
+`panctl` is the command-line client of PanAPI. The PanFS realm publishes it: download it from your realm.
+The realm steps (3 to 6) need the platform administrator of the realm.
 
 ```bash
-kubectl apply -f deploy/k8s/csi-driver/template-csi-panfs.yaml
+# Variables used below
+REALM=<REALM_API>       # PanAPI address of the realm
+TENANT=acmecsi          # name of the realm tenant, and the Kubernetes namespace of the tenant
+
+# 0. Install cert-manager and the KMM engine (the PanFS kernel module of the DFC is loaded through KMM)
+helm repo add jetstack https://charts.jetstack.io --force-update
+helm upgrade --install cert-manager jetstack/cert-manager \
+  --namespace cert-manager --create-namespace --version v1.18.2 --set crds.enabled=true --wait
+kubectl apply -k https://github.com/kubernetes-sigs/kernel-module-management/config/default
+
+# 1. Create the namespace of the driver, the Secret to pull the DFC images, and deploy the CSI driver
+kubectl create namespace csi-panfs --dry-run=client -o yaml | kubectl apply -f -
+kubectl create secret docker-registry <PULL_SECRET_NAME> \
+  --docker-server=<REGISTRY> --docker-username=<REGISTRY_USER> --docker-password="${REGISTRY_PASSWORD}" \
+  --namespace=csi-panfs --dry-run=client -o yaml | kubectl apply -f -
+helm upgrade --install csi-panfs charts/panfs-csi-driver \
+  --namespace csi-panfs --wait \
+  --set dfc.version=<DFC_VERSION> \
+  --set dfc.privateRegistry=<DFC_REGISTRY> \
+  --set 'imagePullSecrets[0]=<PULL_SECRET_NAME>'
+
+# 2. Deploy the PanFS Tenant operator (it serves PanfsNetwork and PanfsStorageClass)
+helm upgrade --install panfs-tenant-operator charts/panfs-tenant-operator --namespace csi-panfs --wait
+
+# 3. Log in to the realm as the platform administrator (panctl asks for the password, or reads PANCTL_PASSWORD)
+panctl auth login "${REALM}" --username=platform/admin
+
+# 4. Create the realm tenant, give it storage, and create its subnet
+panctl tenants create --name="${TENANT}" --display-name="${TENANT}" --email=<TENANT_ADMIN_EMAIL>
+panctl tenants assign-storagesets --tenant="${TENANT}" --storageset-id=1 --quota=100GB
+panctl subnets create --tenant="${TENANT}" --name="subnet-${TENANT}" \
+  --cidr=192.168.0.0/16 --gateway=192.168.0.1 --segment-id=<VNI>
+panctl tenants get "${TENANT}" -o jsonpath='{.tenant.status}' --wait-for=active --wait-timeout=600
+
+# 5. Create the service account of the CSI driver in the tenant, with the role csi-driver
+panctl service-accounts create --as-tenant-admin="${TENANT}" --name=csi-driver --display-name="PanFS CSI Driver"
+panctl service-accounts set-roles --service-account=csi-driver --as-tenant-admin="${TENANT}" \
+  --roles=csi-driver --yes
+
+# 6. Issue a token for the service account, valid for 30 days
+REALM_TOKEN=$(panctl service-accounts tokens create --service-account=csi-driver --as-tenant-admin="${TENANT}" \
+  --name=csi-driver-30d --expires-in-days=30 -o jsonpath='{.token}')
+
+# 7. Deploy the tenant: the Secret with the realm connection and the PanfsNetwork, for the labelled nodes.
+#    realm.insecureSkipTLSVerify=true is for test realms only; see the note below for the normal way.
+kubectl label nodes <NODE_1> <NODE_2> panfs.vdura.com/tenant="${TENANT}"
+helm upgrade --install "${TENANT}-tenant" charts/panfs-tenant \
+  --namespace "${TENANT}" --create-namespace \
+  --set realm.api="${REALM}" --set realm.insecureSkipTLSVerify=true \
+  --set realm.token="${REALM_TOKEN}" \
+  --set "nodeSelector.panfs\.vdura\.com/tenant=${TENANT}" --wait
+kubectl -n "${TENANT}" wait panfsnetwork/"${TENANT}-tenant" --for=jsonpath='{.status.phase}'=Ready --timeout=5m
+kubectl -n "${TENANT}" get panfsnetwork
+
+# 8. Create the StorageClass with a PanfsStorageClass. The name of the release is the name of the StorageClass.
+#    It uses the Secret of the PanfsNetwork in the same namespace.
+helm upgrade --install csi-panfs-storage-class charts/panfs-storageclass \
+  --namespace "${TENANT}" --set default=false --wait
+kubectl get storageclass csi-panfs-storage-class
+
+# 9. Run a demo workload in the default namespace: a claim of csi-panfs-storage-class and a pod that mounts it
+kubectl apply -f examples/k8s/dynamic-provisioning/single-pod.yaml
+kubectl wait pod/single-pod --for=condition=Ready --timeout=5m
+kubectl get pvc,pod -o wide
+kubectl exec single-pod -- sh -c 'echo hello > /data-1/f && cat /data-1/f'
 ```
 
-The expected output will look like:
-```bash
-poddisruptionbudget.policy/csi-panfs-controller-pdb created
-serviceaccount/csi-panfs-controller created
-serviceaccount/csi-panfs-node created
-clusterrole.rbac.authorization.k8s.io/csi-panfs-controller-provisioner created
-clusterrole.rbac.authorization.k8s.io/csi-panfs-controller-attacher created
-clusterrole.rbac.authorization.k8s.io/csi-panfs-controller-resizer created
-clusterrole.rbac.authorization.k8s.io/csi-panfs-node created
-clusterrolebinding.rbac.authorization.k8s.io/csi-panfs-controller-provisioner-rolebinding created
-clusterrolebinding.rbac.authorization.k8s.io/csi-panfs-controller-attacher-rolebinding created
-clusterrolebinding.rbac.authorization.k8s.io/csi-panfs-controller-resizer-rolebinding created
-clusterrolebinding.rbac.authorization.k8s.io/csi-panfs-node-rolebinding created
-role.rbac.authorization.k8s.io/csi-panfs-controller-provisioner created
-role.rbac.authorization.k8s.io/csi-panfs-controller-attacher created
-rolebinding.rbac.authorization.k8s.io/csi-panfs-controller-provisioner-rolebinding created
-rolebinding.rbac.authorization.k8s.io/csi-panfs-controller-attacher-rolebinding created
-daemonset.apps/csi-panfs-node created
-deployment.apps/csi-panfs-controller created
-csidriver.storage.k8s.io/com.vdura.csi.panfs created
-module.kmm.sigs.x-k8s.io/panfs created
-```
+The placeholders:
 
-**Validate Deployment**:
+| Placeholder            | Value                                                                           |
+|:-----------------------|:--------------------------------------------------------------------------------|
+| `<REALM_API>`          | PanAPI address of the realm: a host name, or a full `https://` or `http://` URL |
+| `<REGISTRY>`           | Container registry that holds the DFC images                                    |
+| `<REGISTRY_USER>`      | User of that registry; put its password in `REGISTRY_PASSWORD`                  |
+| `<PULL_SECRET_NAME>`   | Name of the Secret that pulls the DFC images                                    |
+| `<DFC_REGISTRY>`       | Registry path of the DFC images, for example `<REGISTRY>/<PROJECT>`             |
+| `<DFC_VERSION>`        | DFC release version                                                             |
+| `<TENANT_ADMIN_EMAIL>` | Contact email address of the tenant                                             |
+| `<VNI>`                | Network segment of the tenant subnet: a VXLAN VNI or a VLAN ID                  |
+| `<NODE_1> <NODE_2>`    | Worker nodes that mount volumes of the tenant                                   |
 
-Check the status of the deployed components:
+Notes on the steps:
 
-  * **CSI Driver Registration**:
-    ```bash
-    kubectl get csidrivers | grep panfs
-    ```
-  * **Controller Deployment**: (Should show **`READY`** equal to **`UP-TO-DATE`**)
-    ```bash
-    kubectl get deployment csi-panfs-controller -n csi-panfs
-    ```
-  * **Node DaemonSet**: (Should show **`READY`** equal to **`DESIRED`**)
-    ```bash
-    kubectl get daemonset csi-panfs-node -n csi-panfs
-    ```
-  * **KMM Module Status**:
-    ```bash
-    kubectl get module panfs -n csi-panfs -o yaml | sed -n '/status:$/,/^$/p'
-    ```
+- **Step 4:** `--storageset-id`, `--quota`, `--cidr` and `--gateway` are examples. Use the values of your realm.
+- **Step 7, Pod Security:** the node pods of the tenant network need the Pod Security level `privileged`.
+  On a cluster that enforces Pod Security, label the namespace before the install:
+  `kubectl label namespace "${TENANT}" pod-security.kubernetes.io/enforce=privileged`.
+- **Step 7, TLS:** the normal way is to verify the realm certificate. Leave out `realm.insecureSkipTLSVerify` when
+  the cluster trusts the certificate, or add `--set-file realm.caCert=<CA_CERT_FILE>` for a certificate that a private
+  CA signed. With `realm.insecureSkipTLSVerify=true` the connection is still encrypted, but the identity of the realm
+  is not checked: a host that poses as the realm can read the token. See
+  [Realm with a certificate that the cluster does not trust](./charts/panfs-tenant/Readme.md#realm-with-a-certificate-that-the-cluster-does-not-trust).
+- **Step 7, token out of the Helm values:** Helm stores the values of a release in the cluster. To keep the token
+  out of them, create the Secret yourself and name it with `existingSecret`:
 
----
+  ```bash
+  kubectl create namespace "${TENANT}" --dry-run=client -o yaml | kubectl apply -f -
+  kubectl -n "${TENANT}" create secret generic "${TENANT}-realm" \
+    --from-literal=api="${REALM}" --from-literal=token="${REALM_TOKEN}"
+  helm upgrade --install "${TENANT}-tenant" charts/panfs-tenant \
+    --namespace "${TENANT}" \
+    --set existingSecret="${TENANT}-realm" \
+    --set "nodeSelector.panfs\.vdura\.com/tenant=${TENANT}" --wait
+  ```
 
-#### 3. Install the PanFS Tenant operator
+  Add the key `ca_cert` with the PEM certificate of the CA, or the key `insecure_skip_tls_verify` with the value
+  `"true"` for a test realm, as the TLS note above describes.
+- **Step 6, token lifetime:** the token expires after 30 days. Issue a new token before then and update the Secret.
 
-The PanFS Tenant operator runs once per cluster, in the namespace of the driver. It serves two small resources:
+If the phase of the `PanfsNetwork` or the `PanfsStorageClass` does not become `Ready`, its status and its events say
+why: `kubectl -n "${TENANT}" describe panfsnetwork` or `kubectl -n "${TENANT}" describe panfsstorageclass`.
+The [Tenant Guide](./docs/Tenant-Guide.md) and the [StorageClass Guide](./docs/StorageClass-Guide.md) explain the checks
+and the usual failures.
 
-| Resource            | What the operator does for it                                                 |
-|:--------------------|:------------------------------------------------------------------------------|
-| `PanfsNetwork`      | Puts the nodes that you choose on the network of a tenant (step 4)            |
-| `PanfsStorageClass` | Creates a StorageClass of the driver and gives the driver its Secret (step 5) |
+### Other ways to install
 
-```bash
-kubectl apply --server-side -f deploy/k8s/tenant-operator/panfs-tenant-operator.yaml
-kubectl -n csi-panfs rollout status deployment/panfs-tenant-operator
-```
-
----
-
-#### 4. Put the nodes on the tenant network
-
-Skip this step when the worker nodes already reach the mount address of the realm without a tenant network.
-
-A volume of a tenant is reachable only from the network of that tenant.
-The operator puts the nodes that you choose on that network, and it marks the nodes that are ready.
-For each tenant you create one small resource, a `PanfsNetwork`, that names the Secret with the PanAPI address
-and the token of the tenant. You do not name the tenant: the operator reads it from the token.
-
-Two node labels are involved:
-
-| Label                                        | Who sets it        | Meaning                                      |
-|:---------------------------------------------|:-------------------|:---------------------------------------------|
-| A label of your choice                       | You                | The node is meant for this tenant            |
-| `panfs.vdura.com/tenant-network=<namespace>` | Tenant network pod | The network of the tenant works on this node |
-
-##### 4.1 Set up the tenant
-
-```bash
-# The namespace of the tenant. The tenant network pods need the Pod Security level privileged there.
-kubectl create namespace <TENANT_NAMESPACE>
-kubectl label namespace <TENANT_NAMESPACE> pod-security.kubernetes.io/enforce=privileged
-
-# The Secret with the PanAPI address and the service account token of the tenant
-kubectl -n <TENANT_NAMESPACE> create secret generic <SECRET_NAME> \
-    --from-literal=api=<REALM_API> \
-    --from-literal=token=<REALM_TOKEN>
-
-# Label the nodes of the tenant, with a label of your choice.
-# Without a node selector in the next step, all nodes of the cluster are used, the control plane nodes included.
-kubectl label node <NODE_NAME> <LABEL_KEY>=<LABEL_VALUE>
-
-# Ask for the tenant network. In deploy/k8s/tenant-operator/template-panfsnetwork.yaml, replace <NAME>,
-# <TENANT_NAMESPACE>, <SECRET_NAME>, <LABEL_KEY> and <LABEL_VALUE> first.
-kubectl apply -f deploy/k8s/tenant-operator/template-panfsnetwork.yaml
-```
-
-  * `<REALM_API>`: The PanAPI address of the PanFS realm: a host name (HTTPS is used) or a full `https://` or `http://` URL
-    (e.g., `panfs.example.com`).
-  * `<REALM_TOKEN>`: The PanAPI service account token. See [PanFS Realm Requirements](#panfs-realm-requirements) for its permissions.
-
-If the realm certificate is signed by a private CA, add the key `ca_cert` with the PEM certificate of that CA to the Secret.
-Without it, the driver uses the system trust store. For a self-signed certificate, `ca_cert` is that certificate itself.
-If the certificate cannot be verified at all, for example a self-signed certificate that does not name the realm address,
-add the key `insecure_skip_tls_verify` with the value `"true"`. The driver then does not verify the realm certificate,
-so a host that poses as the realm can read the token. Use it for test realms only.
-
-##### 4.2 Check the result
-
-```bash
-kubectl get panfsnetworks -A
-kubectl -n <TENANT_NAMESPACE> describe panfsnetwork <NAME>
-```
-
-```text
-NAMESPACE   NAME           TENANT   NODES   READY   PHASE   AGE
-acme        acme-network   acme     3       3       Ready   1m
-```
-
-The phase must become `Ready`. The status lists every node with its state and its address on the tenant network,
-and the events say what happened on each node. A ready node has the label
-`panfs.vdura.com/tenant-network=<TENANT_NAMESPACE>`: the value is the namespace of the `PanfsNetwork`.
-
----
-
-#### 5. Create the StorageClass
-
-A StorageClass of the driver is a `PanfsStorageClass` resource. The operator creates the StorageClass with the name
-of the resource. It fills in the provisioner and the references to the realm Secret, and it lets the CSI controller
-read the Secret.
-
-**With a tenant network**, create the resource in the namespace of the `PanfsNetwork`. Only a name is required:
-the operator finds the `PanfsNetwork` of the namespace and uses its Secret.
-
-```bash
-# In deploy/k8s/storage-class/template-panfsstorageclass.yaml, replace <STORAGE_CLASS_NAME> and <NAMESPACE>
-# first, and remove the optional fields that you do not need.
-kubectl apply -f deploy/k8s/storage-class/template-panfsstorageclass.yaml
-```
-
-Every volume of this StorageClass is bound to the nodes where the tenant network works, so Kubernetes places
-every pod that uses the volume on a ready node. A workload needs no node selector.
-
-**Without a tenant network**, create a namespace and a Secret as in step 4.1, without the `PanfsNetwork`.
-In the template, also remove the `#` before `realmSecretName` and replace `<SECRET_NAME>`.
-The volumes are then not bound to nodes.
-
-In both cases:
-
-  * To choose the storageset of new volumes, remove the `#` before `panfs.csi.vdura.com/storageset` in the template
-    and replace `<STORAGESET>` with its id or its name. Without the line, the first storageset that is assigned
-    to the tenant is used.
-  * To make the StorageClass the default one of the cluster, set `default: true` in the template.
-
-**Validate StorageClass**:
-
-```bash
-kubectl get panfsstorageclasses -A
-kubectl get sc <STORAGE_CLASS_NAME>
-```
-Expected output:
-```
-NAMESPACE   NAME                      STORAGECLASS              PANFSNETWORK   PHASE   AGE
-acme        csi-panfs-storage-class   csi-panfs-storage-class   acme           Ready   1m
-
-NAME                      PROVISIONER           RECLAIMPOLICY   VOLUMEBINDINGMODE   ALLOWVOLUMEEXPANSION   AGE
-csi-panfs-storage-class   com.vdura.csi.panfs   Delete          Immediate           true                   1m
-```
-
-If the phase is not `Ready`, the status and the events of the resource say why:
-`kubectl -n <NAMESPACE> describe panfsstorageclass <STORAGE_CLASS_NAME>`.
-The fields and the status are described in the
-[documentation of the operator](./charts/panfs-tenant-operator/Readme.md#panfsstorageclass).
-
-> **Note:** a StorageClass that you write yourself with `allowedTopologies` on the ready label must have
-> `volumeBindingMode: Immediate`. With `WaitForFirstConsumer` no volume is provisioned.
-
-> **Note:** up to version 1.2.6 a StorageClass was a plain manifest or a release of the chart `csi-panfs-storageclass`,
-> without an operator. Such a StorageClass keeps working; see
-> [Moving a StorageClass of the old StorageClass chart](./charts/panfs-tenant-operator/Readme.md#moving-a-storageclass-of-the-old-storageclass-chart).
-
-##### With Helm
-
-Three charts do steps 3 to 5: the [operator chart](./charts/panfs-tenant-operator/Readme.md), installed once;
-the [tenant chart](./charts/panfs-tenant/Readme.md), one release per tenant, which creates the Secret and the `PanfsNetwork`;
-and the [StorageClass chart](./charts/panfs-storageclass/Readme.md), one release per StorageClass.
-The tenant chart and the StorageClass chart check first that the operator is installed. The StorageClass chart
-also checks its namespace: the `PanfsNetwork` must be `Ready`, and its Secret must exist.
-The name of a StorageClass release is the name of the StorageClass.
-
-```bash
-helm upgrade --install panfs-tenant-operator charts/panfs-tenant-operator \
-    --namespace csi-panfs
-
-helm upgrade --install <TENANT_NAMESPACE> charts/panfs-tenant \
-    --namespace <TENANT_NAMESPACE> \
-    --create-namespace \
-    --set realm.api=<PANAPI_ADDRESS> \
-    --set realm.token=<TOKEN> \
-    --set nodeSelector.<LABEL_KEY>=<LABEL_VALUE>
-
-# The StorageClass chart installs only when the tenant network is Ready
-kubectl -n <TENANT_NAMESPACE> wait panfsnetwork/<TENANT_NAMESPACE> \
-    --for=jsonpath='{.status.phase}'=Ready --timeout=5m
-
-helm upgrade --install <STORAGE_CLASS_NAME> charts/panfs-storageclass \
-    --namespace <TENANT_NAMESPACE>
-
-# Optional: let Helm check that the StorageClass is in place
-helm test <STORAGE_CLASS_NAME> --namespace <TENANT_NAMESPACE>
-```
-
-With an `https://` address, the operator and the node pods check the certificate of the realm. For a certificate
-that is signed by a private CA, add `--set-file realm.caCert=ca.pem`. For a realm whose certificate cannot be
-verified at all, for example because it has no subject alternative name, the `PanfsNetwork` shows the phase `Error`
-with the reason and a hint. Switch the check off then:
-
-```bash
-helm upgrade --install <TENANT_NAMESPACE> charts/panfs-tenant \
-    --namespace <TENANT_NAMESPACE> \
-    --create-namespace \
-    --set realm.api=https://<PANAPI_ADDRESS> \
-    --set realm.token=<TOKEN> \
-    --set realm.insecureSkipTLSVerify=true \
-    --set nodeSelector.<LABEL_KEY>=<LABEL_VALUE>
-```
-
-> **Note:** with `realm.insecureSkipTLSVerify=true` the connection is still encrypted, but the identity of the realm
-> is not checked: a host on the network that poses as the realm can read the token. Use it when the network
-> between the cluster and the realm is trusted; see
-> [Realm with a certificate that the cluster does not trust](./charts/panfs-tenant/Readme.md#realm-with-a-certificate-that-the-cluster-does-not-trust).
-
-Without a tenant network, leave out the tenant chart, create the Secret yourself, and name it:
-`--set realmSecretName=<SECRET_NAME>`; see
-[Realm without a tenant network](./charts/panfs-storageclass/Readme.md#realm-without-a-tenant-network).
-
-The requirements (Calico setting, namespace, token permissions), the VXLAN and VLAN segment types, the status
-and the events are described in the [operator documentation](./charts/panfs-tenant-operator/Readme.md).
+- **Plain manifests instead of Helm:** see [deploy/k8s/Readme.md](./deploy/k8s/Readme.md).
+- **All values of the charts:** see the readmes of the [driver chart](./charts/panfs-csi-driver/Readme.md),
+  the [operator chart](./charts/panfs-tenant-operator/Readme.md), the [tenant chart](./charts/panfs-tenant/Readme.md)
+  and the [StorageClass chart](./charts/panfs-storageclass/Readme.md).
+- **A realm without a tenant network:** leave out the tenant chart and name your own Secret in the StorageClass chart;
+  see [Realm without a tenant network](./charts/panfs-storageclass/Readme.md#realm-without-a-tenant-network).
 
 ## Deploying Workloads
 
