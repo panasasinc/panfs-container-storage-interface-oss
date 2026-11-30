@@ -197,10 +197,13 @@ With `Retain`, deleting the claim and the PersistentVolume does not delete the v
 
 ## Troubleshooting
 
-| Symptom                                             | Cause                                                              | Fix                                                                                              |
-|:----------------------------------------------------|:-------------------------------------------------------------------|:-------------------------------------------------------------------------------------------------|
-| The claim stays `Pending`                           | wrong `storageClassName`, or the driver cannot create the volume   | `kubectl -n <APP_NAMESPACE> describe pvc <CLAIM>`; see the [StorageClass Guide](StorageClass.md) |
-| The pod stays `Pending`                             | no node has the ready label of the tenant or of the driver         | `kubectl -n <APP_NAMESPACE> describe pod <POD>`; see the [StorageClass Guide](StorageClass.md)   |
-| The pod stays `ContainerCreating` with mount errors | the node cannot reach the realm, or the PanFS module is not loaded | see [Troubleshooting](Troubleshooting.md) and [KMM](KMM.md)                                      |
-| `Permission denied` inside the container            | owner and permissions of the volume                                | set `fsGroup` in the pod, or the owner parameters of the StorageClass                            |
-| A static volume does not mount                      | wrong `volumeHandle`, or a Secret the node cannot use              | use the volume name, not its id; check the Secret reference                                      |
+Start with `kubectl -n <APP_NAMESPACE> describe pvc,pod`. The events point to one of these sections:
+
+| Symptom                                                                        | Go to                                                              |
+|:-------------------------------------------------------------------------------|:-------------------------------------------------------------------|
+| The claim stays `Pending`                                                      | [Claim stays Pending](./Troubleshooting.md#claim-stays-pending)    |
+| The pod stays `Pending` with `volume node affinity conflict`                   | [The pod does not start](./StorageClass.md#the-pod-does-not-start) |
+| The pod stays `ContainerCreating`, or `Permission denied` inside the container | [Pod mount fails](./Troubleshooting.md#pod-mount-fails)            |
+
+A static volume that does not mount usually has a wrong `volumeHandle` (use the volume name, not its id), or a
+Secret reference that the node cannot use.

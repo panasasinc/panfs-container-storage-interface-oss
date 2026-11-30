@@ -35,17 +35,9 @@ see the [Tenant Guide](../../docs/Tenant.md) and the [StorageClass Guide](../../
 
 ## Install
 
-```bash
-kubectl create namespace csi-panfs --dry-run=client -o yaml | kubectl apply -f -
-kubectl create secret docker-registry <PULL_SECRET_NAME> --namespace csi-panfs \
-  --docker-server=<REGISTRY> --docker-username=<REGISTRY_USER> --docker-password="${REGISTRY_PASSWORD}"
-helm upgrade --install csi-panfs charts/panfs-csi-driver --namespace csi-panfs --wait \
-  --set dfc.version=<DFC_VERSION> \
-  --set dfc.privateRegistry=<DFC_REGISTRY> \
-  --set 'imagePullSecrets[0]=<PULL_SECRET_NAME>'
-```
-
-`dfc.version` and `dfc.privateRegistry` have no usable default: set them. To see the manifests before you install,
+[Installation](../../docs/Installation.md#step-8-create-the-pull-secret-and-label-the-nodes) creates the namespace
+and the pull Secret in step 8, and installs this chart in [step 9a](../../docs/Installation.md#step-9a-install-with-helm).
+`dfc.version` and `dfc.privateRegistry` have no usable default: set them. To see the manifests before the install,
 run `helm template` with the same options.
 
 ## Check
@@ -61,11 +53,8 @@ If one is missing, see [Troubleshooting](../../docs/Troubleshooting.md).
 
 ## Remove
 
-```bash
-helm uninstall csi-panfs --namespace csi-panfs --wait
-```
-
-Delete the workloads, StorageClasses and tenant networks first; [Installation](../../docs/Installation.md#uninstall) gives the order.
+Delete the workloads, StorageClasses and tenant networks first, then the release;
+[Installation](../../docs/Installation.md#uninstall) gives the order and the commands.
 
 ## Values
 

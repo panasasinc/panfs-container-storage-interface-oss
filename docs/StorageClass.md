@@ -34,6 +34,7 @@
 - [Check the StorageClass](#check-the-storageclass)
 - [Change or delete a StorageClass](#change-or-delete-a-storageclass)
 - [Limits](#limits)
+- [PanfsStorageClass reference](#panfsstorageclass-reference)
 - [Troubleshooting](#troubleshooting)
 
 ## What the operator builds
@@ -80,31 +81,12 @@ Where the Secret and the node label come from depends on the namespace of the re
 
 ## From a claim to a mounted volume
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant U as User
-    participant K as Kubernetes
-    participant C as CSI controller
-    participant API as PanAPI (realm)
-    participant N as Node with the ready label
-    participant DIR as Realm directors
-
-    U->>K: PersistentVolumeClaim, storageClassName #lt;TENANT_NAMESPACE#gt;-storage
-    K->>C: CreateVolume with the Secret and allowedTopologies
-    C->>API: create the volume in the tenant
-    API-->>C: volume id
-    C->>API: read the mount address of the tenant
-    C-->>K: volume, usable on nodes with the ready label
-    K->>K: PersistentVolume with node affinity on the ready label
-    U->>K: Pod that uses the claim
-    K->>N: schedule the Pod on a node with the ready label
-    N->>DIR: mount the volume from the mount address (PanFS data path)
-```
-
-The size of the claim becomes the soft and the hard quota of the volume.
+For a claim of the StorageClass, the CSI controller creates the volume in the tenant and reads its mount address.
+The requested size becomes the soft quota. The limit of the claim becomes the hard quota,
+or the requested size when the claim has no limit.
 Because the PersistentVolume has node affinity, a workload needs no node selector for the tenant:
 Kubernetes places every pod of the volume on a node where the tenant network works.
+[Volume flows](./Overview.md#volume-flows) shows each step.
 
 ## Requirements
 
@@ -142,18 +124,22 @@ All PanFS volume parameters and chart values are in the
 
 ### Without a tenant network
 
-Use this when the nodes reach the realm directly. Create a namespace and a Secret first, then name the Secret:
+Use this when the nodes reach the realm directly. The namespace then has no `PanfsNetwork`, and the chart does not
+create the Secret. Create a namespace and a Secret with the keys `api` and `token` first, then name the Secret:
 
 ```bash
-kubectl create namespace panfs-realm
-kubectl -n panfs-realm create secret generic realm-credentials \
+kubectl create namespace <NAMESPACE>
+kubectl -n <NAMESPACE> create secret generic <SECRET_NAME> \
     --from-literal=api=<PANAPI_ADDRESS> \
     --from-literal=token=<PANAPI_TOKEN>
 
-helm upgrade --install panfs-storage charts/panfs-storageclass \
-    --namespace panfs-realm \
-    --set realmSecretName=realm-credentials
+helm upgrade --install <STORAGE_CLASS_NAME> charts/panfs-storageclass \
+    --namespace <NAMESPACE> \
+    --set realmSecretName=<SECRET_NAME>
 ```
+
+The Secret can also have the key `ca_cert`, the CA certificate that PanAPI is checked with.
+The PanFS Tenant operator is needed in this case too.
 
 ### Without Helm
 
@@ -175,16 +161,9 @@ has a Helm release) and, without `TENANT_NAMESPACE`, its namespace and Secret.
 
 ### What the chart checks before the install
 
-The chart stops and creates nothing when:
-
-- the operator is not installed;
-- the namespace has no `PanfsNetwork` and `realmSecretName` is not set;
-- the namespace has a `PanfsNetwork` and `realmSecretName` is set;
-- the `PanfsNetwork` is not `Ready` (for a new release only);
-- the Secret does not exist, or has no key `api` or `token`;
-- a StorageClass with the name of the release exists and does not belong to this release.
-
-Set `checkNamespace=false` to skip these checks. The operator then reports the problem in the status of the resource.
+The chart stops and creates nothing when a rule fails, for example when the `PanfsNetwork` is not `Ready`.
+The [StorageClass chart readme](../charts/panfs-storageclass/Readme.md#requirements) lists the checks.
+Set `checkNamespace=false` to skip them. The operator then reports the problem in the status of the resource.
 
 ## Check the StorageClass
 
@@ -210,6 +189,9 @@ The phases of a `PanfsStorageClass`:
 | `Ready`   | the StorageClass is in place                                                                   |
 | `Pending` | the `PanfsNetwork` is not ready yet; the operator creates the StorageClass when it is ready    |
 | `Error`   | the message says what is wrong; no new StorageClass is created, an existing one stays as it is |
+
+`status.storageClass` names the StorageClass, and `status.panfsNetwork` the `PanfsNetwork` that the operator found.
+A StorageClass that exists stays when its `PanfsNetwork` is not ready for a while.
 
 ## Change or delete a StorageClass
 
@@ -246,6 +228,37 @@ kubectl -n <TENANT_NAMESPACE> delete role,rolebinding panfs-storage-class-<TENAN
 - **A volume keeps its node affinity.** Do not move a tenant with volumes to another namespace:
   the ready label would change, and the pods of the old volumes could not be scheduled.
 - **One `PanfsNetwork` per namespace.** With several, the resource shows `PanfsNetworkUnclear`.
+
+## PanfsStorageClass reference
+
+```yaml
+apiVersion: panfs.vdura.com/v1alpha1
+kind: PanfsStorageClass
+metadata:
+  name: <TENANT_NAMESPACE>-storage
+  namespace: <TENANT_NAMESPACE>
+```
+
+Every field is optional in a namespace with a `PanfsNetwork`, and `spec` itself can be left out.
+
+| Field                       | Default                                                   | Changeable | Meaning                                                                   |
+|:----------------------------|:----------------------------------------------------------|:-----------|:--------------------------------------------------------------------------|
+| `spec.realmSecretName`      |                                                           | no         | Secret in the same namespace, for a realm without a tenant network        |
+| `spec.parameters`           | none                                                      | no         | PanFS parameters of new volumes, for example `panfs.csi.vdura.com/layout` |
+| `spec.reclaimPolicy`        | `Delete`                                                  | no         | `Delete` or `Retain`                                                      |
+| `spec.volumeBindingMode`    | see [What the operator builds](#what-the-operator-builds) | no         | `Immediate` or `WaitForFirstConsumer`                                     |
+| `spec.allowVolumeExpansion` | `true`                                                    | yes        | whether a volume can be expanded                                          |
+| `spec.mountOptions`         | none                                                      | yes        | mount options of the volumes                                              |
+| `spec.default`              | `false`                                                   | yes        | whether the StorageClass is the default one of the cluster                |
+
+The parameters are listed in the
+[StorageClass chart readme](../charts/panfs-storageclass/Readme.md#panfs-specific-volume-parameters).
+They reach the StorageClass unchanged. Parameters that start with `csi.storage.k8s.io/` are set by the operator and
+refused in the resource.
+
+**The ServiceAccount of the CSI controller.** The `RoleBinding` names `<namespace of the driver>-controller`, the name
+that the driver chart gives it. For a driver installed in another way, set the operator values `csiDriverNamespace`
+and `csiControllerServiceAccount`.
 
 ## Troubleshooting
 
@@ -291,24 +304,22 @@ A resource without any status means that the operator does not run. Look at the 
 
 ### The claim stays Pending
 
+Most causes are in the driver or in PanAPI; [Claim stays Pending](./Troubleshooting.md#claim-stays-pending) lists them.
+Two causes come from the StorageClass:
+
 ```bash
 kubectl -n <APP_NAMESPACE> describe pvc <CLAIM>
-kubectl -n csi-panfs logs deployment/csi-panfs-controller -c csi-panfs-plugin --tail=50
 ```
 
-| Event of the claim                                                                 | Cause                                                                             | Fix                                                                                                      |
-|:-----------------------------------------------------------------------------------|:----------------------------------------------------------------------------------|:---------------------------------------------------------------------------------------------------------|
-| `Requested hard quota ... exceeds the 0 bytes available on storageset ...`         | the hard quotas of the tenant's volumes use up its quota on the storageset        | delete volumes you do not need, or raise the quota of the tenant in the realm                            |
-| `parameter panfs.csi.vdura.com/... is not supported`                               | a parameter of an earlier driver version: `description`, `encryption`, `recovery` | create a new StorageClass without it                                                                     |
-| `panfs.csi.vdura.com/... must be one of`, `... is not integer`, `... is not valid` | a parameter value is not allowed                                                  | create a StorageClass with a valid value; see the [chart readme](../charts/panfs-storageclass/Readme.md) |
-| `error generating accessibility requirements`                                      | a StorageClass with `allowedTopologies` and `WaitForFirstConsumer`                | use the StorageClass of the operator, or `Immediate` binding                                             |
-| `secrets "<NAME>" is forbidden`, or `failed to get secret`                         | the CSI controller cannot read the Secret                                         | check the `Role` and `RoleBinding` `panfs-storage-class-<NAME>`                                          |
-| `401` or `403` from PanAPI                                                         | the token is wrong, expired, or lacks a permission on volumes                     | fix the token in the Secret                                                                              |
+| Event of the claim                                         | Cause                                                              | Fix                                                             |
+|:-----------------------------------------------------------|:-------------------------------------------------------------------|:----------------------------------------------------------------|
+| `error generating accessibility requirements`              | a StorageClass with `allowedTopologies` and `WaitForFirstConsumer` | use the StorageClass of the operator, or `Immediate` binding    |
+| `secrets "<NAME>" is forbidden`, or `failed to get secret` | the CSI controller cannot read the Secret                          | check the `Role` and `RoleBinding` `panfs-storage-class-<NAME>` |
 
 ### The pod does not start
 
-| What you see                                           | Cause                                                           | Fix                                                                                         |
-|:-------------------------------------------------------|:----------------------------------------------------------------|:--------------------------------------------------------------------------------------------|
-| `Pending`, `node(s) had volume node affinity conflict` | no node has the ready label of the tenant                       | check the `PanfsNetwork`; the pod starts when a node is ready                               |
-| `ContainerCreating`, mount errors in the events        | the node cannot reach the mount address over the tenant network | see the [Tenant Guide](Tenant.md)                                                           |
-| `Permission denied` inside the container               | owner and permissions of the volume                             | set `panfs.csi.vdura.com/user`, `group` and the `*perm` parameters, or `fsGroup` in the pod |
+| Symptom                                                | Cause                                     | Fix                                                           |
+|:-------------------------------------------------------|:------------------------------------------|:--------------------------------------------------------------|
+| `Pending`, `node(s) had volume node affinity conflict` | no node has the ready label of the tenant | check the `PanfsNetwork`; the pod starts when a node is ready |
+
+Mount errors and `Permission denied` are in [Pod mount fails](./Troubleshooting.md#pod-mount-fails).
