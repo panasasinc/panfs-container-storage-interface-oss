@@ -72,7 +72,7 @@ apiVersion: panfs.vdura.com/v1alpha1
 kind: PanfsStorageClass
 metadata:
   name: selinux-panfs
-  namespace: acme
+  namespace: <TENANT_NAMESPACE>
 spec:
   mountOptions:
     - "defcontext=system_u:object_r:container_file_t:s0"

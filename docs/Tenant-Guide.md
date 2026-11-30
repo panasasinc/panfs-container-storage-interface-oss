@@ -54,13 +54,13 @@ subnet in the realm, build the tenant interface, and mark the node as ready.
 flowchart TD
     OP["PanFS Tenant operator<br/>(namespace csi-panfs)"]
     API[("PanFS realm<br/>PanAPI")]
-    subgraph ns ["Namespace acme"]
-        SEC["Secret acme<br/>api, token"]
-        PN["PanfsNetwork acme"]
-        DS["DaemonSet<br/>panfs-tenant-network-acme"]
+    subgraph ns ["Namespace #lt;TENANT_NAMESPACE#gt;"]
+        SEC["Secret #lt;TENANT_NAMESPACE#gt;<br/>api, token"]
+        PN["PanfsNetwork #lt;TENANT_NAMESPACE#gt;"]
+        DS["DaemonSet<br/>panfs-tenant-network-#lt;TENANT_NAMESPACE#gt;"]
     end
-    W1["worker-1<br/>tenant=acme"]
-    W2["worker-2<br/>tenant=acme"]
+    W1["worker-1<br/>tenant=#lt;TENANT_NAMESPACE#gt;"]
+    W2["worker-2<br/>tenant=#lt;TENANT_NAMESPACE#gt;"]
     W3["worker-3<br/>no label: not touched"]
 
     PN -->|names| SEC
@@ -75,10 +75,10 @@ flowchart TD
 
 Two node labels are involved:
 
-| Label                                                             | Who sets it  | Meaning                                          |
-|:------------------------------------------------------------------|:-------------|:-------------------------------------------------|
-| a label of your choice, for example `panfs.vdura.com/tenant=acme` | you          | the node is meant for this tenant                |
-| `panfs.vdura.com/tenant-network=<namespace>`                      | the node pod | the network of the tenant works on this node now |
+| Label                                                                           | Who sets it  | Meaning                                          |
+|:--------------------------------------------------------------------------------|:-------------|:-------------------------------------------------|
+| a label of your choice, for example `panfs.vdura.com/tenant=<TENANT_NAMESPACE>` | you          | the node is meant for this tenant                |
+| `panfs.vdura.com/tenant-network=<namespace>`                                    | the node pod | the network of the tenant works on this node now |
 
 The second label is the *ready label*. Its value is the namespace of the `PanfsNetwork`, and the status of the
 resource shows it as `managedTopology`. The StorageClass of the tenant uses it, so Kubernetes places every pod
@@ -98,7 +98,7 @@ sequenceDiagram
 
     U->>OP: create Secret and PanfsNetwork
     OP->>API: check the token: its tenant and the subnet of the tenant
-    API-->>OP: tenant acme, subnet found
+    API-->>OP: tenant #lt;TENANT_NAMESPACE#gt;, subnet found
     Note over OP: refuse a second PanfsNetwork for the same tenant
     OP->>POD: create DaemonSet: one pod per selected node
     POD->>API: attach this node to the tenant subnet
@@ -107,7 +107,7 @@ sequenceDiagram
     POD->>N: move the interface to the firewalld zone
     POD->>DIR: ping a director on the tenant interface
     DIR-->>POD: reply
-    POD->>N: set label panfs.vdura.com/tenant-network=acme and the node annotations
+    POD->>N: set label panfs.vdura.com/tenant-network=#lt;TENANT_NAMESPACE#gt; and the node annotations
     Note over POD: the pod becomes Ready
     OP->>N: read the node annotations and the ready pods of the DaemonSet
     OP->>U: status: phase Ready, nodes, events
@@ -242,12 +242,12 @@ one node at a time, and mounted volumes keep working. The general upgrade steps 
 
 ## Deploy a tenant
 
-The examples use the tenant `acme` in the namespace `acme`.
+Replace `<TENANT_NAMESPACE>` with the name of your tenant. The examples use the same name for the namespace.
 
 ### 1. Label the nodes of the tenant
 
 ```bash
-kubectl label node <NODE_NAME> panfs.vdura.com/tenant=acme
+kubectl label node <NODE_NAME> panfs.vdura.com/tenant=<TENANT_NAMESPACE>
 ```
 
 Any label works. Without a node selector in the next step, **all** nodes of the cluster are used, the control plane
@@ -256,11 +256,11 @@ nodes included.
 ### 2. Install the tenant chart
 
 ```bash
-helm upgrade --install acme charts/panfs-tenant \
-    --namespace acme --create-namespace \
+helm upgrade --install <TENANT_NAMESPACE> charts/panfs-tenant \
+    --namespace <TENANT_NAMESPACE> --create-namespace \
     --set realm.api=<PANAPI_ADDRESS> \
     --set realm.token=<TOKEN> \
-    --set 'nodeSelector.panfs\.vdura\.com/tenant=acme'
+    --set 'nodeSelector.panfs\.vdura\.com/tenant=<TENANT_NAMESPACE>'
 ```
 
 A label key with dots needs a backslash before each dot on the command line; a values file needs none.
@@ -280,14 +280,14 @@ Options for the realm connection:
 With `existingSecret`, create the Secret first:
 
 ```bash
-kubectl create namespace acme
-kubectl -n acme create secret generic acme-credentials \
+kubectl create namespace <TENANT_NAMESPACE>
+kubectl -n <TENANT_NAMESPACE> create secret generic <TENANT_NAMESPACE>-credentials \
     --from-literal=api=<PANAPI_ADDRESS> \
     --from-literal=token=<TOKEN>
 
-helm upgrade --install acme charts/panfs-tenant --namespace acme \
-    --set existingSecret=acme-credentials \
-    --set 'nodeSelector.panfs\.vdura\.com/tenant=acme'
+helm upgrade --install <TENANT_NAMESPACE> charts/panfs-tenant --namespace <TENANT_NAMESPACE> \
+    --set existingSecret=<TENANT_NAMESPACE>-credentials \
+    --set 'nodeSelector.panfs\.vdura\.com/tenant=<TENANT_NAMESPACE>'
 ```
 
 `realm.insecureSkipTLSVerify=true` keeps the connection encrypted, but does not check the identity of the realm:
@@ -300,14 +300,15 @@ Without Helm, apply a Secret and the template `deploy/k8s/tenant-operator/templa
 With the Makefile of the repository, `make deploy-tenant` does steps 2 and 3. It reads the namespace from
 `TENANT_NAMESPACE`, the realm connection from `REALM_API` and `REALM_TOKEN` (and `REALM_CA_CERT` or
 `REALM_INSECURE_SKIP_TLS_VERIFY`), and an optional node label from `TENANT_NODE_SELECTOR`, for example
-`panfs.vdura.com/tenant=acme`. It creates the namespace with the Pod Security level `privileged`, the Secret
-`<TENANT_NAMESPACE>-realm` and a `PanfsNetwork` named after the namespace, and it waits until the network is `Ready`.
+`panfs.vdura.com/tenant=<TENANT_NAMESPACE>`. It creates the namespace with the Pod Security level `privileged`,
+the Secret `<TENANT_NAMESPACE>-realm` and a `PanfsNetwork` named after the namespace, and it waits until the network
+is `Ready`.
 It uses the tenant chart when `USE_HELM=true`, and the template otherwise.
 
 ### 3. Wait until the tenant is ready
 
 ```bash
-helm test acme --namespace acme
+helm test <TENANT_NAMESPACE> --namespace <TENANT_NAMESPACE>
 ```
 
 The test passes when the `PanfsNetwork` reaches the phase `Ready`. It fails after 300 seconds (`test.timeout`).
@@ -316,15 +317,15 @@ The test passes when the `PanfsNetwork` reaches the phase `Ready`. It fails afte
 
 ```bash
 kubectl get panfsnetworks --all-namespaces
-kubectl -n acme describe panfsnetwork acme
+kubectl -n <TENANT_NAMESPACE> describe panfsnetwork <TENANT_NAMESPACE>
 kubectl get nodes --label-columns panfs.vdura.com/tenant,panfs.vdura.com/tenant-network
 ```
 
 A healthy tenant looks like this:
 
 ```text
-NAMESPACE   NAME   TENANT   NODES   READY   PHASE   AGE
-acme        acme   acme     3       3       Ready   5m
+NAMESPACE            NAME                 TENANT               NODES   READY   PHASE   AGE
+<TENANT_NAMESPACE>   <TENANT_NAMESPACE>   <TENANT_NAMESPACE>   3       3       Ready   5m
 ```
 
 `-o wide` adds the ready label and the message. `kubectl describe` shows every node with its state and its address
@@ -341,14 +342,15 @@ on the tenant network, and the recent events. The events and the status fields a
   release, while the operator runs:
 
   ```bash
-  helm uninstall acme --namespace acme --wait
+  helm uninstall <TENANT_NAMESPACE> --namespace <TENANT_NAMESPACE> --wait
   ```
 
   The delete waits until every pod has cleaned up its node. Do not delete the whole namespace at once: the pods can
   lose their permissions before they have cleaned up, and the interfaces and the attachments in the realm stay.
 
 To keep the interfaces and the attachments when you remove a tenant, set `detachOnRemoval=false` first, and wait
-until the DaemonSet has rolled out (`kubectl -n acme rollout status daemonset/panfs-tenant-network-acme`).
+until the DaemonSet has rolled out:
+`kubectl -n <TENANT_NAMESPACE> rollout status daemonset/panfs-tenant-network-<TENANT_NAMESPACE>`.
 
 ## Uninstall the operator
 

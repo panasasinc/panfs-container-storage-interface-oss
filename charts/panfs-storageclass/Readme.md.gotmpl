@@ -67,7 +67,7 @@ reports the state in the status of the resource.
 In the namespace of a `PanfsNetwork`, no value is needed:
 
 ```bash
-helm upgrade --install acme-storage ./ --namespace acme
+helm upgrade --install <TENANT_NAMESPACE>-storage ./ --namespace <TENANT_NAMESPACE>
 ```
 
 This gives the same result as the manifest below:
@@ -76,8 +76,8 @@ This gives the same result as the manifest below:
 apiVersion: panfs.vdura.com/v1alpha1
 kind: PanfsStorageClass
 metadata:
-  name: acme-storage
-  namespace: acme
+  name: <TENANT_NAMESPACE>-storage
+  namespace: <TENANT_NAMESPACE>
 ```
 
 With volume parameters and a reclaim policy:
@@ -91,7 +91,7 @@ reclaimPolicy: Retain
 ```
 
 ```bash
-helm upgrade --install acme-storage ./ --namespace acme --values overrides.yaml
+helm upgrade --install <TENANT_NAMESPACE>-storage ./ --namespace <TENANT_NAMESPACE> --values overrides.yaml
 ```
 
 `parameters`, `reclaimPolicy` and `volumeBindingMode` cannot change after the StorageClass exists.
@@ -123,19 +123,19 @@ The PanFS Tenant operator is needed in this case too.
 ## Test
 
 ```bash
-helm test acme-storage --namespace acme
+helm test <TENANT_NAMESPACE>-storage --namespace <TENANT_NAMESPACE>
 ```
 
 The test pod waits until the `PanfsStorageClass` has the phase `Ready`. It fails after `test.timeout`
 (120 seconds by default). The status of the resource then says why:
 
 ```bash
-kubectl -n acme describe panfsstorageclass acme-storage
+kubectl -n <TENANT_NAMESPACE> describe panfsstorageclass <TENANT_NAMESPACE>-storage
 ```
 
 - The test image must have `kubectl`. For a private registry, set `test.image` and `test.imagePullSecrets`.
 - A pod that passed is deleted. A pod that failed stays, so you can read its log.
-  `helm uninstall` does not remove it: `kubectl -n acme delete pod acme-storage-test`.
+  `helm uninstall` does not remove it: `kubectl -n <TENANT_NAMESPACE> delete pod <TENANT_NAMESPACE>-storage-test`.
 - Set `test.enabled=false` to leave out the test and its `ServiceAccount`, `Role` and `RoleBinding`.
 
 ### Render without a cluster
@@ -144,7 +144,7 @@ kubectl -n acme describe panfsstorageclass acme-storage
 Tell Helm that the kind exists:
 
 ```bash
-helm template acme-storage ./ --namespace acme \
+helm template <TENANT_NAMESPACE>-storage ./ --namespace <TENANT_NAMESPACE> \
     --api-versions panfs.vdura.com/v1alpha1/PanfsStorageClass
 ```
 
@@ -153,7 +153,7 @@ helm template acme-storage ./ --namespace acme \
 ## Uninstall
 
 ```bash
-helm uninstall acme-storage --namespace acme
+helm uninstall <TENANT_NAMESPACE>-storage --namespace <TENANT_NAMESPACE>
 ```
 
 Helm deletes the `PanfsStorageClass`, and the operator deletes the StorageClass. Existing volumes keep working.

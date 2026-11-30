@@ -66,7 +66,7 @@ USE_HELM ?= false
 # The tenant: its namespace, its PanfsNetwork and its Helm release all have this name.
 # Leave it empty for a realm that is reachable without a tenant network.
 TENANT_NAMESPACE ?=
-# Optional label key=value that selects the nodes of the tenant, for example panfs.vdura.com/tenant=acme.
+# Optional label key=value that selects the nodes of the tenant, for example panfs.vdura.com/tenant=<TENANT_NAMESPACE>.
 TENANT_NODE_SELECTOR ?=
 
 STORAGE_CLASS_NAME ?= csi-panfs-storage-class

@@ -136,12 +136,12 @@ interface with the same name and without that alias; the node then stays `NotRea
 apiVersion: panfs.vdura.com/v1alpha1
 kind: PanfsNetwork
 metadata:
-  name: acme
-  namespace: acme
+  name: <TENANT_NAMESPACE>
+  namespace: <TENANT_NAMESPACE>
 spec:
-  realmSecretName: acme
+  realmSecretName: <TENANT_NAMESPACE>
   nodeSelector:
-    panfs.vdura.com/tenant: acme
+    panfs.vdura.com/tenant: <TENANT_NAMESPACE>
 ```
 
 ### Fields
@@ -216,8 +216,8 @@ How to create and change one is in the [StorageClass Guide](../../docs/StorageCl
 apiVersion: panfs.vdura.com/v1alpha1
 kind: PanfsStorageClass
 metadata:
-  name: acme-storage
-  namespace: acme
+  name: <TENANT_NAMESPACE>-storage
+  namespace: <TENANT_NAMESPACE>
 ```
 
 ### Fields

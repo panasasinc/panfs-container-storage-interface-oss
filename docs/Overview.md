@@ -112,12 +112,12 @@ flowchart TD
     C1 --> C2 --> C3 --> C4
 ```
 
-| Chart                          | Install          | Namespace            | Checks before it installs                                         |
-|:-------------------------------|:-----------------|:---------------------|:------------------------------------------------------------------|
-| `charts/panfs-csi-driver`      | Once per cluster | Driver (`csi-panfs`) | None; KMM must be installed when `kmm.enabled=true`               |
-| `charts/panfs-tenant-operator` | Once per cluster | Driver (`csi-panfs`) | The `CSIDriver` object exists                                     |
-| `charts/panfs-tenant`          | Once per tenant  | Tenant (`acme`)      | The operator CRD exists; no other `PanfsNetwork` in the namespace |
-| `charts/panfs-storageclass`    | Per StorageClass | Tenant (`acme`)      | The `PanfsNetwork` is `Ready`; the Secret has `api` and `token`   |
+| Chart                          | Install          | Namespace                     | Checks before it installs                                         |
+|:-------------------------------|:-----------------|:------------------------------|:------------------------------------------------------------------|
+| `charts/panfs-csi-driver`      | Once per cluster | Driver (`csi-panfs`)          | None; KMM must be installed when `kmm.enabled=true`               |
+| `charts/panfs-tenant-operator` | Once per cluster | Driver (`csi-panfs`)          | The `CSIDriver` object exists                                     |
+| `charts/panfs-tenant`          | Once per tenant  | Tenant (`<TENANT_NAMESPACE>`) | The operator CRD exists; no other `PanfsNetwork` in the namespace |
+| `charts/panfs-storageclass`    | Per StorageClass | Tenant (`<TENANT_NAMESPACE>`) | The `PanfsNetwork` is `Ready`; the Secret has `api` and `token`   |
 
 The StorageClass that the operator creates has:
 
@@ -314,7 +314,7 @@ Before it expires, issue a new token for the same service account, with `panctl 
 or in the realm UI, and put it in the Secret:
 
 ```bash
-kubectl -n acme create secret generic <SECRET_NAME> \
+kubectl -n <TENANT_NAMESPACE> create secret generic <SECRET_NAME> \
   --from-literal=api=<REALM_API> --from-literal=token=<NEW_TOKEN> \
   --dry-run=client -o yaml | kubectl apply -f -
 ```

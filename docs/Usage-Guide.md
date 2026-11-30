@@ -39,10 +39,10 @@ flowchart LR
 - With a tenant network, the network of the tenant is `Ready`. See the [Tenant Guide](Tenant-Guide.md).
 
 The examples use the StorageClass name `csi-panfs-storage-class`. Install your StorageClass under that name, or
-change `storageClassName` in your copy of the example. For example, with the StorageClass `acme-storage`:
+change `storageClassName` in your copy of the example. For example, with the StorageClass `<TENANT_NAMESPACE>-storage`:
 
 ```bash
-sed 's/storageClassName: csi-panfs-storage-class/storageClassName: acme-storage/' \
+sed 's/storageClassName: csi-panfs-storage-class/storageClassName: <TENANT_NAMESPACE>-storage/' \
     examples/k8s/dynamic-provisioning/single-pod.yaml | kubectl apply -n <APP_NAMESPACE> -f -
 ```
 
