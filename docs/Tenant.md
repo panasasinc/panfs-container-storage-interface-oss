@@ -331,8 +331,9 @@ NAMESPACE            NAME                 TENANT               NODES   READY   P
 ```
 
 `-o wide` adds the ready label and the message. `kubectl describe` shows every node with its state and its address
-on the tenant network, and the recent events. The events and the status fields are listed in the
-[operator chart readme](../charts/panfs-tenant-operator/Readme.md).
+on the tenant network, and the recent events. The condition `CSIDriverReady` is `True` when every ready node also
+runs the PanFS CSI node plugin; see [mounts fail on some nodes](#phase-ready-but-mounts-fail-on-some-nodes).
+The events and the status fields are listed in the [operator chart readme](../charts/panfs-tenant-operator/Readme.md).
 
 ## Change or remove a tenant
 
@@ -403,6 +404,7 @@ The label `panfs.vdura.com/tenant-network-name` is on the DaemonSet only, not on
 
 Failures are events of the type `Error`, not `Warning`. To list them, use
 `kubectl get events -A --field-selector type=Error`; the option `--types` does not accept `Error`.
+The one `Warning` is `CSIDriverMissing`: the tenant network works, but the PanFS CSI driver is missing on some nodes.
 Kubernetes keeps events for about one hour; the status always shows the current state.
 
 ```mermaid
@@ -413,7 +415,9 @@ flowchart TD
     D -->|no| E["Image pull, Pod Security,<br/>node selector matches no node"]
     D -->|"yes, not Ready"| F["Read the NodeNotReady events:<br/>director, interface, VLAN parent"]
     A -->|Removing| G["A node pod cannot finish:<br/>node down or unreachable"]
-    A -->|Ready| H["The network works. Volume problems:<br/>see the StorageClass Guide"]
+    A -->|Ready| I{"Condition<br/>CSIDriverReady?"}
+    I -->|False| J["Ready nodes without the CSI node plugin:<br/>kmm.selector, tenant label"]
+    I -->|True| H["The network works. Volume problems:<br/>see the StorageClass Guide"]
 ```
 
 ### The install stops
@@ -506,6 +510,27 @@ ip addr show vxlan<VNI>                    # the overlay address of the node
 firewall-cmd --get-zone-of-interface=vxlan<VNI>
 ping -I vxlan<VNI> -c 3 <DIRECTOR_ADDRESS> # the mount address that the StorageClass uses
 ```
+
+### Phase `Ready`, but mounts fail on some nodes
+
+The condition `CSIDriverReady` is `False`, and a `CSIDriverMissing` warning names the nodes. They have the ready label
+`panfs.vdura.com/tenant-network`, so the pods of tenant volumes are scheduled there, but no PanFS CSI node plugin
+runs on them: the node has no label `node.kubernetes.io/csi-driver.panfs.ready=true`. Their mounts fail.
+The phase stays `Ready`, because the tenant network itself works. `status.nodes` marks each such node.
+
+```bash
+kubectl -n <TENANT_NAMESPACE> get panfsnetwork <NAME> \
+    -o jsonpath='{.status.conditions[?(@.type=="CSIDriverReady")].message}{"\n"}'
+kubectl get nodes -L panfs.vdura.com/tenant-network,node.kubernetes.io/csi-driver.panfs.ready
+```
+
+The usual cause is a node with the tenant label outside `kmm.selector` of the driver chart, so KMM loads no PanFS
+module there and no CSI node pod starts. Add the node to `kmm.selector`, or remove the tenant label from it.
+See [Node labels](Troubleshooting.md#node-labels). If the node is in `kmm.selector`, look at the CSI node pod
+of that node. Once the node plugin runs, the condition turns `True` and a `CSIDriverFound` event follows.
+
+The check reads the label of the node plugin, so a node plugin that was killed without a shutdown can leave the label
+in place: the check then misses that node.
 
 ### The nodes become `NotReady` after the tenant network was built
 

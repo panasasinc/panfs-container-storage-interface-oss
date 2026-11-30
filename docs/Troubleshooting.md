@@ -83,10 +83,12 @@ The labels form two independent chains:
 | Driver | `node-role.kubernetes.io/worker` → `kmm...panfs.ready` → `node.kubernetes.io/csi-driver.panfs.ready` | A CSI node pod can mount PanFS volumes     |
 | Tenant | `panfs.vdura.com/tenant` → `panfs.vdura.com/tenant-network`                                          | The pods of a tenant volume go to the node |
 
-The scheduler follows only the tenant chain, and no component checks that both chains cover the same nodes.
-A node with `panfs.vdura.com/tenant` but without the KMM ready label joins the tenant network and gets the ready
-label, so pods of tenant volumes are scheduled on it, but no CSI node pod runs there and their mounts fail.
-So the `panfs.vdura.com/tenant` label belongs only on nodes in `kmm.selector`. Check both chains with:
+The scheduler follows only the tenant chain. A node with `panfs.vdura.com/tenant` but without the KMM ready label
+joins the tenant network and gets the ready label, so pods of tenant volumes are scheduled on it, but no CSI node pod
+runs there and their mounts fail. So the `panfs.vdura.com/tenant` label belongs only on nodes in `kmm.selector`.
+The PanFS Tenant operator reports such a node: the condition `CSIDriverReady` of the `PanfsNetwork` turns `False`
+and a `CSIDriverMissing` warning names the node; see the [Tenant Guide](Tenant.md#phase-ready-but-mounts-fail-on-some-nodes).
+It does not stop the scheduling. Check both chains with:
 
 ```bash
 kubectl get nodes -l kmm.node.kubernetes.io/csi-panfs.panfs.ready          # nodes with the PanFS module

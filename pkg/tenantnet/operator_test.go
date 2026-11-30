@@ -20,11 +20,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/panasasinc/panfs-container-storage-interface-oss/pkg/driver"
 	"github.com/panasasinc/panfs-container-storage-interface-oss/pkg/panapi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -133,6 +135,10 @@ func TestOperatorCreatesTheDaemonSetOfTheTenant(t *testing.T) {
 	require.NoError(t, err)
 	o.ReconcileAll(ctx)
 	_, status = stored(t, o)
+	// No node has the ready label, so none lacks the CSI node plugin.
+	require.Len(t, status.Conditions, 1)
+	assert.Equal(t, metav1.ConditionTrue, status.Conditions[0].Status)
+	status.Conditions = nil
 	assert.Equal(t, PanfsNetworkStatus{
 		Phase: PhaseReady, Tenant: "acme", DaemonSet: testObject, DesiredNodes: 3, ReadyNodes: 3,
 		ManagedTopology: &Topology{Key: ReadyLabelKey, Value: testNamespace},
@@ -326,7 +332,7 @@ func TestOperatorReportsTheNodesAndWritesEvents(t *testing.T) {
 	node("node-b", map[string]string{TenantLabelKey: "acme"},
 		map[string]string{OverlayAnnotation: "192.168.0.58", InterfaceAnnotation: "vxlan7", MessageAnnotation: "no tenant director answers"})
 	// The value of the ready label is the namespace of the PanfsNetwork.
-	node("node-a", map[string]string{TenantLabelKey: "acme", ReadyLabelKey: testNamespace},
+	node("node-a", map[string]string{TenantLabelKey: "acme", ReadyLabelKey: testNamespace, DriverReadyLabelKey: "true"},
 		map[string]string{OverlayAnnotation: "192.168.0.57", InterfaceAnnotation: "vxlan7"})
 	node("node-c", map[string]string{TenantLabelKey: "acme"}, nil)
 
@@ -687,4 +693,113 @@ func TestOperatorKeepsItsTenantWhenTheTokenChangesToATenantOfAnother(t *testing.
 	assert.Contains(t, status.Message, `tenant "beta" is already served by PanfsNetwork other-ns/beta`)
 	assert.Equal(t, "acme", status.Tenant, "a refused PanfsNetwork does not take the tenant of another one")
 	assert.Equal(t, testObject, status.DaemonSet)
+}
+
+func TestOperatorWarnsAboutReadyNodesWithoutTheCSINodePlugin(t *testing.T) {
+	ctx := context.Background()
+	api := &fakeAPI{network: &panapi.TenantNetwork{TenantName: "acme"}}
+	o, kube := newTestOperator(newPanfsNetwork(map[string]interface{}{"realmSecretName": "realm"}), api)
+	ready := map[string]string{TenantLabelKey: "acme", ReadyLabelKey: testNamespace}
+	with := func(extra map[string]string) map[string]string {
+		result := map[string]string{}
+		for _, set := range []map[string]string{ready, extra} {
+			for key, value := range set {
+				result[key] = value
+			}
+		}
+		return result
+	}
+	for name, labels := range map[string]map[string]string{
+		"node-a": with(map[string]string{DriverReadyLabelKey: "true"}),
+		"node-b": ready,
+		// The node plugin sets the label to an empty value when it stops.
+		"node-c": with(map[string]string{DriverReadyLabelKey: ""}),
+	} {
+		_, err := kube.CoreV1().Nodes().Create(ctx, &corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: name, Labels: labels}},
+			metav1.CreateOptions{})
+		require.NoError(t, err)
+	}
+	o.ReconcileAll(ctx)
+	daemonSet, err := kube.AppsV1().DaemonSets(testNamespace).Get(ctx, testObject, metav1.GetOptions{})
+	require.NoError(t, err)
+	daemonSet.Status.DesiredNumberScheduled, daemonSet.Status.NumberReady = 3, 3
+	_, err = kube.AppsV1().DaemonSets(testNamespace).UpdateStatus(ctx, daemonSet, metav1.UpdateOptions{})
+	require.NoError(t, err)
+
+	o.ReconcileAll(ctx)
+	o.ReconcileAll(ctx)
+
+	_, status := stored(t, o)
+	// The phase reports the tenant network alone; the condition reports the missing node plugin.
+	assert.Equal(t, PhaseReady, status.Phase)
+	assert.Equal(t, NodeStatus{State: NodeStateReady}, status.Nodes["node-a"])
+	assert.Equal(t, NodeStatus{State: NodeStateReady, Message: noDriverMessage}, status.Nodes["node-b"])
+	assert.Equal(t, NodeStatus{State: NodeStateReady, Message: noDriverMessage}, status.Nodes["node-c"])
+	condition := meta.FindStatusCondition(status.Conditions, ConditionCSIDriverReady)
+	require.NotNil(t, condition)
+	assert.Equal(t, metav1.ConditionFalse, condition.Status)
+	assert.Equal(t, ReasonCSIDriverMissing, condition.Reason)
+	assert.Contains(t, condition.Message, "2 nodes (node-b, node-c) have the label "+ReadyLabelKey+"="+testNamespace)
+	assert.Contains(t, condition.Message, "kmm.selector")
+	// Three passes over an unchanged state: one warning.
+	reasons := eventReasons(t, kube, testNamespace)
+	assert.Equal(t, 1, countOf(reasons, ReasonCSIDriverMissing))
+	assert.Equal(t, corev1.EventTypeWarning, eventTypes(t, kube, testNamespace)[ReasonCSIDriverMissing])
+
+	// The node plugin starts on both nodes: the condition turns True, and the change is reported once.
+	for _, name := range []string{"node-b", "node-c"} {
+		node, err := kube.CoreV1().Nodes().Get(ctx, name, metav1.GetOptions{})
+		require.NoError(t, err)
+		node.Labels[DriverReadyLabelKey] = "true"
+		_, err = kube.CoreV1().Nodes().Update(ctx, node, metav1.UpdateOptions{})
+		require.NoError(t, err)
+	}
+	o.ReconcileAll(ctx)
+	o.ReconcileAll(ctx)
+
+	_, status = stored(t, o)
+	assert.Equal(t, NodeStatus{State: NodeStateReady}, status.Nodes["node-b"])
+	condition = meta.FindStatusCondition(status.Conditions, ConditionCSIDriverReady)
+	require.NotNil(t, condition)
+	assert.Equal(t, metav1.ConditionTrue, condition.Status)
+	reasons = eventReasons(t, kube, testNamespace)
+	assert.Equal(t, 1, countOf(reasons, ReasonCSIDriverFound))
+	assert.Equal(t, corev1.EventTypeNormal, eventTypes(t, kube, testNamespace)[ReasonCSIDriverFound])
+}
+
+func TestOperatorWritesNoCSIDriverEventForAGoodTenantNetwork(t *testing.T) {
+	ctx := context.Background()
+	api := &fakeAPI{network: &panapi.TenantNetwork{TenantName: "acme"}}
+	o, kube := newTestOperator(newPanfsNetwork(map[string]interface{}{"realmSecretName": "realm"}), api)
+	_, err := kube.CoreV1().Nodes().Create(ctx, &corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: "node-a", Labels: map[string]string{
+		ReadyLabelKey: testNamespace, DriverReadyLabelKey: "true",
+	}}}, metav1.CreateOptions{})
+	require.NoError(t, err)
+
+	o.ReconcileAll(ctx)
+
+	// Nothing went wrong, so nothing was put right either.
+	assert.Zero(t, countOf(eventReasons(t, kube, testNamespace), ReasonCSIDriverFound))
+	_, status := stored(t, o)
+	assert.True(t, meta.IsStatusConditionTrue(status.Conditions, ConditionCSIDriverReady))
+}
+
+func TestDriverReadyLabelKeyIsTheLabelOfTheNodePlugin(t *testing.T) {
+	assert.Equal(t, driver.NodeLabelKey, DriverReadyLabelKey)
+}
+
+func TestNameNodesCountsTheNodesItDoesNotName(t *testing.T) {
+	assert.Equal(t, "(a, b)", nameNodes([]string{"a", "b"}))
+	names := []string{"n01", "n02", "n03", "n04", "n05", "n06", "n07", "n08", "n09", "n10", "n11", "n12"}
+	assert.Equal(t, "(n01, n02, n03, n04, n05, n06, n07, n08, n09, n10 and 2 more)", nameNodes(names))
+}
+
+// countOf returns how often a value occurs in a list.
+func countOf(values []string, value string) (n int) {
+	for _, v := range values {
+		if v == value {
+			n++
+		}
+	}
+	return n
 }

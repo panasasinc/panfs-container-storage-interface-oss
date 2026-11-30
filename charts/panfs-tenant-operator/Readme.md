@@ -174,7 +174,8 @@ the oldest gets it. The check does not see a node whose labels change later, so 
 | `interface`              | the tenant interface on the nodes: `vxlan<id>` or `vlan<id>`                               |
 | `nodes.<node>.state`     | `Ready` or `NotReady`                                                                      |
 | `nodes.<node>.overlayIP` | address of the node on the tenant network                                                  |
-| `nodes.<node>.message`   | why the node is not ready                                                                  |
+| `nodes.<node>.message`   | why the node is not ready, or that a ready node has no PanFS CSI node plugin               |
+| `conditions`             | `CSIDriverReady`: `False` names the ready nodes that have no PanFS CSI node plugin         |
 
 | Phase      | Meaning                                                                         |
 |:-----------|:--------------------------------------------------------------------------------|
@@ -190,6 +191,7 @@ The node pods also write annotations on their node: `panfs.vdura.com/tenant-netw
 
 An event is written when something changes, not on every check. A failure is an event of the type `Error`,
 which Kubernetes does not know as a standard type: select it with `--field-selector type=Error`, not `--types`.
+`CSIDriverMissing` is a `Warning`: the tenant network works, but the PanFS CSI driver is missing on some of its nodes.
 
 | Event reason                                   | Meaning                                                               |
 |:-----------------------------------------------|:----------------------------------------------------------------------|
@@ -202,6 +204,8 @@ which Kubernetes does not know as a standard type: select it with `--field-selec
 | `NodeStopped`                                  | a pod stopped for a restart; interface and attachment stay            |
 | `NodeDetached`                                 | a node left the tenant and was detached                               |
 | `NodeLabelRemoved`                             | the operator removed a ready label that the pods left behind          |
+| `CSIDriverMissing`                             | warning: a ready node has no PanFS CSI node plugin; mounts fail there |
+| `CSIDriverFound`                               | every ready node has the PanFS CSI node plugin again                  |
 | `InvalidSpec`, `SecretNotFound`, `PanAPIError` | error: the operator cannot serve the resource                         |
 | `TenantAlreadyServed`, `NodeSelectorOverlap`   | error: another `PanfsNetwork` has the tenant, the namespace or a node |
 | `ReconcileFailed`                              | error: any other failure of the operator                              |
