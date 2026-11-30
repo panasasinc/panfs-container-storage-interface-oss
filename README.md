@@ -135,8 +135,8 @@ The realm steps (3 to 6) need the platform administrator of the realm.
 
 ```bash
 # Variables used below
-REALM=<REALM_API>       # PanAPI address of the realm
-TENANT=acmecsi          # name of the realm tenant, and the Kubernetes namespace of the tenant
+REALM=<REALM_API>         # PanAPI address of the realm
+TENANT=<TENANT_NAMESPACE> # name of the realm tenant, and the Kubernetes namespace of the tenant
 
 # 0. Install cert-manager and the KMM engine (the PanFS kernel module of the DFC is loaded through KMM)
 helm repo add jetstack https://charts.jetstack.io --force-update
@@ -211,6 +211,7 @@ The placeholders:
 | `<PULL_SECRET_NAME>`   | Name of the Secret that pulls the DFC images                                    |
 | `<DFC_REGISTRY>`       | Registry path of the DFC images, for example `<REGISTRY>/<PROJECT>`             |
 | `<DFC_VERSION>`        | DFC release version                                                             |
+| `<TENANT_NAMESPACE>`   | Name of the realm tenant, and the Kubernetes namespace of the tenant            |
 | `<TENANT_ADMIN_EMAIL>` | Contact email address of the tenant                                             |
 | `<VNI>`                | Network segment of the tenant subnet: a VXLAN VNI or a VLAN ID                  |
 | `<NODE_1> <NODE_2>`    | Worker nodes that mount volumes of the tenant                                   |
