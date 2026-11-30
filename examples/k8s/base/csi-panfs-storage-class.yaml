@@ -5,7 +5,7 @@
 #
 # The PanFS Tenant operator creates the StorageClass from this resource. It fills in the provisioner, the references
 # to the realm Secret and allowedTopologies, and it lets the CSI controller read the Secret.
-# This is the manifest form of step 8 of the installation guide in the README; the chart charts/panfs-storageclass
+# This is the manifest form of step 9 of the installation guide in the README; the chart charts/panfs-storageclass
 # creates the same resource.
 #
 # Apply it in the namespace of the tenant, after the PanfsNetwork of that namespace is Ready. Replace

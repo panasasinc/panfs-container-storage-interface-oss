@@ -131,55 +131,72 @@ This guide goes from an empty cluster to a pod that writes to a PanFS volume of 
 It sets up the realm side with `panctl` and the cluster side with Helm, from the root of this repository.
 
 `panctl` is the command-line client of PanAPI. The PanFS realm publishes it: download it from your realm.
-The realm steps (3 to 6) need the platform administrator of the realm.
+The realm steps (4 to 7) need the platform administrator of the realm.
 
 ```bash
-# Variables used below
-REALM=<REALM_API>         # PanAPI address of the realm
-TENANT=<TENANT_NAMESPACE> # name of the realm tenant, and the Kubernetes namespace of the tenant
+# Replace each <PLACEHOLDER> below; the other values are examples.
 
-# 0. Install cert-manager and the KMM engine (the PanFS kernel module of the DFC is loaded through KMM)
+# 1. Install cert-manager and the KMM engine (the PanFS kernel module of the DFC is loaded through KMM)
 helm repo add jetstack https://charts.jetstack.io --force-update
 helm upgrade --install cert-manager jetstack/cert-manager \
   --namespace cert-manager --create-namespace --version v1.18.2 --set crds.enabled=true --wait
 kubectl apply -k https://github.com/kubernetes-sigs/kernel-module-management/config/default
 
-# 1. Create the namespace of the driver, the Secret to pull the DFC images, and deploy the CSI driver
+# 2. Create the namespace of the driver, the Secret to pull the DFC images, and deploy the CSI driver
+REGISTRY="<REGISTRY>"                     # container registry that holds the DFC images
+REGISTRY_USER="<REGISTRY_USER>"           # user of that registry
+REGISTRY_PASSWORD="<REGISTRY_PASSWORD>"   # password of that user
+PULL_SECRET="<PULL_SECRET_NAME>"          # name of the Secret that pulls the DFC images
+DFC_REGISTRY="<DFC_REGISTRY>"             # registry path of the DFC images, for example <REGISTRY>/<PROJECT>
+DFC_VERSION="<DFC_VERSION>"               # DFC release version
+
 kubectl create namespace csi-panfs --dry-run=client -o yaml | kubectl apply -f -
-kubectl create secret docker-registry <PULL_SECRET_NAME> \
-  --docker-server=<REGISTRY> --docker-username=<REGISTRY_USER> --docker-password="${REGISTRY_PASSWORD}" \
+kubectl create secret docker-registry "${PULL_SECRET}" \
+  --docker-server="${REGISTRY}" --docker-username="${REGISTRY_USER}" --docker-password="${REGISTRY_PASSWORD}" \
   --namespace=csi-panfs --dry-run=client -o yaml | kubectl apply -f -
 helm upgrade --install csi-panfs charts/panfs-csi-driver \
   --namespace csi-panfs --wait \
-  --set dfc.version=<DFC_VERSION> \
-  --set dfc.privateRegistry=<DFC_REGISTRY> \
-  --set 'imagePullSecrets[0]=<PULL_SECRET_NAME>'
+  --set dfc.version="${DFC_VERSION}" \
+  --set dfc.privateRegistry="${DFC_REGISTRY}" \
+  --set "imagePullSecrets[0]=${PULL_SECRET}"
 
-# 2. Deploy the PanFS Tenant operator (it serves PanfsNetwork and PanfsStorageClass)
+# 3. Deploy the PanFS Tenant operator (it serves PanfsNetwork and PanfsStorageClass)
 helm upgrade --install panfs-tenant-operator charts/panfs-tenant-operator --namespace csi-panfs --wait
 
-# 3. Log in to the realm as the platform administrator (panctl asks for the password, or reads PANCTL_PASSWORD)
+# 4. Log in to the realm as the platform administrator (panctl asks for the password, or reads PANCTL_PASSWORD)
+REALM="<REALM_API>"                       # PanAPI address: a host name, or a full https:// or http:// URL
+
 panctl auth login "${REALM}" --username=platform/admin
 
-# 4. Create the realm tenant, give it storage, and create its subnet
-panctl tenants create --name="${TENANT}" --display-name="${TENANT}" --email=<TENANT_ADMIN_EMAIL>
-panctl tenants assign-storagesets --tenant="${TENANT}" --storageset-id=1 --quota=100GB
+# 5. Create the realm tenant, give it storage, and create its subnet
+TENANT="<TENANT_NAMESPACE>"               # name of the realm tenant, and the Kubernetes namespace of the tenant
+TENANT_ADMIN_EMAIL="<TENANT_ADMIN_EMAIL>" # contact email address of the tenant
+STORAGESET_ID=1                           # realm storage set that holds the volumes of the tenant
+TENANT_QUOTA=100GB                        # space of the tenant on that storage set
+SUBNET_CIDR=192.168.0.0/16                # address range of the tenant subnet
+SUBNET_GATEWAY=192.168.0.1                # gateway of the tenant subnet
+SUBNET_SEGMENT_ID="<VNI>"                 # network segment of the tenant subnet: a VXLAN VNI or a VLAN ID
+
+panctl tenants create --name="${TENANT}" --display-name="${TENANT}" --email="${TENANT_ADMIN_EMAIL}"
+panctl tenants assign-storagesets --tenant="${TENANT}" --storageset-id="${STORAGESET_ID}" --quota="${TENANT_QUOTA}"
 panctl subnets create --tenant="${TENANT}" --name="subnet-${TENANT}" \
-  --cidr=192.168.0.0/16 --gateway=192.168.0.1 --segment-id=<VNI>
+  --cidr="${SUBNET_CIDR}" --gateway="${SUBNET_GATEWAY}" --segment-id="${SUBNET_SEGMENT_ID}"
 panctl tenants get "${TENANT}" -o jsonpath='{.tenant.status}' --wait-for=active --wait-timeout=600
 
-# 5. Create the service account of the CSI driver in the tenant, with the role csi-driver
+# 6. Create the service account of the CSI driver in the tenant, with the role csi-driver
 panctl service-accounts create --as-tenant-admin="${TENANT}" --name=csi-driver --display-name="PanFS CSI Driver"
 panctl service-accounts set-roles --service-account=csi-driver --as-tenant-admin="${TENANT}" \
   --roles=csi-driver --yes
 
-# 6. Issue a token for the service account, valid for 30 days
+# 7. Issue a token for the service account, valid for 30 days
 REALM_TOKEN=$(panctl service-accounts tokens create --service-account=csi-driver --as-tenant-admin="${TENANT}" \
   --name=csi-driver-30d --expires-in-days=30 -o jsonpath='{.token}')
 
-# 7. Deploy the tenant: the Secret with the realm connection and the PanfsNetwork, for the labelled nodes.
+# 8. Deploy the tenant: the Secret with the realm connection and the PanfsNetwork, for the labelled nodes.
 #    realm.insecureSkipTLSVerify=true is for test realms only; see the note below for the normal way.
-kubectl label nodes <NODE_1> <NODE_2> panfs.vdura.com/tenant="${TENANT}"
+NODES="<NODE_1> <NODE_2>"                 # worker nodes that mount volumes of the tenant
+
+kubectl label nodes ${NODES} panfs.vdura.com/tenant="${TENANT}"   # no quotes: one argument per node
 helm upgrade --install "${TENANT}-tenant" charts/panfs-tenant \
   --namespace "${TENANT}" --create-namespace \
   --set realm.api="${REALM}" --set realm.insecureSkipTLSVerify=true \
@@ -188,46 +205,30 @@ helm upgrade --install "${TENANT}-tenant" charts/panfs-tenant \
 kubectl -n "${TENANT}" wait panfsnetwork/"${TENANT}-tenant" --for=jsonpath='{.status.phase}'=Ready --timeout=5m
 kubectl -n "${TENANT}" get panfsnetwork
 
-# 8. Create the StorageClass with a PanfsStorageClass. The name of the release is the name of the StorageClass.
+# 9. Create the StorageClass with a PanfsStorageClass. The name of the release is the name of the StorageClass.
 #    It uses the Secret of the PanfsNetwork in the same namespace.
 helm upgrade --install csi-panfs-storage-class charts/panfs-storageclass \
   --namespace "${TENANT}" --set default=false --wait
 kubectl get storageclass csi-panfs-storage-class
 
-# 9. Run a demo workload in the default namespace: a claim of csi-panfs-storage-class and a pod that mounts it
+# 10. Run a demo workload in the default namespace: a claim of csi-panfs-storage-class and a pod that mounts it
 kubectl apply -f examples/k8s/dynamic-provisioning/single-pod.yaml
 kubectl wait pod/single-pod --for=condition=Ready --timeout=5m
 kubectl get pvc,pod -o wide
 kubectl exec single-pod -- sh -c 'echo hello > /data-1/f && cat /data-1/f'
 ```
 
-The placeholders:
-
-| Placeholder            | Value                                                                           |
-|:-----------------------|:--------------------------------------------------------------------------------|
-| `<REALM_API>`          | PanAPI address of the realm: a host name, or a full `https://` or `http://` URL |
-| `<REGISTRY>`           | Container registry that holds the DFC images                                    |
-| `<REGISTRY_USER>`      | User of that registry; put its password in `REGISTRY_PASSWORD`                  |
-| `<PULL_SECRET_NAME>`   | Name of the Secret that pulls the DFC images                                    |
-| `<DFC_REGISTRY>`       | Registry path of the DFC images, for example `<REGISTRY>/<PROJECT>`             |
-| `<DFC_VERSION>`        | DFC release version                                                             |
-| `<TENANT_NAMESPACE>`   | Name of the realm tenant, and the Kubernetes namespace of the tenant            |
-| `<TENANT_ADMIN_EMAIL>` | Contact email address of the tenant                                             |
-| `<VNI>`                | Network segment of the tenant subnet: a VXLAN VNI or a VLAN ID                  |
-| `<NODE_1> <NODE_2>`    | Worker nodes that mount volumes of the tenant                                   |
-
 Notes on the steps:
 
-- **Step 4:** `--storageset-id`, `--quota`, `--cidr` and `--gateway` are examples. Use the values of your realm.
-- **Step 7, Pod Security:** the node pods of the tenant network need the Pod Security level `privileged`.
+- **Step 8, Pod Security:** the node pods of the tenant network need the Pod Security level `privileged`.
   On a cluster that enforces Pod Security, label the namespace before the install:
   `kubectl label namespace "${TENANT}" pod-security.kubernetes.io/enforce=privileged`.
-- **Step 7, TLS:** the normal way is to verify the realm certificate. Leave out `realm.insecureSkipTLSVerify` when
+- **Step 8, TLS:** the normal way is to verify the realm certificate. Leave out `realm.insecureSkipTLSVerify` when
   the cluster trusts the certificate, or add `--set-file realm.caCert=<CA_CERT_FILE>` for a certificate that a private
   CA signed. With `realm.insecureSkipTLSVerify=true` the connection is still encrypted, but the identity of the realm
   is not checked: a host that poses as the realm can read the token. See
   [TLS to PanAPI](./docs/Overview.md#tls-to-panapi).
-- **Step 7, token out of the Helm values:** Helm stores the values of a release in the cluster. To keep the token
+- **Step 8, token out of the Helm values:** Helm stores the values of a release in the cluster. To keep the token
   out of them, create the Secret yourself and name it with `existingSecret`:
 
   ```bash
@@ -242,7 +243,7 @@ Notes on the steps:
 
   Add the key `ca_cert` with the PEM certificate of the CA, or the key `insecure_skip_tls_verify` with the value
   `"true"` for a test realm, as the TLS note above describes.
-- **Step 6, token lifetime:** the token expires after 30 days. Issue a new token before then and update the Secret.
+- **Step 7, token lifetime:** the token expires after 30 days. Issue a new token before then and update the Secret.
 
 If the phase of the `PanfsNetwork` or the `PanfsStorageClass` does not become `Ready`, its status and its events say
 why: `kubectl -n "${TENANT}" describe panfsnetwork` or `kubectl -n "${TENANT}" describe panfsstorageclass`.
