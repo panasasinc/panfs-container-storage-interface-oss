@@ -42,6 +42,7 @@ const (
 	ReasonPending          = "Pending"
 	ReasonRemoving         = "Removing"
 	ReasonNodeLabelRemoved = "NodeLabelRemoved"
+	ReasonCSIDriverFound   = "CSIDriverFound"
 
 	ReasonInvalidSpec         = "InvalidSpec"
 	ReasonSecretNotFound      = "SecretNotFound"
@@ -49,6 +50,10 @@ const (
 	ReasonTenantAlreadyServed = "TenantAlreadyServed"
 	ReasonNodeSelectorOverlap = "NodeSelectorOverlap"
 	ReasonReconcileFailed     = "ReconcileFailed"
+
+	// ReasonCSIDriverMissing is a Warning, not an Error: the tenant network works, but a part outside the
+	// operator, the PanFS CSI node plugin, is missing on some of its nodes.
+	ReasonCSIDriverMissing = "CSIDriverMissing"
 
 	ReasonNodeAttached        = "NodeAttached"
 	ReasonInterfaceConfigured = "InterfaceConfigured"

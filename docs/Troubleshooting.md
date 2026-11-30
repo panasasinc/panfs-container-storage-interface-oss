@@ -84,10 +84,12 @@ The labels form two independent chains:
 | Driver | `node-role.kubernetes.io/worker` → `kmm...panfs.ready` → `node.kubernetes.io/csi-driver.panfs.ready` | A CSI node pod can mount PanFS volumes     |
 | Tenant | `panfs.vdura.com/tenant` → `panfs.vdura.com/tenant-network`                                          | The pods of a tenant volume go to the node |
 
-The scheduler follows only the tenant chain, and no component checks that both chains cover the same nodes.
-A node with `panfs.vdura.com/tenant` but without the KMM ready label joins the tenant network and gets the ready
-label, so pods of tenant volumes are scheduled on it, but no CSI node pod runs there and their mounts fail.
-So the `panfs.vdura.com/tenant` label belongs only on nodes in `kmm.selector`. Check both chains with:
+The scheduler follows only the tenant chain. A node with `panfs.vdura.com/tenant` but without the KMM ready label
+joins the tenant network and gets the ready label, so pods of tenant volumes are scheduled on it, but no CSI node pod
+runs there and their mounts fail. So the `panfs.vdura.com/tenant` label belongs only on nodes in `kmm.selector`.
+The PanFS Tenant operator reports such a node: the condition `CSIDriverReady` of the `PanfsNetwork` turns `False`
+and a `CSIDriverMissing` warning names the node; see the [Tenant Guide](Tenant.md#phase-ready-but-mounts-fail-on-some-nodes).
+It does not stop the scheduling. Check both chains with:
 
 ```bash
 kubectl get nodes -l kmm.node.kubernetes.io/csi-panfs.panfs.ready          # nodes with the PanFS module
@@ -110,7 +112,7 @@ These behaviours are by design or come from Kubernetes. They are not faults, but
 
 | Limitation                                                                                                            | What to do                                                                                                                   | Details                                                     |
 |:----------------------------------------------------------------------------------------------------------------------|:-----------------------------------------------------------------------------------------------------------------------------|:------------------------------------------------------------|
-| No component checks that tenant nodes also run a CSI node pod                                                         | Put the tenant label only on nodes in `kmm.selector`                                                                         | [Node labels](#node-labels)                                 |
+| Pods of tenant volumes are still scheduled to a tenant node without a CSI node pod; the operator only reports it      | Put the tenant label only on nodes in `kmm.selector`; watch the condition `CSIDriverReady`                                   | [Node labels](#node-labels)                                 |
 | The KMM ready label has an empty value, so `kubectl get nodes -L <label>` shows a blank column                        | Filter with `-l <label>`                                                                                                     | [KMM](./KMM.md)                                             |
 | `ReadWriteOnce` does not stop a second node from mounting the volume: the driver has no attach step                   | Use `ReadWriteOncePod` when exactly one pod may use the volume                                                               | [Usage guide](./Readme.md#one-node-volume-rwo)              |
 | `WaitForFirstConsumer` cannot be used in the namespace of a `PanfsNetwork`                                            | Use the default `Immediate`                                                                                                  | [StorageClass, Limits](./StorageClass.md#limits)            |

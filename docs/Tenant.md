@@ -326,8 +326,9 @@ NAMESPACE            NAME                 TENANT               NODES   READY   P
 ```
 
 `-o wide` adds the ready label and the message. `kubectl describe` shows every node with its state and its address
-on the tenant network, and the recent events. The [PanfsNetwork reference](#panfsnetwork-reference) lists the status
-fields and the events.
+on the tenant network, and the recent events. The condition `CSIDriverReady` is `True` when every ready node also
+runs the PanFS CSI node plugin; see [mounts fail on some nodes](#phase-ready-but-mounts-fail-on-some-nodes).
+The [PanfsNetwork reference](#panfsnetwork-reference) lists the status fields and the events.
 
 ## Change or remove a tenant
 
@@ -440,7 +441,8 @@ the oldest gets it. The check does not see a node whose labels change later, so 
 | `interface`              | the tenant interface on the nodes: `vxlan<id>` or `vlan<id>`                               |
 | `nodes.<node>.state`     | `Ready` or `NotReady`                                                                      |
 | `nodes.<node>.overlayIP` | address of the node on the tenant network                                                  |
-| `nodes.<node>.message`   | why the node is not ready                                                                  |
+| `nodes.<node>.message`   | why the node is not ready, or that a ready node has no PanFS CSI node plugin               |
+| `conditions`             | `CSIDriverReady`: `False` names the ready nodes that have no PanFS CSI node plugin         |
 
 | Phase      | Meaning                                                                         |
 |:-----------|:--------------------------------------------------------------------------------|
@@ -455,21 +457,22 @@ The node pods also write annotations on their node: `panfs.vdura.com/tenant-netw
 ### Events
 
 An event is written when something changes, not on every check. Failures are events of the type `Error`;
-[Troubleshooting](#troubleshooting) shows how to list them.
+[Troubleshooting](#troubleshooting) shows how to list them. `CSIDriverMissing` is a `Warning`.
 
-| Event reason                                                    | Meaning                                                        |
-|:----------------------------------------------------------------|:---------------------------------------------------------------|
-| `SecretFound`                                                   | the operator read the Secret and the tenant of its token       |
-| `DaemonSetCreated`, `DaemonSetUpdated`                          | the operator created or changed the DaemonSet of the node pods |
-| `Ready`, `Pending`, `Removing`                                  | the phase changed                                              |
-| `NodeAttached`                                                  | a node was attached to the subnet of the tenant                |
-| `InterfaceConfigured`, `FirewallZoneSet`                        | a pod created or corrected the tenant interface of its node    |
-| `NodeReady`, `NodeNotReady`                                     | the check of a node passed or failed                           |
-| `NodeStopped`                                                   | a pod stopped for a restart; interface and attachment stay     |
-| `NodeDetached`                                                  | a node left the tenant and was detached                        |
-| `NodeLabelRemoved`                                              | the operator removed a ready label that the pods left behind   |
-| `InvalidSpec`, `SecretNotFound`, `PanAPIError`                  | error: see [Phase `Error`](#phase-error)                       |
-| `TenantAlreadyServed`, `NodeSelectorOverlap`, `ReconcileFailed` | error: see [Phase `Error`](#phase-error)                       |
+| Event reason                                                    | Meaning                                                                     |
+|:----------------------------------------------------------------|:----------------------------------------------------------------------------|
+| `SecretFound`                                                   | the operator read the Secret and the tenant of its token                    |
+| `DaemonSetCreated`, `DaemonSetUpdated`                          | the operator created or changed the DaemonSet of the node pods              |
+| `Ready`, `Pending`, `Removing`                                  | the phase changed                                                           |
+| `NodeAttached`                                                  | a node was attached to the subnet of the tenant                             |
+| `InterfaceConfigured`, `FirewallZoneSet`                        | a pod created or corrected the tenant interface of its node                 |
+| `NodeReady`, `NodeNotReady`                                     | the check of a node passed or failed                                        |
+| `NodeStopped`                                                   | a pod stopped for a restart; interface and attachment stay                  |
+| `NodeDetached`                                                  | a node left the tenant and was detached                                     |
+| `NodeLabelRemoved`                                              | the operator removed a ready label that the pods left behind                |
+| `CSIDriverMissing`, `CSIDriverFound`                            | see [mounts fail on some nodes](#phase-ready-but-mounts-fail-on-some-nodes) |
+| `InvalidSpec`, `SecretNotFound`, `PanAPIError`                  | error: see [Phase `Error`](#phase-error)                                    |
+| `TenantAlreadyServed`, `NodeSelectorOverlap`, `ReconcileFailed` | error: see [Phase `Error`](#phase-error)                                    |
 
 ## Troubleshooting
 
@@ -493,6 +496,7 @@ The node pods have the label `app=panfs-tenant-network-<NAME>`, the name of thei
 
 Failures are events of the type `Error`, not `Warning`. To list them, use
 `kubectl get events -A --field-selector type=Error`; the option `--types` does not accept `Error`.
+The one `Warning` is `CSIDriverMissing`: the tenant network works, but the PanFS CSI driver is missing on some nodes.
 Kubernetes keeps events for about one hour; the status always shows the current state.
 
 ```mermaid
@@ -503,7 +507,9 @@ flowchart TD
     D -->|no| E["Image pull, Pod Security,<br/>node selector matches no node"]
     D -->|"yes, not Ready"| F["Read the NodeNotReady events:<br/>director, interface, VLAN parent"]
     A -->|Removing| G["A node pod cannot finish:<br/>node down or unreachable"]
-    A -->|Ready| H["The network works. Volume problems:<br/>see the StorageClass Guide"]
+    A -->|Ready| I{"Condition<br/>CSIDriverReady?"}
+    I -->|False| J["Ready nodes without the CSI node plugin:<br/>kmm.selector, tenant label"]
+    I -->|True| H["The network works. Volume problems:<br/>see the StorageClass Guide"]
 ```
 
 ### The install stops
@@ -595,6 +601,27 @@ ip addr show vxlan<VNI>                    # the overlay address of the node
 firewall-cmd --get-zone-of-interface=vxlan<VNI>
 ping -I vxlan<VNI> -c 3 <DIRECTOR_ADDRESS> # the mount address that the StorageClass uses
 ```
+
+### Phase `Ready`, but mounts fail on some nodes
+
+The condition `CSIDriverReady` is `False`, and a `CSIDriverMissing` warning names the nodes. They have the ready label
+`panfs.vdura.com/tenant-network`, so the pods of tenant volumes are scheduled there, but no PanFS CSI node plugin
+runs on them: the node has no label `node.kubernetes.io/csi-driver.panfs.ready=true`. Their mounts fail.
+The phase stays `Ready`, because the tenant network itself works. `status.nodes` marks each such node.
+
+```bash
+kubectl -n <TENANT_NAMESPACE> get panfsnetwork <NAME> \
+    -o jsonpath='{.status.conditions[?(@.type=="CSIDriverReady")].message}{"\n"}'
+kubectl get nodes -L panfs.vdura.com/tenant-network,node.kubernetes.io/csi-driver.panfs.ready
+```
+
+The usual cause is a node with the tenant label outside `kmm.selector` of the driver chart, so KMM loads no PanFS
+module there and no CSI node pod starts. Add the node to `kmm.selector`, or remove the tenant label from it.
+See [Node labels](Troubleshooting.md#node-labels). If the node is in `kmm.selector`, look at the CSI node pod
+of that node. Once the node plugin runs, the condition turns `True` and a `CSIDriverFound` event follows.
+
+The check reads the label of the node plugin, so a node plugin that was killed without a shutdown can leave the label
+in place: the check then misses that node.
 
 ### The nodes become `NotReady` after the tenant network was built
 
