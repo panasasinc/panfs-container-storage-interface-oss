@@ -69,7 +69,8 @@ flowchart TD
     OP -->|creates| DS
     DS -->|node pod| W1
     DS -->|node pod| W2
-    W1 -->|attach to the tenant subnet| API
+    W1 -->|"attach worker-1 to the tenant subnet"| API
+    W2 -->|"attach worker-2 to the tenant subnet"| API
 ```
 
 Two node labels are involved:
