@@ -262,7 +262,8 @@ flowchart LR
 
 When a node leaves the selector, or the `PanfsNetwork` is deleted, the pod removes the interface and, by default,
 detaches the node. A restart or an upgrade of the pods does not detach a node.
-The [Tenant Guide](./Tenant.md) covers the details and the troubleshooting.
+The [Tenant Guide](./Tenant.md) covers the details and the troubleshooting. All node labels that decide where the
+PanFS parts and the pods of PanFS volumes run are listed in [Node labels](./Troubleshooting.md#node-labels).
 
 ## Authentication and permissions
 

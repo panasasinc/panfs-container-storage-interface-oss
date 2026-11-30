@@ -178,7 +178,9 @@ kubectl apply -k \
 ### Step 8: Create the pull Secret and label the nodes
 
 The namespace `csi-panfs` holds the driver and the operator. The pull Secret pulls the DFC images.
-The label `panfs.vdura.com/tenant` selects the nodes that mount volumes of the tenant.
+The label `panfs.vdura.com/tenant` selects the nodes that mount volumes of the tenant. Put it only on nodes in
+`kmm.selector` of the driver chart (by default, nodes with `node-role.kubernetes.io/worker`), where KMM loads the
+PanFS module; see [Node labels](./Troubleshooting.md#node-labels).
 
 ```bash
 REGISTRY="<REGISTRY>"                     # container registry that holds the DFC images
