@@ -91,9 +91,12 @@ runs:
       with:
         version: ${{ inputs.kubectl_version }}
 
+    # Pinned to the version of .github/workflows/common.yaml, which checks the charts
     - name: Install helm
       if: ${{ inputs.driver-installation-type == 'helm' }}
       uses: azure/setup-helm@v5.1.0
+      with:
+        version: v4.3.2
 
     - name: Deploy CSI driver
       if: ${{ inputs.deployment-target == 'all' || inputs.deployment-target == 'driver' }}
