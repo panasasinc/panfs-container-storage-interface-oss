@@ -50,8 +50,7 @@ helm upgrade --install csi-panfs charts/panfs-csi-driver \
 The readme of each chart lists all its values. To see the default values of a chart, run
 `helm show values charts/<CHART>`.
 
-You need Helm 4. The four charts have the same version as the driver. Upgrade them together,
-see [Upgrade](../docs/Upgrade.md).
+You need Helm 4. The four charts have the same version as the driver. Upgrade them together.
 
 ## Work on the charts
 

@@ -238,7 +238,7 @@ kubectl apply --server-side -f charts/panfs-tenant-operator/crds/
 ```
 
 When the image changes, the operator also updates the DaemonSet of every `PanfsNetwork`. The node pods restart
-one node at a time, and mounted volumes keep working. The general upgrade steps are in the [Upgrade guide](Upgrade.md).
+one node at a time, and mounted volumes keep working.
 
 ## Deploy a tenant
 
