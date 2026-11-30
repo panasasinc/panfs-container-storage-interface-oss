@@ -20,38 +20,36 @@ PanFS StorageClass Chart
 
 ![Version: 2.0.0](https://img.shields.io/badge/Version-2.0.0-informational?style=flat-square) ![AppVersion: 2.0.0](https://img.shields.io/badge/AppVersion-2.0.0-informational?style=flat-square)
 
-## What the PanFS StorageClass chart is
+This is the reference of the chart. For concepts, a walk-through and troubleshooting, see the
+[StorageClass Guide](../../docs/StorageClass-Guide.md).
 
-The chart creates one `PanfsStorageClass` resource as a Helm release. The
-[PanFS Tenant operator](../panfs-tenant-operator/Readme.md) then creates the StorageClass of the PanFS CSI driver from it.
+## What the chart creates
 
-The name of the release is the name of the `PanfsStorageClass` and of the StorageClass.
-The namespace of the release is the namespace of the tenant, or of the realm Secret.
+The chart creates one `PanfsStorageClass` resource. The [PanFS Tenant operator](../panfs-tenant-operator/Readme.md)
+then builds the StorageClass of the PanFS CSI driver from it.
 
-> **Note:** before version 2.0.0 this chart created a StorageClass and a Secret itself, without an operator.
-> It now needs the PanFS Tenant operator. To move a StorageClass of the old chart, see
-> [Moving a StorageClass of the old StorageClass chart](../panfs-tenant-operator/Readme.md#moving-a-storageclass-of-the-old-storageclass-chart).
+- The name of the release is the name of the `PanfsStorageClass` and of the StorageClass.
+- The namespace of the release is the namespace of the tenant, or of the realm Secret.
 
-### Resources Created by the Helm Chart
-
-- A `PanfsStorageClass` with the name of the release.
-- A `ServiceAccount`, a `Role` and a `RoleBinding` named `<release>-test`, for the pod of `helm test`;
-  see [Testing the release](#testing-the-release).
-
-The operator then creates the StorageClass, and a `Role` and a `RoleBinding` in the same namespace;
-see the [operator documentation](../panfs-tenant-operator/Readme.md#resources-created-by-the-operator).
+| Object                                                   | Created by   | Purpose                                                                           |
+|:---------------------------------------------------------|:-------------|:----------------------------------------------------------------------------------|
+| `PanfsStorageClass` `<RELEASE>`                          | the chart    | asks the operator for a StorageClass                                              |
+| `ServiceAccount`, `Role`, `RoleBinding` `<RELEASE>-test` | the chart    | let the pod of `helm test` read the `PanfsStorageClass`; only with `test.enabled` |
+| `StorageClass` `<RELEASE>`                               | the operator | the StorageClass that workloads use                                               |
+| `Role`, `RoleBinding` `panfs-storage-class-<RELEASE>`    | the operator | let the CSI controller read the realm Secret                                      |
 
 ## Requirements
 
 - **The PanFS Tenant operator is installed** (chart [`panfs-tenant-operator`](../panfs-tenant-operator/Readme.md)).
-  The chart checks this before it creates anything, and it stops with a message when the operator is missing.
-  The check looks for the resource kind `PanfsStorageClass`, so it proves that the operator chart is installed,
-  not that the operator pod runs at this moment.
-- **The namespace has a `PanfsNetwork`**, for example from the [tenant chart](../panfs-tenant/Readme.md).
-  The operator finds it: a namespace holds the network of one tenant. For a realm that is reachable without
-  a tenant network, set `realmSecretName` instead; see [Realm without a tenant network](#realm-without-a-tenant-network).
-- **The chart checks the namespace before it creates anything**, with the rules of the operator, and it stops
-  with a message when one fails:
+  The chart checks that the kind `PanfsStorageClass` exists. This proves that the operator chart is installed,
+  not that the operator pod runs.
+- **The namespace has a `PanfsNetwork` that is `Ready`**, for example from the [tenant chart](../panfs-tenant/Readme.md).
+  For a realm without a tenant network, set `realmSecretName` instead;
+  see [Realm without a tenant network](#realm-without-a-tenant-network).
+- **The Secret exists** with the keys `api` and `token`: the Secret of the `PanfsNetwork`, or `realmSecretName`.
+- **The name of the release is free.** A StorageClass has no namespace, so its name is unique in the cluster.
+
+The chart checks the namespace before it creates anything, and stops with a message when a rule fails:
 
 | The namespace has | `realmSecretName` | The install                                                        |
 |:------------------|:------------------|:-------------------------------------------------------------------|
@@ -60,25 +58,19 @@ see the [operator documentation](../panfs-tenant-operator/Readme.md#resources-cr
 | no `PanfsNetwork` | set               | goes on when that Secret exists                                    |
 | no `PanfsNetwork` | not set           | stops: install the tenant chart first, or pass the right namespace |
 
-  The Secret must have the keys `api` and `token`. The phase of the `PanfsNetwork` counts only for a new release:
-  an upgrade does not stop while a node of the tenant restarts. Helm reads these objects with your permissions,
-  so you need to read the `PanfsNetwork` resources and that Secret in the namespace.
-  Set `checkNamespace=false` to install first and let the operator report the state in the status of the resource.
-- **The name of the release is free:** a StorageClass has no namespace, so its name must be unique in the cluster.
-  The chart checks this too: the install stops when a StorageClass with that name exists and the operator
-  did not create it for this release.
+The phase of the `PanfsNetwork` counts only for a new release, so an upgrade does not stop while a node restarts.
+Helm reads these objects with your permissions. Set `checkNamespace=false` to skip the checks; the operator then
+reports the state in the status of the resource.
 
-## Usage
+## Install
 
-### 1. Install a release in the namespace of the tenant
-
-No value is needed in the namespace of a `PanfsNetwork`:
+In the namespace of a `PanfsNetwork`, no value is needed:
 
 ```bash
 helm upgrade --install acme-storage ./ --namespace acme
 ```
 
-It is the same as this manifest:
+This gives the same result as the manifest below:
 
 ```yaml
 apiVersion: panfs.vdura.com/v1alpha1
@@ -88,38 +80,36 @@ metadata:
   namespace: acme
 ```
 
-#### Using Helm overrides:
+With volume parameters and a reclaim policy:
 
 ```yaml
 # overrides.yaml
 parameters:
   panfs.csi.vdura.com/layout: "raid6+"
   panfs.csi.vdura.com/stripeunit: "64k"
-
 reclaimPolicy: Retain
 ```
 
 ```bash
-helm upgrade --install acme-storage ./ \
-    --namespace acme \
-    --values overrides.yaml
+helm upgrade --install acme-storage ./ --namespace acme --values overrides.yaml
 ```
 
-The parameters, the reclaim policy and the volume binding mode cannot change after the StorageClass was created;
-see [Changing a PanfsStorageClass](../panfs-tenant-operator/Readme.md#changing-a-panfsstorageclass).
+`parameters`, `reclaimPolicy` and `volumeBindingMode` cannot change after the StorageClass exists.
+To change them, uninstall the release and install it again.
 
-#### Realm without a tenant network
+### Realm without a tenant network
 
 When the nodes reach the realm without a tenant network, the namespace has no `PanfsNetwork`.
-The chart does not create the Secret. Create it first, with the keys `api` and `token`, and optionally `ca_cert`:
+The chart does not create the Secret. Create it first with the keys `api` and `token`:
 
 ```bash
 kubectl create namespace <NAMESPACE>
 kubectl -n <NAMESPACE> create secret generic <SECRET_NAME> \
-    --from-literal=api=<REALM_API> \
-    --from-literal=token=<REALM_TOKEN>
+    --from-literal=api=<PANAPI_ADDRESS> \
+    --from-literal=token=<PANAPI_TOKEN>
 ```
 
+The Secret can also have the key `ca_cert`: the CA certificate that PanAPI is checked with.
 Then name the Secret:
 
 ```bash
@@ -128,61 +118,47 @@ helm upgrade --install realm-storage ./ \
     --set realmSecretName=<SECRET_NAME>
 ```
 
-The PanFS Tenant operator must be installed for this case too. Its tenant network part then has nothing to do.
+The PanFS Tenant operator is needed in this case too.
 
-### 2. Check the result
-
-```bash
-kubectl -n acme get panfsstorageclass acme-storage
-kubectl -n acme describe panfsstorageclass acme-storage
-kubectl get storageclass acme-storage
-```
-
-The phase must become `Ready`. The phase `Pending` means that the `PanfsNetwork` is not ready yet.
-The status and the events are described in the [operator documentation](../panfs-tenant-operator/Readme.md#status).
-
-### Testing the release
-
-The chart checks the namespace before the install, but the install does not wait for the operator:
-it succeeds as soon as the `PanfsStorageClass` is created.
-`helm test` checks the result: it runs a pod that waits until the resource has the phase `Ready`.
+## Test
 
 ```bash
 helm test acme-storage --namespace acme
 ```
 
-The command fails when the phase is not `Ready` after `test.timeout` (120 seconds by default), for example when
-the name of the StorageClass is taken. The status of the resource then says why:
-`kubectl -n acme describe panfsstorageclass acme-storage`.
+The test pod waits until the `PanfsStorageClass` has the phase `Ready`. It fails after `test.timeout`
+(120 seconds by default). The status of the resource then says why:
 
-- The test pod uses the image `test.image`, which must have `kubectl`. For a private registry, set `test.image`
-  and `test.imagePullSecrets`.
-- The release holds a `ServiceAccount`, a `Role` and a `RoleBinding` named `<release>-test` for the pod.
-  The `Role` allows reading the `PanfsStorageClass` of the release, and nothing else.
-  Set `test.enabled=false` to leave them out; `helm test` then has no test.
-- A test pod that passed is deleted. A pod that failed stays, so that its log can be read, and `helm uninstall`
-  does not remove it: `kubectl -n acme delete pod acme-storage-test`.
+```bash
+kubectl -n acme describe panfsstorageclass acme-storage
+```
 
-### Rendering the chart without a cluster
+- The test image must have `kubectl`. For a private registry, set `test.image` and `test.imagePullSecrets`.
+- A pod that passed is deleted. A pod that failed stays, so you can read its log.
+  `helm uninstall` does not remove it: `kubectl -n acme delete pod acme-storage-test`.
+- Set `test.enabled=false` to leave out the test and its `ServiceAccount`, `Role` and `RoleBinding`.
 
-`helm template` has no cluster to ask, so the check for the operator fails there, and the check of the namespace
-is skipped. Tell Helm that the kind exists:
+### Render without a cluster
+
+`helm template` has no cluster, so the operator check fails and the namespace check is skipped.
+Tell Helm that the kind exists:
 
 ```bash
 helm template acme-storage ./ --namespace acme \
     --api-versions panfs.vdura.com/v1alpha1/PanfsStorageClass
 ```
 
-`helm lint` cannot take that flag; switch the check off there with `--set checkOperator=false`.
+`helm lint` does not take that flag. Use `--set checkOperator=false` there.
 
-### Uninstalling the chart
+## Uninstall
 
 ```bash
 helm uninstall acme-storage --namespace acme
 ```
 
-The uninstall deletes the `PanfsStorageClass`, and the operator deletes the StorageClass. Existing volumes keep working;
-see [Deleting a PanfsStorageClass](../panfs-tenant-operator/Readme.md#deleting-a-panfsstorageclass).
+Helm deletes the `PanfsStorageClass`, and the operator deletes the StorageClass. Existing volumes keep working.
+The operator keeps the `Role` and the `RoleBinding` `panfs-storage-class-<RELEASE>` while volumes of the
+StorageClass exist; see the [StorageClass Guide](../../docs/StorageClass-Guide.md).
 
 ## Values
 
@@ -200,30 +176,36 @@ see [Deleting a PanfsStorageClass](../panfs-tenant-operator/Readme.md#deleting-a
 | test.image | string | `"registry.k8s.io/kubectl:v1.33.1"` | Image of the test pod. It must have `kubectl` |
 | test.imagePullSecrets | list | `[]` | List of image pull secrets of the test pod, for an image in a private registry |
 | test.timeout | string | `"120s"` | How long the test waits for the phase `Ready` |
-| volumeBindingMode | string | `""` | `Immediate` or `WaitForFirstConsumer`. Empty means the default of the operator: `Immediate` with a tenant network, `WaitForFirstConsumer` without one. It cannot change after the StorageClass was created. |
+| volumeBindingMode | string | `""` | `Immediate` or `WaitForFirstConsumer`. Empty means the default of the operator: `Immediate` with a tenant network, `WaitForFirstConsumer` without one. With a tenant network, `WaitForFirstConsumer` is refused. It cannot change after the StorageClass was created. |
 
 ### PanFS Specific Volume Parameters
 
-The driver passes the following keys of `parameters` to the realm when it creates a volume.
-Without a key, the default of the driver or of the realm applies.
+The driver sends these keys of `parameters` to the realm when it creates a volume.
+Without a key, the default of the realm applies. Values are strings: quote numbers, or use `--set-string`.
 
-| Key                                    | Example    | Description                                                                             |
-|:---------------------------------------|:-----------|:----------------------------------------------------------------------------------------|
-| `panfs.csi.vdura.com/storageset`       | `"1"`      | Storageset that holds the volumes: its id or its name; default: the first of the tenant |
-| `panfs.csi.vdura.com/recoverypriority` | `"50"`     | Recovery priority of the volumes                                                        |
-| `panfs.csi.vdura.com/efsa`             | `"retry"`  | EFSA volume mode                                                                        |
-| `panfs.csi.vdura.com/layout`           | `"raid6+"` | Layout of the volumes                                                                   |
-| `panfs.csi.vdura.com/maxwidth`         | `"3"`      | Maximum number of storages to stripe over                                               |
-| `panfs.csi.vdura.com/stripeunit`       | `"64k"`    | Stripe unit of the volumes                                                              |
-| `panfs.csi.vdura.com/rgwidth`          | `"3"`      | Number of storage nodes to stripe over in a single RAID group                           |
-| `panfs.csi.vdura.com/rgdepth`          | `"2"`      | Number of stripes written to a RAID parity group before advancing to the next group     |
-| `panfs.csi.vdura.com/volservice`       |            | Volume service id of the volumes                                                        |
-| `panfs.csi.vdura.com/user`             | `"1001"`   | Numeric id of the owner user                                                            |
-| `panfs.csi.vdura.com/group`            | `"100"`    | Numeric id of the owner group                                                           |
-| `panfs.csi.vdura.com/uperm`            | `"all"`    | User permissions                                                                        |
-| `panfs.csi.vdura.com/gperm`            | `"all"`    | Group permissions                                                                       |
-| `panfs.csi.vdura.com/operm`            | `"all"`    | Other permissions                                                                       |
+| Key                                    | Example    | Allowed values                                                 | Description                                                     |
+|:---------------------------------------|:-----------|:---------------------------------------------------------------|:----------------------------------------------------------------|
+| `panfs.csi.vdura.com/storageset`       | `"1"`      | a number is an id, other text is a name                        | storageset of the volumes; default: the first one of the tenant |
+| `panfs.csi.vdura.com/layout`           | `"raid6+"` | `raid6+`, `raid5+`, `raid10+`, `raid5`, `raid10`               | RAID layout of the volumes                                      |
+| `panfs.csi.vdura.com/stripeunit`       | `"64k"`    | a multiple of 16K, from 16K to 4M, written as `<N>K` or `<N>M` | stripe unit of the volumes                                      |
+| `panfs.csi.vdura.com/maxwidth`         | `"3"`      | an integer, 1 or more                                          | maximum number of storage nodes to stripe over                  |
+| `panfs.csi.vdura.com/rgwidth`          | `"3"`      | an integer from 3 to 20                                        | number of storage nodes in one RAID group                       |
+| `panfs.csi.vdura.com/rgdepth`          | `"2"`      | an integer, 1 or more                                          | number of stripes written to a RAID group before the next one   |
+| `panfs.csi.vdura.com/recoverypriority` | `"50"`     | an integer                                                     | recovery priority of the volumes                                |
+| `panfs.csi.vdura.com/efsa`             | `"retry"`  | a mode that the realm accepts                                  | EFSA mode of the volumes                                        |
+| `panfs.csi.vdura.com/volservice`       |            | not empty                                                      | id of the volume service that serves the volumes                |
+| `panfs.csi.vdura.com/user`             | `"1001"`   | a numeric uid                                                  | owner user of the volume                                        |
+| `panfs.csi.vdura.com/group`            | `"100"`    | a numeric gid                                                  | owner group of the volume                                       |
+| `panfs.csi.vdura.com/uperm`            | `"all"`    | see below                                                      | permissions of the owner user                                   |
+| `panfs.csi.vdura.com/gperm`            | `"all"`    | see below                                                      | permissions of the owner group                                  |
+| `panfs.csi.vdura.com/operm`            | `"all"`    | see below                                                      | permissions of other users                                      |
 
-The values are strings: quote the numbers, or pass them with `--set-string`.
-The driver rejects the parameters `description`, `encryption` and `recovery` of earlier driver versions.
-Use `recoverypriority` in place of `recovery`. Volume encryption is not supported.
+The permission values are `none`, `read-only`, `write-only`, `execute-only`, `read-write`, `read-execute`,
+`write-execute` and `all`. The driver checks the values when it creates a volume; a wrong value leaves the claim
+`Pending` with an event that names the parameter.
+
+- The driver ignores other keys with this prefix, and keys without it.
+- The driver rejects `description`, `encryption` and `recovery` from earlier driver versions.
+  Use `recoverypriority` in place of `recovery`. Volume encryption is not supported.
+- Do not set keys that start with `csi.storage.k8s.io/`. The operator sets them, and refuses the resource otherwise.
+- The size of the claim is the soft and the hard quota of the volume.
