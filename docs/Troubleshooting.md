@@ -89,7 +89,7 @@ loaded. [KMM.md](./KMM.md) describes how it works and how to install it.
 ```bash
 kubectl -n csi-panfs describe module panfs
 kubectl get nodemodulesconfigs -o wide
-kubectl get nodes -L kmm.node.kubernetes.io/csi-panfs.panfs.ready
+kubectl get nodes -l kmm.node.kubernetes.io/csi-panfs.panfs.ready   # nodes with the module loaded
 kubectl get nodes -o custom-columns=NAME:.metadata.name,KERNEL:.status.nodeInfo.kernelVersion
 ```
 
@@ -198,11 +198,12 @@ kubectl debug node/<NODE_NAME> -it --image=nicolaka/netshoot -- ping -c 3 <MOUNT
 ## Collect data for support
 
 The script [collect-csi-diagnostics.sh](./scripts/collect-csi-diagnostics.sh) collects the data below and more
-into a directory `panfs-csi-diagnostics-<TIMESTAMP>`. It lists Secrets by name only.
+into a directory `panfs-csi-diagnostics-<TIMESTAMP>` and the archive `panfs-csi-diagnostics-<TIMESTAMP>.tar.gz`.
+It needs `kubectl` with read access to the whole cluster; `helm` is optional. Of a Secret it reads only the names
+of the keys, never the values. Set `DRIVER_NAMESPACE` when the driver is not in `csi-panfs`.
 
 ```bash
 bash docs/scripts/collect-csi-diagnostics.sh
-tar -czf panfs-csi-diagnostics.tar.gz panfs-csi-diagnostics-*
 ```
 
 Read the files before you send them: logs can hold addresses of your realm.
@@ -230,7 +231,8 @@ kubectl get nodemodulesconfigs -o yaml
 kubectl -n csi-panfs logs deployment/panfs-tenant-operator --tail=2000   # the Deployment has the name of the release
 kubectl get panfsnetworks,panfsstorageclasses -A -o wide
 kubectl -n <TENANT_NAMESPACE> describe panfsnetwork <NAME>
-kubectl -n <TENANT_NAMESPACE> logs -l panfs.vdura.com/tenant-network-name=<NAME> --prefix --tail=300
+kubectl -n <TENANT_NAMESPACE> logs -l app=panfs-tenant-network-<NAME> --prefix --tail=300
+kubectl -n <TENANT_NAMESPACE> get events --sort-by=.lastTimestamp
 kubectl get nodes -L panfs.vdura.com/tenant,panfs.vdura.com/tenant-network
 kubectl get storageclass -o yaml
 
