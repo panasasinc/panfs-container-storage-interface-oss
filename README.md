@@ -107,7 +107,6 @@ Volume encryption is not supported with PanAPI.
 ### PanFS Realm Requirements
 
 The driver talks to the realm through PanAPI over HTTPS (or HTTP, when the address starts with `http://`).
-It does not use SSH.
 
 - **Service account token:** a token of a PanAPI service account. The driver works inside the tenant of the token.
 - **Storage set:** at least one storage set is assigned to the tenant.
