@@ -73,10 +73,11 @@ kubectl -n csi-panfs get module panfs -o custom-columns=\
 NODES:.status.moduleLoader.nodesMatchingSelectorNumber,\
 LOADED:.status.moduleLoader.availableNumber,\
 DESIRED:.status.moduleLoader.desiredNumber
-kubectl get nodes -L kmm.node.kubernetes.io/csi-panfs.panfs.ready
+kubectl get nodes -l kmm.node.kubernetes.io/csi-panfs.panfs.ready   # nodes with the module loaded
 ```
 
 `LOADED` must equal `NODES`. Every node of `kmm.selector` must have the label.
+The label has an empty value, so filter with `-l`: a column from `-L` stays blank.
 
 ## Remove
 

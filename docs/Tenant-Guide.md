@@ -379,8 +379,13 @@ kubectl -n csi-panfs logs deployment/panfs-tenant-operator --tail=50
 kubectl get panfsnetworks,panfsstorageclasses --all-namespaces -o wide
 kubectl -n <TENANT_NAMESPACE> describe panfsnetwork <NAME>
 kubectl -n <TENANT_NAMESPACE> get pods -o wide
-kubectl -n <TENANT_NAMESPACE> logs -l panfs.vdura.com/tenant-network-name=<NAME> --tail=30
+kubectl -n <TENANT_NAMESPACE> logs -l app=panfs-tenant-network-<NAME> --prefix --tail=30
+kubectl -n <TENANT_NAMESPACE> get events --field-selector involvedObject.kind=PanfsNetwork --sort-by=.lastTimestamp
+kubectl -n <TENANT_NAMESPACE> get events --sort-by=.lastTimestamp
 ```
+
+The node pods have the label `app=panfs-tenant-network-<NAME>`, the name of their DaemonSet.
+The label `panfs.vdura.com/tenant-network-name` is on the DaemonSet only, not on its pods.
 
 Failures are events of the type `Error`, not `Warning`. To list them, use
 `kubectl get events -A --field-selector type=Error`; the option `--types` does not accept `Error`.
@@ -454,7 +459,7 @@ name (`x509: certificate relies on legacy Common Name field`), the CA does not h
 The message reads `waiting for the pods to start on N nodes`.
 
 ```bash
-kubectl -n <TENANT_NAMESPACE> describe pod -l panfs.vdura.com/tenant-network-name=<NAME> | grep -A5 Events
+kubectl -n <TENANT_NAMESPACE> describe pod -l app=panfs-tenant-network-<NAME> | grep -A5 Events
 ```
 
 | Symptom                                             | Cause                                  | Fix                   |

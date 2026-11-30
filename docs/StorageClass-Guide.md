@@ -260,6 +260,7 @@ Start with the object that fails:
 
 ```bash
 kubectl -n <NAMESPACE> describe panfsstorageclass <NAME>
+kubectl -n <NAMESPACE> get events --field-selector involvedObject.kind=PanfsStorageClass --sort-by=.lastTimestamp
 ```
 
 | Event reason           | Phase     | Cause                                                                                  | Fix                                                |
