@@ -297,6 +297,13 @@ certificate that names the realm address as a subject alternative name removes t
 Without Helm, apply a Secret and the template `deploy/k8s/tenant-operator/template-panfsnetwork.yaml`; see the
 [manifests readme](../deploy/k8s/Readme.md).
 
+With the Makefile of the repository, `make deploy-tenant` does steps 2 and 3. It reads the namespace from
+`TENANT_NAMESPACE`, the realm connection from `REALM_API` and `REALM_TOKEN` (and `REALM_CA_CERT` or
+`REALM_INSECURE_SKIP_TLS_VERIFY`), and an optional node label from `TENANT_NODE_SELECTOR`, for example
+`panfs.vdura.com/tenant=acme`. It creates the namespace with the Pod Security level `privileged`, the Secret
+`<TENANT_NAMESPACE>-realm` and a `PanfsNetwork` named after the namespace, and it waits until the network is `Ready`.
+It uses the tenant chart when `USE_HELM=true`, and the template otherwise.
+
 ### 3. Wait until the tenant is ready
 
 ```bash
@@ -340,6 +347,10 @@ on the tenant network, and the recent events. The events and the status fields a
   The delete waits until every pod has cleaned up its node. Do not delete the whole namespace at once: the pods can
   lose their permissions before they have cleaned up, and the interfaces and the attachments in the realm stay.
 
+  With the Makefile, `make uninstall-storageclass uninstall-tenant TENANT_NAMESPACE=<TENANT_NAMESPACE>` does this in
+  the right order: it deletes the `PanfsNetwork` (with `helm uninstall` when it has a Helm release), waits until it is
+  gone, and only then deletes the namespace.
+
 To keep the interfaces and the attachments when you remove a tenant, set `detachOnRemoval=false` first, and wait
 until the DaemonSet has rolled out (`kubectl -n acme rollout status daemonset/panfs-tenant-network-acme`).
 
@@ -360,7 +371,15 @@ Helm does not remove resource definitions, so the last command is yours. If you 
 `PanfsNetwork` exists, the node pods lose the permission to change node labels, and the resources cannot be
 deleted; see [A resource waits for its finalizer](#a-resource-waits-for-its-finalizer).
 
+`make uninstall-tenant-operator` does the same. It deletes every `PanfsStorageClass` and `PanfsNetwork` that is left,
+and stops with a message when some are left but the operator does not run. It removes the operator with
+`helm uninstall` when it has a Helm release, and with the static manifest otherwise, and then deletes both
+resource definitions.
+
 ## Troubleshooting
+
+From a checkout of this repository, `make status` shows in one table which parts of the stack are deployed and
+whether each is ready, followed by every `PanfsNetwork` and `PanfsStorageClass`. It only reads the cluster.
 
 Start with these commands. They answer most questions.
 

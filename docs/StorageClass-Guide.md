@@ -159,6 +159,19 @@ helm upgrade --install panfs-storage charts/panfs-storageclass \
 Fill in the placeholders of `deploy/k8s/storage-class/template-panfsstorageclass.yaml` and apply it.
 See the [manifests readme](../deploy/k8s/Readme.md).
 
+### With the Makefile
+
+`make deploy-storageclass` creates a `PanfsStorageClass` named `STORAGE_CLASS_NAME` and waits until it is `Ready`.
+It uses the chart when `USE_HELM=true`, and the template otherwise.
+
+- With `TENANT_NAMESPACE`, it goes into the namespace of that tenant and uses the Secret of its `PanfsNetwork`.
+  Deploy the tenant first (`make deploy-tenant`).
+- Without `TENANT_NAMESPACE`, for a realm that needs no tenant network, it creates a namespace and a Secret named
+  `STORAGE_CLASS_NAME` from `REALM_API` and `REALM_TOKEN`.
+
+`make uninstall-storageclass`, with the same variables, deletes the `PanfsStorageClass` (with `helm uninstall` when it
+has a Helm release) and, without `TENANT_NAMESPACE`, its namespace and Secret.
+
 ### What the chart checks before the install
 
 The chart stops and creates nothing when:

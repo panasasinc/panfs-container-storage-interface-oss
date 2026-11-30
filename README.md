@@ -251,6 +251,9 @@ and the usual failures.
 ### Other ways to install
 
 - **Plain manifests instead of Helm:** see [deploy/k8s/Readme.md](./deploy/k8s/Readme.md).
+- **From a checkout, with the Makefile:** `make deploy-csi-all` checks the settings and deploys the whole stack,
+  `make uninstall-csi-all` removes it in the reverse order, and `make status` shows what is deployed and ready.
+  `make help` lists the targets and their variables; the [scripts](./scripts) do the work.
 - **All values of the charts:** see the readmes of the [driver chart](./charts/panfs-csi-driver/Readme.md),
   the [operator chart](./charts/panfs-tenant-operator/Readme.md), the [tenant chart](./charts/panfs-tenant/Readme.md)
   and the [StorageClass chart](./charts/panfs-storageclass/Readme.md).

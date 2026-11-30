@@ -34,6 +34,23 @@ the [compatibility matrix](README.md#compatibility) lists them, but this reposit
 - **Breaking:** the `Makefile` variables `REALM_API`, `REALM_TOKEN`, `REALM_CA_CERT` and `STORAGESET`, and the inputs
   `realm_api`, `realm_token` and `storageset` of the deploy workflow, replace the SSH ones.
   `make deploy-storageclass` creates the realm Secret and a `PanfsStorageClass`, so it needs `make deploy-tenant-operator` first.
+- **Breaking:** the `Makefile` targets `deploy-csi`, `deploy-driver`, `uninstall` and `uninstall-driver` are renamed
+  `deploy-csi-all`, `deploy-csi-driver`, `uninstall-csi-all` and `uninstall-csi-driver`. `make help` shows the steps
+  of `deploy-csi-all` and `uninstall-csi-all` as a tree under them.
+- `make build` also builds the PanFS Tenant Operator image (`build-tenant-operator-image`).
+- `make verify` no longer needs `DFC_VERSION` and `DFC_REGISTRY`. It checks the health of the driver and of the PanFS
+  Tenant Operator (its pods and its two resource definitions), and compares the images only when `CSI_IMAGE`,
+  `TENANT_OPERATOR_IMAGE`, `DFC_REGISTRY` and `DFC_VERSION` are set. A missing operator is a warning, not an error.
+  Every `PanfsNetwork` must be Ready on all its nodes; `make verify` prints the description of each one, with the
+  overlay address and state of every node and the events of the operator and the node pods. Every `PanfsStorageClass`
+  must be Ready, and its StorageClass must exist and use the driver; `make verify` lists the StorageClasses of the
+  driver and prints the description of each `PanfsStorageClass`, with its parameters and its `PanfsNetwork`.
+- `make status` shows what is deployed in the cluster: cert-manager, the KMM engine, the driver, the DFC kernel
+  module, the PanFS Tenant Operator, every `PanfsNetwork` and `PanfsStorageClass`, and the volumes of the driver.
+- The `Makefile` targets `deploy-k8s-prereq` (Certificate Manager, then the KMM engine) and `uninstall-k8s-prereq`
+  (in the reverse order).
+- `make uninstall-csi-driver` uses `helm uninstall` when the driver has a Helm release. It no longer deletes every Helm
+  release record in the namespace `csi-panfs`, which also removed the record of the operator.
 - The CSI volume ID of a new volume is the PanAPI volume id. The volume name goes to the node in the volume context.
   A PersistentVolume of an earlier version, whose volume ID is the volume name, still works.
 - `panfs.csi.vdura.com/storageset` is optional. A number is the id of the storageset and other text is its name.
@@ -88,6 +105,16 @@ the [compatibility matrix](README.md#compatibility) lists them, but this reposit
   and the `PanfsNetwork`. It checks that the PanFS Tenant operator is installed before it creates anything.
 - The `Makefile` targets `build-tenant-operator-image`, `deploy-tenant-operator`, `uninstall-tenant-operator`
   and `manifest-tenant-operator`, and the variable `TENANT_OPERATOR_IMAGE`.
+- The `Makefile` targets `deploy-tenant` and `uninstall-tenant`, and the variables `TENANT_NAMESPACE` and
+  `TENANT_NODE_SELECTOR`: a namespace, a realm Secret and a `PanfsNetwork` for one tenant. With `TENANT_NAMESPACE`,
+  `make deploy-storageclass` puts the `PanfsStorageClass` into the namespace of the tenant.
+- `make deploy-csi-all` deploys the driver, the operator, the tenant and the StorageClass, in this order, and waits for
+  each one. `make uninstall-csi-all` removes them in the reverse order. The uninstall targets use `helm uninstall` for a part
+  that has a Helm release, delete the `PanfsStorageClass` and `PanfsNetwork` resources while the operator still
+  runs, and succeed when a part is already absent.
+- The deploy and uninstall logic of the `Makefile` is in the scripts `scripts/driver.sh`, `scripts/tenant-operator.sh`,
+  `scripts/tenant.sh` and `scripts/storageclass.sh`, with the commands `info`, `check`, `deploy` and `uninstall`.
+  Every deploy target prints and checks its settings before it changes the cluster.
 - The GitHub workflows build, scan, release and clean up the image `panfs-tenant-operator` next to the driver image,
   and the deploy workflow installs the operator before it creates the StorageClass.
 - The controller reads the mount address (`rmlist`) of the tenant network from PanAPI and passes it to the node.
@@ -101,6 +128,12 @@ the [compatibility matrix](README.md#compatibility) lists them, but this reposit
 
 ### Removed
 
+- The `Makefile` targets `deploy-driver-info`, `deploy-storageclass-info`, `deploy-driver-ns-prereq`,
+  `deploy-driver-with-helm`, `deploy-driver-with-manifest`, `deploy-storageclass-with-helm`,
+  and `deploy-storageclass-with-manifest`. `deploy-csi-driver` and `deploy-storageclass`
+  choose Helm or the manifest with `USE_HELM`, and print their settings themselves.
+- The `Makefile` targets `info`, which printed only the settings, and `validate`, which was another name for `verify`.
+  Use `make status` to see what is deployed, and `make verify` to check the health of the driver.
 - **Breaking:** volume encryption. The parameter `panfs.csi.vdura.com/encryption`, the Secret key `kmip_config_data`
   and the encryption guide are removed, because PanAPI has no encryption setting for a volume.
 - The parameters `panfs.csi.vdura.com/description` and `panfs.csi.vdura.com/recovery`. The driver rejects them;
