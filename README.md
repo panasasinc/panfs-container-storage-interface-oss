@@ -97,7 +97,7 @@ Volume encryption is not supported with PanAPI.
 | Need               | Details                                                                                                                             |
 |:-------------------|:------------------------------------------------------------------------------------------------------------------------------------|
 | Kubernetes         | Version 1.30.1 or later, with cluster-admin rights                                                                                  |
-| Tools              | [kubectl](https://kubernetes.io/docs/tasks/tools/), [Helm 3](https://helm.sh/docs/intro/install/), and `panctl` for the realm steps |
+| Tools              | [kubectl](https://kubernetes.io/docs/tasks/tools/), [Helm 4](https://helm.sh/docs/intro/install/), and `panctl` for the realm steps |
 | `panctl`           | The command-line client of PanAPI. The PanFS realm publishes it                                                                     |
 | Nodes              | A Linux kernel that the PanFS kernel module supports; containerd, CRI-O or Docker                                                   |
 | Network            | The ports that PanFS uses are open between the nodes and the realm (see the PanFS docs)                                             |

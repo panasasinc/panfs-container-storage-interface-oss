@@ -27,7 +27,7 @@ see the [Tenant Guide](../../docs/Tenant-Guide.md) and the [StorageClass Guide](
 
 ## Prerequisites
 
-- Kubernetes 1.30.1 or later, Helm 3.8 or later.
+- Kubernetes 1.30.1 or later, Helm 4.
 - cert-manager and KMM in the cluster, when `kmm.enabled` is `true` (the default). See [KMM](../../docs/KMM.md).
 - Access to the registry with the DFC images, and a pull Secret for it in the namespace.
 - The node pods are privileged. If the cluster enforces Pod Security Standards, the namespace must allow
