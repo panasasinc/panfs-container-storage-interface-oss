@@ -22,6 +22,7 @@ Start here when a PanFS volume does not work.
 The flowchart below finds the area of the problem. Each area has a table: symptom, cause, fix.
 The tenant network and the StorageClass have their own guides; this page links to them.
 [Node labels](#node-labels) lists the labels that decide where the PanFS pods and the pods of PanFS volumes run.
+[Known limitations](#known-limitations) lists behaviours that look like faults but are not.
 When you cannot fix the problem, [collect data for support](#collect-data-for-support).
 
 The driver talks to the realm only through PanAPI, the REST API of the realm, with a service account token.
@@ -102,6 +103,24 @@ Two keys look like node labels but are not:
 |:----------------------------------------------------------------------------|:-----------------------------------------------------------------------------------------------------------------|:---------------------------------------|
 | `panfs.vdura.com/tenant-network-name`                                       | Label on the objects that the operator creates for a `PanfsNetwork`, such as its DaemonSet; not on pods or nodes | Links them to the `PanfsNetwork`       |
 | `panfs.vdura.com/tenant-network-overlay-ip`, `...-interface`, `...-message` | Annotations on the node                                                                                          | Information about the tenant interface |
+
+## Known limitations
+
+These behaviours are by design or come from Kubernetes. They are not faults, but they often look like faults.
+
+| Limitation                                                                                                            | What to do                                                                                                                   | Details                                                     |
+|:----------------------------------------------------------------------------------------------------------------------|:-----------------------------------------------------------------------------------------------------------------------------|:------------------------------------------------------------|
+| No component checks that tenant nodes also run a CSI node pod                                                         | Put the tenant label only on nodes in `kmm.selector`                                                                         | [Node labels](#node-labels)                                 |
+| The KMM ready label has an empty value, so `kubectl get nodes -L <label>` shows a blank column                        | Filter with `-l <label>`                                                                                                     | [KMM](./KMM.md)                                             |
+| `ReadWriteOnce` does not stop a second node from mounting the volume: the driver has no attach step                   | Use `ReadWriteOncePod` when exactly one pod may use the volume                                                               | [Usage guide](./Readme.md#one-node-volume-rwo)              |
+| `WaitForFirstConsumer` cannot be used in the namespace of a `PanfsNetwork`                                            | Use the default `Immediate`                                                                                                  | [StorageClass, Limits](./StorageClass.md#limits)            |
+| One `PanfsNetwork` per namespace; with more, the `PanfsStorageClass` shows `PanfsNetworkUnclear`                      | Use one namespace per tenant                                                                                                 | [StorageClass, Limits](./StorageClass.md#limits)            |
+| A StorageClass name is unique in the cluster; a second `PanfsStorageClass` with the name shows `StorageClassConflict` | Give each `PanfsStorageClass` a name of its own                                                                              | [StorageClass, Limits](./StorageClass.md#limits)            |
+| A tenant with volumes cannot move to another namespace: the volumes keep their node affinity                          | Keep the namespace for the life of the volumes                                                                               | [StorageClass, Limits](./StorageClass.md#limits)            |
+| Operator failures are events of the type `Error`, not `Warning`; Kubernetes keeps events for about one hour           | List them with `--field-selector type=Error`; the status shows the current state                                             | [Tenant guide](./Tenant.md#troubleshooting)                 |
+| Helm installs the CRDs of the operator only once; it never upgrades or deletes them                                   | After a chart upgrade, `kubectl apply --server-side -f charts/panfs-tenant-operator/crds/`; delete them by hand at uninstall | [Operator chart](../charts/panfs-tenant-operator/Readme.md) |
+| A static volume gets no mount address from the CSI controller                                                         | Set the attribute `panfs.csi.vdura.com/rmlist` when the realm serves the volume from another address than the PanAPI host    | [Usage guide](./Readme.md#static-volume)                    |
+| Volume encryption is not supported with PanAPI                                                                        | Keep `kmm.encryptionSupport=false`                                                                                           | [Driver chart](../charts/panfs-csi-driver/Readme.md)        |
 
 ## Driver pods
 
