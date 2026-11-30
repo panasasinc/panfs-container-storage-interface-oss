@@ -113,6 +113,17 @@ sequenceDiagram
     OP->>U: status: phase Ready, nodes, events
 ```
 
+**Why the operator asks PanAPI for the tenant of the token (step 2).** The node pods do not need the tenant name:
+they attach with the token alone. The operator asks for three reasons:
+
+1. **One `PanfsNetwork` per tenant.** Two `PanfsNetwork` resources for the same tenant would run two DaemonSets on
+   the same nodes, and removing one would take the nodes off the network that the other one still uses. Two Secrets
+   can hold different tokens of the same tenant, so only the tenant name shows the conflict. The operator refuses
+   the second resource with phase `Error` and the reason `TenantAlreadyServed`.
+2. **An early check.** The same call shows that the token works and that the tenant has a subnet. A wrong Secret
+   gets phase `Error` with a clear message before any pod starts on the nodes.
+3. **The status.** The `TENANT` column of `kubectl get panfsnetwork` shows the tenant.
+
 The node pod repeats its checks every 30 seconds (`interval`). When a check fails, it removes the ready label,
 and Kubernetes places no new pod with a tenant volume on that node. The operator itself works in
 passes every 15 seconds (`resync`), so a change can take up to 15 seconds to show in the status.
