@@ -225,7 +225,7 @@ Notes on the steps:
   the cluster trusts the certificate, or add `--set-file realm.caCert=<CA_CERT_FILE>` for a certificate that a private
   CA signed. With `realm.insecureSkipTLSVerify=true` the connection is still encrypted, but the identity of the realm
   is not checked: a host that poses as the realm can read the token. See
-  [Realm with a certificate that the cluster does not trust](./charts/panfs-tenant/Readme.md#realm-with-a-certificate-that-the-cluster-does-not-trust).
+  [TLS to PanAPI](./docs/Overview.md#tls-to-panapi).
 - **Step 7, token out of the Helm values:** Helm stores the values of a release in the cluster. To keep the token
   out of them, create the Secret yourself and name it with `existingSecret`:
 
