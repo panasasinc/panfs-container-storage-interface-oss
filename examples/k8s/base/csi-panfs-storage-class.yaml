@@ -8,13 +8,13 @@
 # This is the manifest form of step 8 of the installation guide in the README; the chart charts/panfs-storageclass
 # creates the same resource.
 #
-# Apply it in the namespace of the tenant, after the PanfsNetwork of that namespace is Ready. The namespace acmecsi
-# is the tenant of the README guide; replace it with your own.
+# Apply it in the namespace of the tenant, after the PanfsNetwork of that namespace is Ready. Replace
+# <TENANT_NAMESPACE> with that namespace, as in the README guide.
 apiVersion: panfs.vdura.com/v1alpha1
 kind: PanfsStorageClass
 metadata:
   name: csi-panfs-storage-class
-  namespace: acmecsi
+  namespace: <TENANT_NAMESPACE>
 spec:
   # The operator uses the Secret of the PanfsNetwork in this namespace. Only for a realm that is reachable without
   # a tenant network, in a namespace without a PanfsNetwork, name a Secret with the keys api and token:

@@ -86,8 +86,8 @@ spec:
     # The Secret with the realm connection: in the README guide, the tenant chart creates <TENANT>-tenant
     # in the namespace <TENANT>.
     nodePublishSecretRef:
-      name: acmecsi-tenant
-      namespace: acmecsi
+      name: <TENANT_NAMESPACE>-tenant
+      namespace: <TENANT_NAMESPACE>
     controllerExpandSecretRef:
-      name: acmecsi-tenant
-      namespace: acmecsi
+      name: <TENANT_NAMESPACE>-tenant
+      namespace: <TENANT_NAMESPACE>
