@@ -86,7 +86,7 @@ kubectl get panfsnetwork,panfsstorageclass -A
 ```
 
 Every `PanfsNetwork` and `PanfsStorageClass` must show the phase `Ready`. To check the whole path, create a claim
-and a pod as in step 10 of the README install. If something fails, see [Troubleshooting](./Troubleshooting.md).
+and a pod as in step 12 of the README install. If something fails, see [Troubleshooting](./Troubleshooting.md).
 
 ## Roll back
 
