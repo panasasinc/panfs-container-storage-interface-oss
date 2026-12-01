@@ -142,5 +142,27 @@ reference, then create a claim with `volumeName: <PV_NAME>` and the same Storage
 kubectl patch pv <PV_NAME> --type json -p '[{"op":"remove","path":"/spec/claimRef"}]'
 ```
 
-A retained volume still uses the quota of the tenant on its storage set. Delete it in the realm when its data is no
-longer needed: deleting the PersistentVolume does not delete it.
+A retained volume still uses the quota of the tenant on its storage set until it is deleted.
+
+## Delete a retained volume
+
+Deleting the PersistentVolume of a retained volume does not delete the volume in the realm. There are two ways to
+delete it.
+
+For a volume that the driver created from a claim, switch its PersistentVolume back to `Delete` once the claim is
+gone. Kubernetes then reclaims the `Released` volume: the driver deletes the volume in the realm, with the token of
+the realm Secret named on the PersistentVolume, and Kubernetes deletes the PersistentVolume. The driver and that
+Secret must still exist.
+
+```bash
+kubectl -n <APP_NAMESPACE> delete pvc <CLAIM_NAME>   # if the claim still exists
+kubectl patch pv <PV_NAME> -p '{"spec":{"persistentVolumeReclaimPolicy":"Delete"}}'
+```
+
+For a static volume, or when the driver or the realm Secret is gone, delete the PersistentVolume, then ask the realm
+administrator to delete the volume with `panctl` or in the realm UI. The volume name in the realm is the name of the
+PersistentVolume for a volume that the driver created, and the `volumeHandle` for a static volume.
+
+```bash
+kubectl delete pv <PV_NAME>
+```
