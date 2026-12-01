@@ -35,8 +35,18 @@ see the [Tenant Guide](../../docs/Tenant.md) and the [StorageClass Guide](../../
 
 ## Install
 
-[Installation](../../docs/Installation.md#21-create-the-namespace-and-the-pull-secret) creates the namespace
-and the pull Secret in 2.1, and installs this chart in [2.2.1](../../docs/Installation.md#221-with-helm).
+Create the namespace and the pull Secret of the DFC images first,
+as in [Installation 2.1](../../docs/Installation.md#21-create-the-namespace-and-the-pull-secret).
+Then, from the root of the repository:
+
+```bash
+helm upgrade --install csi-panfs charts/panfs-csi-driver \
+  --namespace csi-panfs --wait \
+  --set dfc.version=<DFC_VERSION> \
+  --set dfc.privateRegistry=<DFC_REGISTRY> \
+  --set "imagePullSecrets[0]=<PULL_SECRET_NAME>"
+```
+
 `dfc.version` and `dfc.privateRegistry` have no usable default: set them. To see the manifests before the install,
 run `helm template` with the same options.
 
@@ -51,10 +61,20 @@ kubectl get csidriver com.vdura.csi.panfs
 There must be one `csi-panfs-node` pod on every node that mounts PanFS volumes.
 If one is missing, see [Troubleshooting](../../docs/Troubleshooting.md).
 
-## Remove
+## Upgrade
 
-Delete the workloads, StorageClasses and tenant networks first, then the release;
-[Installation](../../docs/Installation.md#uninstall) gives the order and the commands.
+Run the install command again with the new chart and the same values. Upgrade the four charts together:
+they have the same version as the driver.
+
+## Uninstall
+
+Delete the workloads, the StorageClasses and the tenant networks first,
+in the order of [Installation](../../docs/Installation.md#uninstall). Then:
+
+```bash
+helm uninstall csi-panfs --namespace csi-panfs --wait
+kubectl label nodes --all node.kubernetes.io/csi-driver.panfs.ready-
+```
 
 ## Values
 

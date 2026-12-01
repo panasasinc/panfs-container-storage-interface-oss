@@ -25,7 +25,8 @@
 This chart installs the PanFS Tenant operator: one pod per cluster, next to the PanFS CSI driver.
 The operator serves two resources of the API group `panfs.vdura.com/v1alpha1`:
 `PanfsNetwork` puts nodes on the network of a PanFS tenant, and `PanfsStorageClass` creates a StorageClass.
-This page is the reference of the chart: what it creates, security, and its values.
+This page is the reference of the chart: what it creates, how to install, upgrade and remove it, security,
+and its values.
 
 How to install and use it:
 
@@ -74,6 +75,46 @@ For every `PanfsStorageClass`:
 - A `StorageClass` with the name of the resource.
 - A `Role` and a `RoleBinding` named `panfs-storage-class-<NAME>` in the namespace of the resource:
   the CSI controller may read the one Secret that the StorageClass names.
+
+## Install
+
+Install the chart in the namespace of the driver, after the driver. From the root of the repository:
+
+```bash
+helm upgrade --install panfs-tenant-operator charts/panfs-tenant-operator \
+  --namespace csi-panfs --wait
+```
+
+Check that the operator runs and that the resource definitions exist:
+
+```bash
+kubectl -n csi-panfs rollout status deployment/panfs-tenant-operator
+kubectl get crd panfsnetworks.panfs.vdura.com panfsstorageclasses.panfs.vdura.com
+```
+
+## Upgrade
+
+Run the install command again with the new chart. Helm does not upgrade the resource definitions, so apply them:
+
+```bash
+kubectl apply --server-side -f charts/panfs-tenant-operator/crds/
+```
+
+When the image changes, the operator also updates the DaemonSet of every `PanfsNetwork`; the node pods restart
+one node at a time.
+
+## Uninstall
+
+Delete every `PanfsStorageClass` and `PanfsNetwork` first, **while the operator runs**: only the operator can
+release their finalizers. Helm does not delete the resource definitions, so delete them yourself:
+
+```bash
+kubectl delete panfsstorageclasses --all --all-namespaces
+kubectl delete panfsnetworks --all --all-namespaces --timeout=10m
+
+helm uninstall panfs-tenant-operator --namespace csi-panfs --wait
+kubectl delete crd panfsnetworks.panfs.vdura.com panfsstorageclasses.panfs.vdura.com
+```
 
 ## Security
 

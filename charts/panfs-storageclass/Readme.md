@@ -133,6 +133,11 @@ helm template <TENANT_NAMESPACE>-storage ./ --namespace <TENANT_NAMESPACE> \
 
 `helm lint` does not take that flag. Use `--set checkOperator=false` there.
 
+## Upgrade
+
+Run the install command again with the new chart and the same values. Some fields of a StorageClass cannot
+change; see [Change or delete a StorageClass](../../docs/StorageClass.md#change-or-delete-a-storageclass).
+
 ## Uninstall
 
 ```bash

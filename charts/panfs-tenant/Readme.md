@@ -92,6 +92,11 @@ A ready node has the label `panfs.vdura.com/tenant-network=<TENANT_NAMESPACE>`.
 Then create the StorageClass of the tenant with the chart [`panfs-storageclass`](../panfs-storageclass/Readme.md)
 in the same namespace.
 
+## Upgrade
+
+Run the install command again with the new chart, and pass all the values of the install again, the token too.
+With `existingSecret`, the token stays in the Secret and you do not pass it.
+
 ## Uninstall
 
 Remove the StorageClasses and the workloads that use volumes of the tenant first. Then:
