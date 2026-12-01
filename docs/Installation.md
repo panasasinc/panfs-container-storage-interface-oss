@@ -158,7 +158,8 @@ helm upgrade --install panfs-tenant-operator charts/panfs-tenant-operator \
 The readme of each chart lists all its values: [driver](../charts/panfs-csi-driver/Readme.md),
 [operator](../charts/panfs-tenant-operator/Readme.md).
 
-#### 2.2.2 With the Makefile
+<details>
+<summary><b>2.2.2 With the Makefile</b></summary>
 
 The Makefile reads the variables of 2.1, checks them, deploys each part and waits until it is ready.
 `make help` lists all targets and variables; the [scripts](../scripts) do the work.
@@ -169,7 +170,10 @@ export USE_HELM=true                      # true uses the Helm charts, false the
 make deploy-csi-driver deploy-tenant-operator
 ```
 
-#### 2.2.3 With kubectl
+</details>
+
+<details>
+<summary><b>2.2.3 With kubectl</b></summary>
 
 The folder [deploy/k8s](../deploy/k8s/Readme.md) holds plain manifests, rendered from the charts.
 
@@ -188,6 +192,8 @@ kubectl -n csi-panfs rollout status deployment/panfs-tenant-operator
 ```
 
 Keep `csi-panfs.yaml`: the uninstall deletes the driver with it.
+
+</details>
 
 ### 2.3 Check the driver and the operator
 
@@ -255,7 +261,8 @@ Before you use this on a production realm, read [Options](#options): `realm.inse
 test realms only, and Pod Security can block the tenant network. The [tenant chart readme](../charts/panfs-tenant/Readme.md)
 lists all its values.
 
-#### 3.1.2 With the Makefile
+<details>
+<summary><b>3.1.2 With the Makefile</b></summary>
 
 ```bash
 export USE_HELM=true                      # true uses the Helm charts, false the plain manifests
@@ -268,7 +275,10 @@ make deploy-tenant
 The Makefile names the `PanfsNetwork` after the namespace and creates the namespace with the Pod Security level
 `privileged`. The [Tenant guide](./Tenant.md) describes `make deploy-tenant` in detail.
 
-#### 3.1.3 With kubectl
+</details>
+
+<details>
+<summary><b>3.1.3 With kubectl</b></summary>
 
 ```bash
 kubectl create namespace "${TENANT_NAMESPACE}"
@@ -289,6 +299,8 @@ kubectl -n "${TENANT_NAMESPACE}" wait panfsnetwork/"${TENANT_NAMESPACE}" \
 
 Keep the filled-in file: the uninstall deletes the `PanfsNetwork` with it. The comments in the template describe the
 optional fields.
+
+</details>
 
 ### 3.2 Install a StorageClass of the tenant
 
@@ -314,7 +326,8 @@ kubectl -n "${TENANT_NAMESPACE}" wait panfsstorageclass/"${STORAGE_CLASS_NAME}" 
 
 The [StorageClass chart readme](../charts/panfs-storageclass/Readme.md) lists all its values.
 
-#### 3.2.2 With the Makefile
+<details>
+<summary><b>3.2.2 With the Makefile</b></summary>
 
 ```bash
 export STORAGE_CLASS_NAME
@@ -325,7 +338,10 @@ make deploy-storageclass
 The Makefile makes the StorageClass the default one of the cluster; set `SET_STORAGECLASS_DEFAULT=false` for every
 further StorageClass.
 
-#### 3.2.3 With kubectl
+</details>
+
+<details>
+<summary><b>3.2.3 With kubectl</b></summary>
 
 ```bash
 sed -e "s|<STORAGE_CLASS_NAME>|${STORAGE_CLASS_NAME}|" \
@@ -337,6 +353,8 @@ kubectl -n "${TENANT_NAMESPACE}" wait panfsstorageclass/"${STORAGE_CLASS_NAME}" 
 ```
 
 Keep the filled-in file: the uninstall deletes the `PanfsStorageClass` with it.
+
+</details>
 
 ### 3.3 Check the StorageClass with a demo pod
 

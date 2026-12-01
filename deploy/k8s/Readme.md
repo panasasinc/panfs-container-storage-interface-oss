@@ -18,9 +18,9 @@ You replace the placeholders (`<UPPER_SNAKE>`) in a copy of each template, then 
 | `storage-class/template-panfsstorageclass.yaml`      | `PanfsStorageClass`: one StorageClass                      |
 
 [Installation](../../docs/Installation.md) has the commands that fill in and apply each template:
-[2.2.3](../../docs/Installation.md#223-with-kubectl) for the driver and the operator,
-[3.1.3](../../docs/Installation.md#313-with-kubectl) for each tenant,
-[3.2.3](../../docs/Installation.md#323-with-kubectl) for each StorageClass, and the
+[2.2.3](../../docs/Installation.md#22-install-the-driver-and-the-operator) for the driver and the operator,
+[3.1.3](../../docs/Installation.md#31-install-the-tenant) for each tenant,
+[3.2.3](../../docs/Installation.md#32-install-a-storageclass-of-the-tenant) for each StorageClass, and the
 [uninstall](../../docs/Installation.md#uninstall) with the same files.
 
 ## Placeholders of the driver manifests
