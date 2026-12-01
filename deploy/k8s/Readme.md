@@ -17,8 +17,10 @@ You replace the placeholders (`<UPPER_SNAKE>`) in a copy of each template, then 
 | `tenant-operator/template-panfsnetwork.yaml`         | `PanfsNetwork`: the network of one tenant                  |
 | `storage-class/template-panfsstorageclass.yaml`      | `PanfsStorageClass`: one StorageClass                      |
 
-[Installation](../../docs/Installation.md#step-9c-install-with-kubectl) has the commands that fill in and apply each
-template, and the [uninstall](../../docs/Installation.md#uninstall) with the same files.
+[Installation](../../docs/Installation.md) has the commands that fill in and apply each template:
+[2.2.3](../../docs/Installation.md#223-with-kubectl) for the driver and the operator,
+[3.3.3](../../docs/Installation.md#333-with-kubectl) for each tenant, and the
+[uninstall](../../docs/Installation.md#uninstall) with the same files.
 
 ## Placeholders of the driver manifests
 

@@ -35,8 +35,8 @@ see the [Tenant Guide](../../docs/Tenant.md) and the [StorageClass Guide](../../
 
 ## Install
 
-[Installation](../../docs/Installation.md#step-8-create-the-namespace-and-the-pull-secret) creates the namespace
-and the pull Secret in step 8, and installs this chart in [step 9a](../../docs/Installation.md#step-9a-install-with-helm).
+[Installation](../../docs/Installation.md#21-create-the-namespace-and-the-pull-secret) creates the namespace
+and the pull Secret in 2.1, and installs this chart in [2.2.1](../../docs/Installation.md#221-with-helm).
 `dfc.version` and `dfc.privateRegistry` have no usable default: set them. To see the manifests before the install,
 run `helm template` with the same options.
 

@@ -35,7 +35,7 @@ flowchart LR
 ## Install cert-manager and KMM
 
 KMM needs cert-manager. Install both once per cluster, before the driver, as
-[Installation step 7](./Installation.md#step-7-install-cert-manager-and-the-kmm-engine) shows.
+[Installation, section 1](./Installation.md#1-prepare-the-cluster) shows.
 Then set the DFC values below.
 
 ## Chart values

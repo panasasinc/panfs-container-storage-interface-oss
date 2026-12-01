@@ -34,8 +34,9 @@ New to the driver? Read the [Overview](./docs/Overview.md), then follow [Install
   the PanFS Tenant operator, the tenant network, what happens when a volume is created and mounted, the PanAPI
   permissions of the token, and what changed from the 1.x versions.
 - **[Installation](./docs/Installation.md)** goes from an empty cluster to a pod that writes to a PanFS volume.
-  It prepares the realm with `panctl`, then installs with Helm, with the Makefile or with kubectl and plain
-  manifests. It also lists the prerequisites, the realm requirements, the TLS options and the uninstall.
+  It installs in three stages (the cluster prerequisites, the driver and the operator, then each tenant), with Helm,
+  with the Makefile or with kubectl and plain manifests. It also lists the prerequisites, what the realm must
+  provide, the TLS options and the uninstall.
 - **[Usage guide](./docs/Readme.md)** shows how workloads use PanFS volumes: shared (RWX) and one-node (RWO)
   volumes, StatefulSets, and static volumes that already exist in the realm, each with a ready example under
   [examples/k8s](./examples/k8s).
