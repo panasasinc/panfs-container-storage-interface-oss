@@ -24,7 +24,7 @@
 
 > **Warning:** with the reclaim policy `Delete`, the default of a PanFS StorageClass, deleting a claim deletes its
 > PanFS volume in the realm, with all the data on it. Deleting a namespace does the same for every claim in it.
-> To keep the data, use the reclaim policy `Retain`; see [Keep the data of a volume](#keep-the-data-of-a-volume).
+> To keep the data, use the reclaim policy `Retain`; see [Delete or keep a volume](#delete-or-keep-a-volume).
 
 ## The fields of a claim
 
@@ -94,75 +94,212 @@ default.
 kubectl -n <APP_NAMESPACE> patch pvc <CLAIM_NAME> -p '{"spec":{"resources":{"requests":{"storage":"20Gi"}}}}'
 ```
 
-## When the volume is deleted
+## Delete or keep a volume
 
-The reclaim policy of the StorageClass is copied to each PersistentVolume when the volume is created. It decides
-what happens when the claim is deleted:
+### How deletion works
 
-| Reclaim policy     | Claim deleted                                                                                  |
+Each PersistentVolume has a reclaim policy. It is copied from the StorageClass when the volume is created, and it
+decides what happens to the PanFS volume when its claim is deleted:
+
+| Reclaim policy     | When the claim is deleted                                                                      |
 |:-------------------|:-----------------------------------------------------------------------------------------------|
 | `Delete` (default) | The driver deletes the PanFS volume and its data, then Kubernetes deletes the PersistentVolume |
-| `Retain`           | The PanFS volume and its data stay; the PersistentVolume stays as `Released`                   |
+| `Retain`           | The PanFS volume and its data stay. The PersistentVolume stays with the status `Released`      |
 
-These actions delete claims, and so the volumes of a `Delete` StorageClass:
+A claim is deleted by any of these actions:
 
 - `kubectl delete pvc`, or `kubectl delete -f` on a file that holds the claim.
-- `kubectl delete namespace` of the claims.
-- `helm uninstall` of a chart that created the claims.
+- `kubectl delete namespace` of the claim.
+- `helm uninstall` of a chart that created the claim.
 - A StatefulSet whose `persistentVolumeClaimRetentionPolicy` has `whenDeleted` or `whenScaled` set to `Delete`.
   By default a StatefulSet keeps its claims.
 
-A claim that a pod still uses is deleted only after the pod is gone.
+A claim that a pod still uses is deleted only after the pod is gone. Once a claim with the policy `Delete` is
+deleted, its data cannot be recovered.
 
-## Keep the data of a volume
-
-For new volumes, create a StorageClass with `reclaimPolicy: Retain`; see the
-[StorageClass guide](./StorageClass.md#with-a-tenant-network). The reclaim policy of an existing StorageClass cannot
-change.
-
-For an existing volume, change the policy on its PersistentVolume before the claim is deleted:
+These two commands find the PersistentVolume of a claim and its reclaim policy; the scenarios below use them:
 
 ```bash
-kubectl patch pv <PV_NAME> -p '{"spec":{"persistentVolumeReclaimPolicy":"Retain"}}'
+PV_NAME=$(kubectl -n <APP_NAMESPACE> get pvc <CLAIM_NAME> -o jsonpath='{.spec.volumeName}')
+kubectl get pv "${PV_NAME}" -o jsonpath='{.spec.persistentVolumeReclaimPolicy}{"\n"}'
 ```
 
-The same for every volume of one StorageClass, for example before a namespace or a release is deleted:
+### Choose a scenario
+
+| Situation                                                                         | Scenario                                                         |
+|:----------------------------------------------------------------------------------|:-----------------------------------------------------------------|
+| The volume and its data are no longer needed, and the policy is `Delete`          | [1](#scenario-1-delete-a-volume-and-its-data)                    |
+| The claim must go, but the data must stay                                         | [2](#scenario-2-keep-the-data-of-one-volume)                     |
+| A namespace or a release with many claims will be deleted, and the data must stay | [3](#scenario-3-keep-the-data-of-every-volume-of-a-storageclass) |
+| New volumes must be kept by default                                               | [4](#scenario-4-create-volumes-that-are-kept-by-default)         |
+| A retained volume must be used again                                              | [5](#scenario-5-use-a-retained-volume-again)                     |
+| A retained volume and its data are no longer needed                               | [6](#scenario-6-delete-a-retained-volume)                        |
+| A static volume, or a volume whose driver or realm Secret is gone, must go        | [7](#scenario-7-delete-a-volume-in-the-realm)                    |
+
+### Scenario 1: Delete a volume and its data
+
+For a volume with the policy `Delete`. The data is lost.
+
+1. Check that the policy is `Delete` (see [How deletion works](#how-deletion-works)).
+2. Stop the pods that use the claim, then delete the claim:
+
+   ```bash
+   kubectl -n <APP_NAMESPACE> delete pvc <CLAIM_NAME>
+   ```
+
+3. Check: the PersistentVolume is gone, and so is the volume in the realm.
+
+   ```bash
+   kubectl get pv "${PV_NAME}"   # Error from server (NotFound)
+   ```
+
+### Scenario 2: Keep the data of one volume
+
+For a volume with the policy `Delete` whose claim must be deleted, while the data must stay. Do it before the claim
+is deleted: afterwards it is too late.
+
+1. Switch the PersistentVolume to `Retain`:
+
+   ```bash
+   kubectl patch pv "${PV_NAME}" -p '{"spec":{"persistentVolumeReclaimPolicy":"Retain"}}'
+   ```
+
+2. Delete the claim:
+
+   ```bash
+   kubectl -n <APP_NAMESPACE> delete pvc <CLAIM_NAME>
+   ```
+
+3. Check: the PersistentVolume has the status `Released`, and the volume and its data stay in the realm.
+
+   ```bash
+   kubectl get pv "${PV_NAME}"   # STATUS Released
+   ```
+
+The volume still uses the quota of the tenant. [Scenario 5](#scenario-5-use-a-retained-volume-again) uses it again;
+[scenario 6](#scenario-6-delete-a-retained-volume) deletes it.
+
+### Scenario 3: Keep the data of every volume of a StorageClass
+
+For many claims that will be deleted together, for example by `kubectl delete namespace` or `helm uninstall`.
+
+1. Switch every PersistentVolume of the StorageClass to `Retain`:
+
+   ```bash
+   kubectl get pv -o jsonpath='{range .items[?(@.spec.storageClassName=="<STORAGE_CLASS_NAME>")]}{.metadata.name}{"\n"}{end}' |
+     xargs -r -I{} kubectl patch pv {} -p '{"spec":{"persistentVolumeReclaimPolicy":"Retain"}}'
+   ```
+
+2. Check: every PersistentVolume of the StorageClass shows `Retain`.
+
+   ```bash
+   kubectl get pv -o custom-columns=NAME:.metadata.name,CLASS:.spec.storageClassName,POLICY:.spec.persistentVolumeReclaimPolicy
+   ```
+
+3. Delete the namespace or the release.
+
+### Scenario 4: Create volumes that are kept by default
+
+The reclaim policy of a StorageClass cannot change, so create a second StorageClass with `reclaimPolicy: Retain`, and
+name it in the new claims. With the `panfs-storageclass` chart:
 
 ```bash
-kubectl get pv -o jsonpath='{range .items[?(@.spec.storageClassName=="<STORAGE_CLASS_NAME>")]}{.metadata.name}{"\n"}{end}' |
-  xargs -r -I{} kubectl patch pv {} -p '{"spec":{"persistentVolumeReclaimPolicy":"Retain"}}'
+helm upgrade --install <STORAGE_CLASS_NAME>-retain charts/panfs-storageclass \
+  --namespace <TENANT_NAMESPACE> --set reclaimPolicy=Retain
 ```
 
-After the claim is deleted it is too late: with `Delete`, the driver has already deleted the volume in the realm.
+Existing volumes keep their policy; switch them with [scenario 3](#scenario-3-keep-the-data-of-every-volume-of-a-storageclass).
+The [StorageClass guide](./StorageClass.md#with-a-tenant-network) lists the other values.
 
-A `Released` volume binds to no new claim until its old claim reference is removed. To use it again, remove the
-reference, then create a claim with `volumeName: <PV_NAME>` and the same StorageClass:
+### Scenario 5: Use a retained volume again
 
-```bash
-kubectl patch pv <PV_NAME> --type json -p '[{"op":"remove","path":"/spec/claimRef"}]'
-```
+For a PersistentVolume with the status `Released`. A released volume binds to no claim until its old claim reference
+is removed.
 
-A retained volume still uses the quota of the tenant on its storage set until it is deleted.
+1. Remove the old claim reference:
 
-## Delete a retained volume
+   ```bash
+   kubectl patch pv <PV_NAME> --type json -p '[{"op":"remove","path":"/spec/claimRef"}]'
+   ```
 
-Deleting the PersistentVolume of a retained volume does not delete the volume in the realm. There are two ways to
-delete it.
+2. Check: the status is now `Available`.
 
-For a volume that the driver created from a claim, switch its PersistentVolume back to `Delete` once the claim is
-gone. Kubernetes then reclaims the `Released` volume: the driver deletes the volume in the realm, with the token of
-the realm Secret named on the PersistentVolume, and Kubernetes deletes the PersistentVolume. The driver and that
-Secret must still exist.
+   ```bash
+   kubectl get pv <PV_NAME>   # STATUS Available
+   ```
 
-```bash
-kubectl -n <APP_NAMESPACE> delete pvc <CLAIM_NAME>   # if the claim still exists
-kubectl patch pv <PV_NAME> -p '{"spec":{"persistentVolumeReclaimPolicy":"Delete"}}'
-```
+3. Create a claim that names the volume, with the StorageClass, an access mode and a size not larger than those of
+   the PersistentVolume:
 
-For a static volume, or when the driver or the realm Secret is gone, delete the PersistentVolume, then ask the realm
-administrator to delete the volume with `panctl` or in the realm UI. The volume name in the realm is the name of the
-PersistentVolume for a volume that the driver created, and the `volumeHandle` for a static volume.
+   ```yaml
+   apiVersion: v1
+   kind: PersistentVolumeClaim
+   metadata:
+     name: <CLAIM_NAME>
+     namespace: <APP_NAMESPACE>
+   spec:
+     storageClassName: <STORAGE_CLASS_NAME>
+     volumeName: <PV_NAME>
+     accessModes: ["ReadWriteMany"]
+     resources:
+       requests:
+         storage: 5Gi
+   ```
 
-```bash
-kubectl delete pv <PV_NAME>
-```
+4. Check: the claim is `Bound` to the volume.
+
+   ```bash
+   kubectl -n <APP_NAMESPACE> get pvc <CLAIM_NAME>   # STATUS Bound, VOLUME <PV_NAME>
+   ```
+
+The PersistentVolume keeps the policy `Retain`; switch it back to `Delete` when the driver should delete the volume
+with its next claim.
+
+### Scenario 6: Delete a retained volume
+
+For a volume that the driver created from a claim, with the policy `Retain`. The driver deletes it in the realm,
+with the token of the realm Secret named on the PersistentVolume, so the driver and that Secret must still exist.
+The data is lost.
+
+1. Delete the claim, if it still exists:
+
+   ```bash
+   kubectl -n <APP_NAMESPACE> delete pvc <CLAIM_NAME>
+   ```
+
+2. Switch the PersistentVolume back to `Delete`. Kubernetes then reclaims it: the driver deletes the volume in the
+   realm, and Kubernetes deletes the PersistentVolume.
+
+   ```bash
+   kubectl patch pv <PV_NAME> -p '{"spec":{"persistentVolumeReclaimPolicy":"Delete"}}'
+   ```
+
+3. Check: the PersistentVolume is gone.
+
+   ```bash
+   kubectl get pv <PV_NAME>   # Error from server (NotFound)
+   ```
+
+If the PersistentVolume stays with the status `Failed`, the driver could not delete the volume:
+`kubectl describe pv <PV_NAME>` shows why. Then use [scenario 7](#scenario-7-delete-a-volume-in-the-realm).
+
+### Scenario 7: Delete a volume in the realm
+
+For a static volume, which the driver did not create, or for a volume whose driver or realm Secret is gone.
+Kubernetes cannot delete these volumes in the realm.
+
+1. Note the name of the volume in the realm. For a volume that the driver created, it is the name of the
+   PersistentVolume. For a static volume, it is the `volumeHandle`:
+
+   ```bash
+   kubectl get pv <PV_NAME> -o jsonpath='{.spec.csi.volumeHandle}{"\n"}'
+   ```
+
+2. Delete the claim, if it still exists, then the PersistentVolume. This removes only the Kubernetes objects:
+
+   ```bash
+   kubectl -n <APP_NAMESPACE> delete pvc <CLAIM_NAME>
+   kubectl delete pv <PV_NAME>
+   ```
+
+3. Ask the realm administrator to delete the volume of step 1, with `panctl` or in the realm UI. The data is lost.
