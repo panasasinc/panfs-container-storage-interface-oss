@@ -40,6 +40,8 @@ New to the driver? Read the [Overview](./docs/Overview.md), then follow [Install
 - **[Usage guide](./docs/Readme.md)** shows how workloads use PanFS volumes: shared (RWX) and one-node (RWO)
   volumes, StatefulSets, and static volumes that already exist in the realm, each with a ready example under
   [examples/k8s](./examples/k8s).
+- **[Claims and volumes](./docs/Volumes.md)** says what each field of a claim does with PanFS (size and quota,
+  access modes), how to grow a volume, and when a volume and its data are deleted, with how to keep them.
 
 ### Operate and fix
 
