@@ -117,6 +117,27 @@ A claim is deleted by any of these actions:
 A claim that a pod still uses is deleted only after the pod is gone. Once a claim with the policy `Delete` is
 deleted, its data cannot be recovered.
 
+The life of a PersistentVolume, with the number of the scenario behind each step:
+
+```mermaid
+stateDiagram-v2
+    state "Bound - a claim uses the volume" as Bound
+    state "Released - no claim, the data stays" as Released
+    state "Available - free for a new claim" as Available
+    state "Deleted - the volume and its data are gone" as Deleted
+    state "Only in the realm - no PersistentVolume, the data stays" as RealmOnly
+
+    [*] --> Bound: claim created, the policy comes from the StorageClass (4)
+    Bound --> Deleted: claim deleted with the policy Delete (1)
+    Bound --> Released: claim deleted with the policy Retain (2, 3)
+    Released --> Available: claim reference removed (5)
+    Available --> Bound: a new claim names the volume (5)
+    Released --> Deleted: policy switched to Delete (6)
+    Released --> RealmOnly: PersistentVolume deleted (7)
+    RealmOnly --> Deleted: the realm administrator deletes the volume (7)
+    Deleted --> [*]
+```
+
 These two commands find the PersistentVolume of a claim and its reclaim policy; the scenarios below use them:
 
 ```bash
