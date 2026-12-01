@@ -162,8 +162,8 @@ helm repo add jetstack https://charts.jetstack.io --force-update
 helm upgrade --install cert-manager jetstack/cert-manager \
   --namespace cert-manager --create-namespace \
   --version v1.18.2 --set crds.enabled=true --wait
-kubectl apply -k \
-  https://github.com/kubernetes-sigs/kernel-module-management/config/default
+kubectl apply --server-side -k \
+  "https://github.com/kubernetes-sigs/kernel-module-management/config/default?ref=v2.7.0"
 ```
 
 ### Step 8: Create the pull Secret and label the nodes
@@ -228,6 +228,8 @@ kubectl -n "${TENANT_NAMESPACE}" wait panfsnetwork/"${TENANT_NAMESPACE}" \
 # The name of the release is the name of the StorageClass.
 helm upgrade --install csi-panfs-storage-class charts/panfs-storageclass \
   --namespace "${TENANT_NAMESPACE}" --set default=false --wait
+kubectl -n "${TENANT_NAMESPACE}" wait panfsstorageclass/csi-panfs-storage-class \
+  --for=jsonpath='{.status.phase}'=Ready --timeout=5m
 kubectl get storageclass csi-panfs-storage-class
 ```
 
