@@ -415,7 +415,8 @@ driver and the operator.
 The variables are the ones of the sections above.
 
 > **Warning:** when a claim is deleted, the driver deletes its PanFS volume and the data on it, if the reclaim policy
-> of the StorageClass is `Delete` (the default). Back up the data first.
+> of the StorageClass is `Delete` (the default). Back up the data first; see
+> [Claims and volumes](./Readme.md#claims-and-volumes).
 
 ### Remove a StorageClass
 
