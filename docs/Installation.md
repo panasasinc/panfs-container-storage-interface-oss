@@ -338,11 +338,13 @@ kubectl -n "${TENANT_NAMESPACE}" wait panfsstorageclass/"${STORAGE_CLASS_NAME}" 
 
 Keep the filled-in file: the uninstall deletes the `PanfsStorageClass` with it.
 
-### 3.3 Check the tenant with a demo workload
+### 3.3 Check the StorageClass with a demo pod
 
 The `PanfsNetwork` and the `PanfsStorageClass` are `Ready`, and the StorageClass exists. The demo is a claim of the
-StorageClass `csi-panfs-storage-class` and a pod that mounts it, in the namespace `default`; for a StorageClass of
-another name, change `storageClassName` in the file. The pod writes to the volume and reads back `hello`.
+StorageClass `csi-panfs-storage-class` and a pod that mounts it. They run in the namespace `default`, not in the
+namespace of the tenant: workloads in any namespace use the StorageClass, and the volume belongs to the tenant of the
+StorageClass. For a StorageClass of another name, change `storageClassName` in the file. The pod writes to the volume
+and reads back `hello`.
 
 ```bash
 kubectl -n "${TENANT_NAMESPACE}" get panfsnetwork,panfsstorageclass
