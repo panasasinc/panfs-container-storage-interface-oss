@@ -100,6 +100,15 @@ For an existing volume, change the policy on its PersistentVolume before the cla
 kubectl patch pv <PV_NAME> -p '{"spec":{"persistentVolumeReclaimPolicy":"Retain"}}'
 ```
 
+The same for every volume of one StorageClass, for example before a namespace or a release is deleted:
+
+```bash
+kubectl get pv -o jsonpath='{range .items[?(@.spec.storageClassName=="<STORAGE_CLASS_NAME>")]}{.metadata.name}{"\n"}{end}' |
+  xargs -r -I{} kubectl patch pv {} -p '{"spec":{"persistentVolumeReclaimPolicy":"Retain"}}'
+```
+
+After the claim is deleted it is too late: with `Delete`, the driver has already deleted the volume in the realm.
+
 A `Released` volume binds to no new claim until its old claim reference is removed. To use it again, remove the
 reference, then create a claim with `volumeName: <PV_NAME>` and the same StorageClass:
 
