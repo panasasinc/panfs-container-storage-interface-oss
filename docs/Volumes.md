@@ -47,10 +47,10 @@ kubectl -n <APP_NAMESPACE> get pvc <CLAIM_NAME> -o jsonpath='{.spec.volumeName}'
 
 ## Access modes
 
-| Access mode        | Meaning with PanFS                            | Enforced today                                                 | Driver setting that would enforce it                    |
+| Access mode        | Meaning with PanFS                            | Enforced today                                                 | What would enforce it                                   |
 |:-------------------|:----------------------------------------------|:---------------------------------------------------------------|:--------------------------------------------------------|
 | `ReadWriteMany`    | Pods on many nodes read and write             | Nothing to enforce: every pod on every node may read and write | Not needed                                              |
-| `ReadWriteOnce`    | All pods on one node read and write           | No: the CSIDriver has `attachRequired: false`                  | `attachRequired: true` on the CSIDriver                 |
+| `ReadWriteOnce`    | All pods on one node read and write           | No: the CSIDriver has `attachRequired: false`                  | None today: it needs a driver change, see below         |
 | `ReadWriteOncePod` | One pod in the whole cluster reads and writes | Yes, by Kubernetes, with the current settings                  | Not needed                                              |
 | `ReadOnlyMany`     | Pods on many nodes read                       | No: the volume mounts read-write                               | None today: the node plugin would have to mount it `ro` |
 
@@ -59,7 +59,13 @@ machine, and Kubernetes refuses to attach it to a second one. The PanFS CSIDrive
 the driver has no attach step, so that check never runs: a Deployment with 2 replicas and one `ReadWriteOnce` claim
 can run its pods on two nodes, and both pods write to the volume. With `attachRequired: true`, Kubernetes would
 refuse the second node with `Multi-Attach error`, but a pod would then wait several minutes to move away from a
-failed node. That setting is not tested with this driver. When exactly one pod may write, use `ReadWriteOncePod`.
+failed node.
+
+`attachRequired` is not a setting of the driver. The driver chart and the manifests in `deploy/k8s` write
+`attachRequired: false` into the CSIDriver object, no chart value changes it, and Kubernetes does not allow changing
+it on an existing CSIDriver object. Making it `true` is a change to the driver, and it is not tested with this driver.
+
+When exactly one pod may write, use `ReadWriteOncePod`.
 
 `ReadOnlyMany`: the node plugin mounts a volume read-only only when the pod asks for it. Set `readOnly: true` on the
 volume of each pod that must not write:
