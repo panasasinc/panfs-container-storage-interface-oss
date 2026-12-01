@@ -63,7 +63,9 @@ failed node.
 
 `attachRequired` is not a setting of the driver. The driver chart and the manifests in `deploy/k8s` write
 `attachRequired: false` into the CSIDriver object, no chart value changes it, and Kubernetes does not allow changing
-it on an existing CSIDriver object. Making it `true` is a change to the driver, and it is not tested with this driver.
+it on an existing CSIDriver object. `true` also tells Kubernetes that the driver implements the attach step
+(`ControllerPublishVolume`), which this driver does not. So `attachRequired: true` needs new work in the driver,
+not only a changed field.
 
 When exactly one pod may write, use `ReadWriteOncePod`.
 
