@@ -184,6 +184,7 @@ export DFC_VERSION="<DFC_VERSION>"        # DFC release version
 NODES="<NODE_1> <NODE_2>"                 # worker nodes that mount volumes of the tenant
 
 kubectl create namespace csi-panfs --dry-run=client -o yaml | kubectl apply -f -
+# Recommended on every cluster: required where Pod Security is enforced by default, harmless elsewhere
 kubectl label namespace csi-panfs pod-security.kubernetes.io/enforce=privileged --overwrite
 kubectl create secret docker-registry "${IMAGE_PULL_SECRET_NAME}" \
   --docker-server="${REGISTRY}" \
