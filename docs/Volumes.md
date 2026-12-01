@@ -47,18 +47,30 @@ kubectl -n <APP_NAMESPACE> get pvc <CLAIM_NAME> -o jsonpath='{.spec.volumeName}'
 
 ## Access modes
 
-| Access mode        | Meaning with PanFS                                                                                                         |
-|:-------------------|:---------------------------------------------------------------------------------------------------------------------------|
-| `ReadWriteMany`    | Pods on many nodes read and write the volume at the same time                                                              |
-| `ReadWriteOnce`    | All pods on the node read and write. Kubernetes does not hold the volume to one node: pods on other nodes can mount it too |
-| `ReadWriteOncePod` | One pod in the whole cluster                                                                                               |
-| `ReadOnlyMany`     | Pods on many nodes; set `readOnly: true` on the volume of the pod to mount it read-only                                    |
+| Access mode        | Meaning with PanFS                            | Enforced today                                | Driver setting that would enforce it                    |
+|:-------------------|:----------------------------------------------|:----------------------------------------------|:--------------------------------------------------------|
+| `ReadWriteMany`    | Pods on many nodes read and write             | − (no limit to enforce)                       | −                                                       |
+| `ReadWriteOnce`    | All pods on one node read and write           | No: the CSIDriver has `attachRequired: false` | `attachRequired: true` on the CSIDriver                 |
+| `ReadWriteOncePod` | One pod in the whole cluster reads and writes | Yes, by Kubernetes, with the current settings | −                                                       |
+| `ReadOnlyMany`     | Pods on many nodes read                       | No: the volume mounts read-write              | None today: the node plugin would have to mount it `ro` |
 
-Kubernetes keeps a `ReadWriteOnce` volume on one node only through the attach step: a disk is attached to one
-machine, and Kubernetes refuses to attach it to a second one. PanFS is a network file system with no attach step,
-so that check never runs. For example, a Deployment with 2 replicas and one `ReadWriteOnce` claim can run its pods
-on two nodes, and both pods write to the volume. When exactly one pod may write, use `ReadWriteOncePod`: Kubernetes
-enforces it without an attach step.
+`ReadWriteOnce`: Kubernetes keeps a volume on one node only through the attach step. A disk is attached to one
+machine, and Kubernetes refuses to attach it to a second one. The PanFS CSIDriver has `attachRequired: false` and
+the driver has no attach step, so that check never runs: a Deployment with 2 replicas and one `ReadWriteOnce` claim
+can run its pods on two nodes, and both pods write to the volume. With `attachRequired: true`, Kubernetes would
+refuse the second node with `Multi-Attach error`, but a pod would then wait several minutes to move away from a
+failed node. That setting is not tested with this driver. When exactly one pod may write, use `ReadWriteOncePod`.
+
+`ReadOnlyMany`: the node plugin mounts a volume read-only only when the pod asks for it. Set `readOnly: true` on the
+volume of each pod that must not write:
+
+```yaml
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: <CLAIM_NAME>
+            readOnly: true
+```
 
 ## Change the size
 
