@@ -47,15 +47,18 @@ kubectl -n <APP_NAMESPACE> get pvc <CLAIM_NAME> -o jsonpath='{.spec.volumeName}'
 
 ## Access modes
 
-| Access mode        | Meaning with PanFS                                                                      |
-|:-------------------|:----------------------------------------------------------------------------------------|
-| `ReadWriteMany`    | Pods on many nodes read and write the volume at the same time                           |
-| `ReadWriteOnce`    | One node at a time, but any number of pods on that node                                 |
-| `ReadWriteOncePod` | One pod in the whole cluster                                                            |
-| `ReadOnlyMany`     | Pods on many nodes; set `readOnly: true` on the volume of the pod to mount it read-only |
+| Access mode        | Meaning with PanFS                                                                                                         |
+|:-------------------|:---------------------------------------------------------------------------------------------------------------------------|
+| `ReadWriteMany`    | Pods on many nodes read and write the volume at the same time                                                              |
+| `ReadWriteOnce`    | All pods on the node read and write. Kubernetes does not hold the volume to one node: pods on other nodes can mount it too |
+| `ReadWriteOncePod` | One pod in the whole cluster                                                                                               |
+| `ReadOnlyMany`     | Pods on many nodes; set `readOnly: true` on the volume of the pod to mount it read-only                                    |
 
-The PanFS driver has no attach step, so `ReadWriteOnce` does not stop a second node from mounting the volume.
-When exactly one pod may write, use `ReadWriteOncePod`.
+Kubernetes keeps a `ReadWriteOnce` volume on one node only through the attach step: a disk is attached to one
+machine, and Kubernetes refuses to attach it to a second one. PanFS is a network file system with no attach step,
+so that check never runs. For example, a Deployment with 2 replicas and one `ReadWriteOnce` claim can run its pods
+on two nodes, and both pods write to the volume. When exactly one pod may write, use `ReadWriteOncePod`: Kubernetes
+enforces it without an attach step.
 
 ## Change the size
 
