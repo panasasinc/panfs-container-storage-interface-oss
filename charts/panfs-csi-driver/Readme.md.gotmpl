@@ -50,6 +50,41 @@ helm upgrade --install csi-panfs charts/panfs-csi-driver \
 `dfc.version` and `dfc.privateRegistry` have no usable default: set them. To see the manifests before the install,
 run `helm template` with the same options.
 
+### Without KMM
+
+With `kmm.enabled=false`, the chart creates no KMM `Module`, and the cluster needs neither cert-manager nor KMM.
+You then load the PanFS kernel module yourself: it must be loaded on every node that runs a node pod before the
+pod starts. Without it, the node pod still starts, but mounts on that node fail. Check a node with
+`lsmod | grep panfs`.
+
+The node pods then run on the nodes of `nodeServer.selector`, by default the nodes with the label
+`node-role.kubernetes.io/worker`. They still run in the `panfs-dfc` image, so keep the DFC values and the pull Secret.
+
+```bash
+helm upgrade --install csi-panfs charts/panfs-csi-driver \
+  --namespace csi-panfs --wait \
+  --set kmm.enabled=false \
+  --set dfc.version=<DFC_VERSION> \
+  --set dfc.privateRegistry=<DFC_REGISTRY> \
+  --set "imagePullSecrets[0]=<PULL_SECRET_NAME>"
+```
+
+To run the node pods on other nodes, replace the selector in a values file. Set the default key to `null`,
+or Helm keeps it next to yours:
+
+```yaml
+# values-without-kmm.yaml
+kmm:
+  enabled: false
+nodeServer:
+  selector:
+    node-role.kubernetes.io/worker: null
+    <LABEL_KEY>: "<LABEL_VALUE>"
+```
+
+Without Helm, use the manifest
+[`template-csi-panfs-without-kmm.yaml`](../../deploy/k8s/csi-driver/template-csi-panfs-without-kmm.yaml).
+
 ## Check
 
 ```bash
