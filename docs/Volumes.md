@@ -47,12 +47,12 @@ kubectl -n <APP_NAMESPACE> get pvc <CLAIM_NAME> -o jsonpath='{.spec.volumeName}'
 
 ## Access modes
 
-| Access mode        | Meaning with PanFS                            | CSI supports | Why                                                            | What would enforce it                                   |
-|:-------------------|:----------------------------------------------|:-------------|:---------------------------------------------------------------|:--------------------------------------------------------|
-| `ReadWriteMany`    | Pods on many nodes read and write             | +            | Nothing to enforce: every pod on every node may read and write | Not needed                                              |
-| `ReadWriteOnce`    | All pods on one node read and write           | -            | Not enforced: the CSIDriver has `attachRequired: false`        | None today: it needs a driver change, see below         |
-| `ReadWriteOncePod` | One pod in the whole cluster reads and writes | +            | Enforced by Kubernetes with the current settings               | Not needed                                              |
-| `ReadOnlyMany`     | Pods on many nodes read                       | -            | Not enforced: the volume mounts read-write                     | None today: the node plugin would have to mount it `ro` |
+| CSI supports | Access mode        | Meaning with PanFS                                                                                          |
+|:-------------|:-------------------|:------------------------------------------------------------------------------------------------------------|
+| +            | `ReadWriteMany`    | Pods on many nodes read and write                                                                           |
+| -            | `ReadWriteOnce`    | With `attachRequired: false` it behaves as `ReadWriteMany`. Setting it to `true` is not currently supported |
+| +            | `ReadWriteOncePod` | One pod in the whole cluster reads and writes; Kubernetes enforces it                                       |
+| -            | `ReadOnlyMany`     | The volume mounts read-write, so it behaves as `ReadWriteMany`, unless the pod sets `readOnly: true`        |
 
 "CSI supports": `+` means the limit of the mode holds with this driver. `-` means the driver accepts claims with
 the mode, but does not hold its limit.
