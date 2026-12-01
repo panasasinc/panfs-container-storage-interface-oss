@@ -22,7 +22,8 @@ This guide goes from an empty cluster to a pod that writes to a PanFS volume of 
 
 - Steps 1 to 6 prepare the realm with `panctl`. They need the platform administrator of the realm.
 - Steps 7 and 8 prepare the cluster.
-- Step 9 installs the driver, the PanFS Tenant operator, the tenant and the StorageClass. Choose one way:
+- Step 9 labels the nodes of the tenant and installs the driver, the PanFS Tenant operator, the tenant and the
+  StorageClass. Choose one way:
   [Helm](#step-9a-install-with-helm), [the Makefile](#step-9b-install-with-the-makefile) or
   [kubectl and plain manifests](#step-9c-install-with-kubectl). Helm is the main way.
 - Step 10 runs a demo workload.
@@ -32,8 +33,8 @@ Replace each `<PLACEHOLDER>`; the other values are examples.
 
 ```mermaid
 flowchart LR
-    R["1-6. Realm:<br/>tenant, storage set, subnet,<br/>service account, token"] --> C["7-8. Cluster:<br/>cert-manager, KMM,<br/>pull Secret, node labels"]
-    C --> I["9. Driver, operator,<br/>tenant, StorageClass"]
+    R["1-6. Realm:<br/>tenant, storage set, subnet,<br/>service account, token"] --> C["7-8. Cluster:<br/>cert-manager, KMM,<br/>namespace, pull Secret"]
+    C --> I["9. Node labels, driver,<br/>operator, tenant, StorageClass"]
     I --> W["10. Demo workload"]
 ```
 
@@ -166,13 +167,9 @@ kubectl apply --server-side -k \
   "https://github.com/kubernetes-sigs/kernel-module-management/config/default?ref=v2.7.0"
 ```
 
-### Step 8: Create the pull Secret and label the nodes
+### Step 8: Create the namespace and the pull Secret
 
-The namespace `csi-panfs` holds the driver and the operator. The CSI node pods are privileged, so the namespace
-gets the Pod Security level `privileged`. The pull Secret pulls the DFC images.
-The label `panfs.vdura.com/tenant` selects the nodes that mount volumes of the tenant. Put it only on nodes in
-`kmm.selector` of the driver chart (by default, nodes with `node-role.kubernetes.io/worker`), where KMM loads the
-PanFS module; see [Node labels](./Troubleshooting.md#node-labels).
+The namespace `csi-panfs` holds the driver and the operator. The pull Secret pulls the DFC images.
 
 ```bash
 REGISTRY="<REGISTRY>"                     # container registry that holds the DFC images
@@ -181,18 +178,18 @@ REGISTRY_PASSWORD="<REGISTRY_PASSWORD>"   # password of that user
 export IMAGE_PULL_SECRET_NAME="<PULL_SECRET_NAME>"  # name of the Secret that pulls the DFC images
 export DFC_REGISTRY="<DFC_REGISTRY>"      # registry path of the DFC images, for example <REGISTRY>/<PROJECT>
 export DFC_VERSION="<DFC_VERSION>"        # DFC release version
-NODES="<NODE_1> <NODE_2>"                 # worker nodes that mount volumes of the tenant
 
 kubectl create namespace csi-panfs --dry-run=client -o yaml | kubectl apply -f -
-# Recommended on every cluster: required where Pod Security is enforced by default, harmless elsewhere
+
+# The CSI node pods are privileged. The label lets them start where Pod Security is enforced by default;
+# elsewhere it changes nothing, so set it on every cluster.
 kubectl label namespace csi-panfs pod-security.kubernetes.io/enforce=privileged --overwrite
+
 kubectl create secret docker-registry "${IMAGE_PULL_SECRET_NAME}" \
   --docker-server="${REGISTRY}" \
   --docker-username="${REGISTRY_USER}" \
   --docker-password="${REGISTRY_PASSWORD}" \
   --namespace=csi-panfs --dry-run=client -o yaml | kubectl apply -f -
-# No quotes around ${NODES}: one argument per node
-kubectl label nodes ${NODES} panfs.vdura.com/tenant="${TENANT_NAMESPACE}"
 ```
 
 ## Install
@@ -200,6 +197,20 @@ kubectl label nodes ${NODES} panfs.vdura.com/tenant="${TENANT_NAMESPACE}"
 Choose one of the three ways. Each installs the same four parts, in this order: the CSI driver, the PanFS Tenant
 operator, the tenant (its realm Secret and its `PanfsNetwork`), and the StorageClass. The
 [charts readme](../charts/Readme.md) says what each part creates.
+
+All three ways need the nodes of the tenant labelled first. The `PanfsNetwork` of the tenant selects its nodes with
+the label `panfs.vdura.com/tenant=<TENANT_NAMESPACE>`, where `TENANT_NAMESPACE` is the realm tenant of
+[step 2](#step-2-create-the-tenant). Put it only on nodes in `kmm.selector` of the driver chart
+(by default, nodes with `node-role.kubernetes.io/worker`), where KMM loads the PanFS module;
+see [Node labels](./Troubleshooting.md#node-labels).
+
+```bash
+NODES="<NODE_1> <NODE_2>"                 # worker nodes that mount volumes of the tenant
+
+# The operator attaches these nodes to the tenant network; only they can mount volumes of the tenant.
+# No quotes around ${NODES}: one argument per node.
+kubectl label nodes ${NODES} panfs.vdura.com/tenant="${TENANT_NAMESPACE}"
+```
 
 ### Step 9a: Install with Helm
 
