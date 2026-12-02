@@ -1,18 +1,121 @@
-
 # PanFS CSI Driver Helm Chart
 
 {{ template "chart.description" . }}
 
 {{ template "chart.badgesSection" . }}
 
+## In short
+
+This chart installs the PanFS CSI driver: the controller that creates volumes through PanAPI, the node plugin that
+mounts them, and the KMM `Module` that loads the PanFS kernel module on the nodes.
+Install it once per cluster, in the namespace `csi-panfs`. [Installation](../../docs/Installation.md) shows
+the full install, from an empty cluster to a pod with a PanFS volume.
+
+## What the chart creates
+
+| Object                                         | Name                       | Purpose                                                        |
+|------------------------------------------------|----------------------------|----------------------------------------------------------------|
+| Deployment                                     | `csi-panfs-controller`     | Creates, expands and deletes volumes through PanAPI            |
+| PodDisruptionBudget                            | `csi-panfs-controller-pdb` | Keeps one controller during node drains                        |
+| DaemonSet                                      | `csi-panfs-node`           | Mounts volumes on each node with the DFC (PanFS kernel client) |
+| CSIDriver                                      | `com.vdura.csi.panfs`      | Registers the driver with Kubernetes                           |
+| Module (KMM), when `kmm.enabled`               | `panfs`                    | Loads the PanFS kernel module, see [KMM](../../docs/KMM.md)    |
+| ServiceAccounts, ClusterRoles, Roles, bindings | `csi-panfs-...`            | Permissions of the controller and the node plugin              |
+
+The chart creates no StorageClass and no Secret with realm credentials. The PanFS Tenant operator makes them,
+see the [Tenant Guide](../../docs/Tenant.md) and the [StorageClass Guide](../../docs/StorageClass.md).
+
 ## Prerequisites
 
-- Kubernetes 1.30.1+
-- Helm 3.8+
-- Access to the container images specified in the `values.yaml` file
-- RBAC enabled in the Kubernetes cluster
+- Kubernetes 1.30.1 or later, Helm 4.
+- cert-manager and KMM in the cluster, when `kmm.enabled` is `true` (the default). See [KMM](../../docs/KMM.md).
+- Access to the registry with the DFC images, and a pull Secret for it in the namespace.
+- The node pods are privileged. If the cluster enforces Pod Security Standards, the namespace must allow
+  privileged pods.
 
-## Components
+## Install
+
+Create the namespace and the pull Secret of the DFC images first,
+as in [Installation 2.1](../../docs/Installation.md#21-create-the-namespace-and-the-pull-secret).
+Then, from the root of the repository:
+
+```bash
+helm upgrade --install csi-panfs charts/panfs-csi-driver \
+  --namespace csi-panfs --wait \
+  --set dfc.version=<DFC_VERSION> \
+  --set dfc.privateRegistry=<DFC_REGISTRY> \
+  --set "imagePullSecrets[0]=<PULL_SECRET_NAME>"
+```
+
+`dfc.version` and `dfc.privateRegistry` have no usable default: set them. To see the manifests before the install,
+run `helm template` with the same options.
+
+### Without KMM
+
+With `kmm.enabled=false`, the chart creates no KMM `Module`, and the cluster needs neither cert-manager nor KMM.
+You then load the PanFS kernel module yourself: it must be loaded on every node that runs a node pod before the
+pod starts. Without it, the node pod still starts, but mounts on that node fail. Check a node with
+`lsmod | grep panfs`.
+
+The node pods then run on the nodes of `nodeServer.selector`, by default the nodes with the label
+`node-role.kubernetes.io/worker`. They still run in the `panfs-dfc` image, so keep the DFC values and the pull Secret.
+
+```bash
+helm upgrade --install csi-panfs charts/panfs-csi-driver \
+  --namespace csi-panfs --wait \
+  --set kmm.enabled=false \
+  --set dfc.version=<DFC_VERSION> \
+  --set dfc.privateRegistry=<DFC_REGISTRY> \
+  --set "imagePullSecrets[0]=<PULL_SECRET_NAME>"
+```
+
+To run the node pods on other nodes, replace the selector in a values file. Set the default key to `null`,
+or Helm keeps it next to yours:
+
+```yaml
+# values-without-kmm.yaml
+kmm:
+  enabled: false
+nodeServer:
+  selector:
+    node-role.kubernetes.io/worker: null
+    <LABEL_KEY>: "<LABEL_VALUE>"
+```
+
+Without Helm, use the manifest
+[`template-csi-panfs-without-kmm.yaml`](../../deploy/k8s/csi-driver/template-csi-panfs-without-kmm.yaml).
+
+## Check
+
+```bash
+kubectl -n csi-panfs get module panfs                 # with KMM
+kubectl -n csi-panfs get pods -l product=com.vdura.csi.panfs -o wide
+kubectl get csidriver com.vdura.csi.panfs
+```
+
+There must be one `csi-panfs-node` pod on every node that mounts PanFS volumes.
+If one is missing, see [Troubleshooting](../../docs/Troubleshooting.md).
+
+## Upgrade
+
+Run the install command again with the new chart and the same values. Upgrade the four charts together:
+they have the same version as the driver.
+
+## Uninstall
+
+Delete the workloads, the StorageClasses and the tenant networks first,
+in the order of [Installation](../../docs/Installation.md#uninstall). Then:
+
+```bash
+helm uninstall csi-panfs --namespace csi-panfs --wait
+kubectl label nodes --all node.kubernetes.io/csi-driver.panfs.ready-
+```
+
+## Values
+
+{{ template "chart.valuesSection" . }}
+
+## Sidecar images
 
 | Compatible with CSI Version                                                                  | Container Image                                                                                                          | [Min K8s Version](https://kubernetes-csi.github.io/docs/kubernetes-compatibility.html#minimum-version) | [Recommended K8s Version](https://kubernetes-csi.github.io/docs/kubernetes-compatibility.html#recommended-version) |
 |----------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------|
@@ -21,111 +124,4 @@
 | [CSI Spec v1.5.0](https://github.com/container-storage-interface/spec/releases/tag/v1.5.0)   | [registry.k8s.io/sig-storage/csi-attacher:v4.13.0](https://github.com/kubernetes-csi/external-attacher)                  | 1.17                                                                                                   | 1.36                                                                                                               |
 | [CSI Spec v1.5.0](https://github.com/container-storage-interface/spec/releases/tag/v1.5.0)   | [registry.k8s.io/sig-storage/csi-node-driver-registrar:v2.18.0](https://github.com/kubernetes-csi/node-driver-registrar) | 1.13                                                                                                   | 1.23.10                                                                                                            |
 
-> **NOTE**: Version compatibility information is based on the upstream [Kubernetes CSI documentation](https://kubernetes-csi.github.io/docs/kubernetes-compatibility.html).
-
-## Installation
-
-### Clone the Repository
-
-```bash
-git clone <repository-url>
-cd panfs-container-storage-interface-oss
-```
-
-### Helm Commands
-
-Below are example Helm commands to manage the CSI PanFS chart.
-
-#### 1. Template the Chart
-Render the chart templates locally to inspect the generated Kubernetes manifests without applying them:
-
-```bash
-helm template charts/panfs-csi-driver --namespace csi-panfs
-```
-
-This command prints the generated manifests to the terminal for review.
-
-#### 2. Install / Upgrade the Chart
-Install / Upgrade the chart into the `csi-panfs` namespace:
-
-```bash
-helm upgrade --install csi-panfs charts/panfs-csi-driver --namespace csi-panfs --create-namespace
-```
-
-This installs or updates the deployment while preserving the existing release.
-
-#### 3. Install / Upgrade with Custom Values
-To customize the installation, create a `custom-values.yaml` file with your desired configurations and use it during installation or upgrade:
-
-```bash
-helm upgrade --install csi-panfs charts/panfs-csi-driver --namespace csi-panfs --create-namespace -f custom-values.yaml
-```
-
-Or, to override specific values directly via the command line:
-```bash
-helm upgrade --install csi-panfs charts/panfs-csi-driver \
-			--namespace csi-panfs \
-			--set csi.image="$CSI_IMAGE" \
-			--set dfc.version="$DFC_VERSION" \
-			--set dfc.privateRegistry="$DFC_REGISTRY" \
-			--set imagePullSecrets[0]="$IMAGE_PULL_SECRET_NAME" \
-			--wait
-```
-
-This applies your custom configurations during the installation or upgrade process.
-
-#### 4. Check Release Status
-View the status of the deployed release:
-
-```bash
-helm status csi-panfs --namespace csi-panfs
-```
-
-This displays details about the release, including the deployed resources and their status.
-
-#### 5. Uninstall the Chart
-Remove the CSI PanFS deployment from the cluster:
-
-```bash
-helm uninstall csi-panfs --namespace csi-panfs
-```
-
-This deletes all resources associated with the release.
-
-## Configuration
-
-The `values.yaml` file contains configurable parameters. 
-
-{{ template "chart.valuesSection" . }}
-
-> **NOTE:** Please refer to the `values.yaml` file for a complete list of configurable parameters.
-
-To customize, create a `custom-values.yaml` file and apply it during install or upgrade:
-
-```bash
-helm upgrade --install csi-panfs charts/panfs-csi-driver --namespace csi-panfs -f custom-values.yaml
-```
-
-## Notes
-
-- Ensure the `csi-panfs` namespace exists or use `--create-namespace` during installation.
-- The PanFS CSI plugin requires privileged access for the node DaemonSet. Verify your cluster's security policies allow this.
-
-## Troubleshooting
-
-- Run sanity tests to verify the installation:
-  ```bash
-  helm test csi-panfs --namespace csi-panfs --logs
-  ```
-- Check pod logs for errors:
-  ```bash
-  kubectl logs -l app=csi-panfs-controller -n csi-panfs
-  kubectl logs -l app=csi-panfs-node -n csi-panfs
-  ```
-- Verify RBAC permissions are correctly applied:
-  ```bash
-  kubectl get clusterrole,clusterrolebinding,role,rolebinding -n csi-panfs
-  ```
-- Ensure the PanFS CSI plugin image is accessible from your cluster.
-
-For further assistance, refer to the [Kubernetes CSI documentation](https://kubernetes-csi.github.io/docs/) or contact the chart maintainers.
+The version data comes from the upstream [Kubernetes CSI documentation](https://kubernetes-csi.github.io/docs/kubernetes-compatibility.html).

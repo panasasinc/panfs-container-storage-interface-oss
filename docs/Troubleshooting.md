@@ -14,538 +14,290 @@
   limitations under the License.
 -->
 
-# PanFS CSI Driver Troubleshooting Guide
+# Troubleshooting the PanFS CSI Driver
 
-This guide provides comprehensive troubleshooting steps for common issues encountered when using the PanFS CSI Driver in Kubernetes environments.
+## In short
 
-## Table of Contents
+Start here when a PanFS volume does not work.
+The flowchart below finds the area of the problem. Each area has a table: symptom, cause, fix.
+The tenant network and the StorageClass have their own guides; this page links to them.
+[Node labels](#node-labels) lists the labels that decide where the PanFS pods and the pods of PanFS volumes run.
+[Known limitations](#known-limitations) lists behaviours that look like faults but are not.
+When you cannot fix the problem, [collect data for support](#collect-data-for-support).
 
-- [Pre-Flight Checks](#pre-flight-checks)
-- [Common Issues and Solutions](#common-issues-and-solutions)
-  - [1. Driver Installation Issues](#1-driver-installation-issues)
-  - [2. Volume Mounting Issues](#2-volume-mounting-issues)
-  - [3. KMM Module Loading Issues](#3-kmm-module-loading-issues)
-  - [4. Authentication Issues](#4-authentication-issues)
-  - [5. Performance Issues](#5-performance-issues)
-  - [6. Storage Class Issues](#6-storage-class-issues)
-  - [7. Network Connectivity Issues](#7-network-connectivity-issues)
-- [Diagnostic Commands](#diagnostic-commands)
-- [Getting Help](#getting-help)
+The driver talks to the realm only through PanAPI, the REST API of the realm, with a service account token.
+The examples use `csi-panfs`, the namespace of the driver.
 
----
+## Where is the problem?
 
-## Pre-Flight Checks
-
-Before troubleshooting specific issues, verify these basic requirements:
-
-```bash
-# 1. Verify Kubernetes cluster is accessible
-kubectl cluster-info
-
-# 2. Check if CSI Driver namespace exists
-kubectl get namespace csi-panfs
-
-# 3. Verify KMM is installed and running
-kubectl get pods -n kmm-operator-system
-
-# 4. Check if required CRDs are installed
-kubectl get crd | grep -E "(modules|nodemodulesconfigs|csidrivers)"
-
-# 5. Verify node readiness
-kubectl get nodes -o wide
+```mermaid
+flowchart TD
+    A["Driver pods Running?"] -- no --> B["Driver pods"]
+    A -- yes --> C["A csi-panfs-node pod on every worker?"]
+    C -- no --> D["KMM module"]
+    C -- yes --> E["PanfsNetwork Ready?"]
+    E -- no --> F["Tenant network"]
+    E -- yes --> G["PanfsStorageClass Ready?"]
+    G -- no --> H["StorageClass"]
+    G -- yes --> I["Claim Bound?"]
+    I -- no --> J["Claim stays Pending"]
+    J -- "HTTP 401/403 or TLS error" --> L["Auth and TLS to PanAPI"]
+    I -- yes --> K["Pod mount fails"]
 ```
 
-## Common Issues and Solutions
-
-#### 1. Driver Installation Issues
-
-**Problem**: CSI Driver pods are not starting
-
-**Diagnosis**:
-```bash
-# Check pod status and identify failing pods
-kubectl get pods -n csi-panfs -o wide
-
-# Get detailed pod information
-kubectl describe pod <pod-name> -n csi-panfs
-
-# Check container logs (replace container names as needed)
-kubectl logs <pod-name> -c csi-panfs-plugin -n csi-panfs
-kubectl logs <pod-name> -c csi-provisioner -n csi-panfs --previous
-```
-
-**Common causes and solutions**:
-
-- **Image pull failures**:
-  ```bash
-  # Check if image pull secret exists
-  kubectl get secrets -n csi-panfs | grep dockerconfigjson
-  
-  # Verify registry credentials
-  kubectl get secret <image-pull-secret> -n csi-panfs -o yaml
-  
-  # Test image pull manually
-  docker pull <csi-driver-image>
-  ```
-
-- **Insufficient RBAC permissions**:
-  ```bash
-  # Check ServiceAccount and ClusterRoleBindings
-  kubectl get serviceaccount -n csi-panfs
-  kubectl get clusterrolebinding | grep csi-panfs
-  
-  # Verify permissions
-  kubectl auth can-i create persistentvolumes --as=system:serviceaccount:csi-panfs:csi-panfs-controller-sa
-  ```
-
-- **Node selector mismatch**:
-  ```bash
-  # Check node labels
-  kubectl get nodes --show-labels
-  
-  # Verify DaemonSet node selector
-  kubectl get daemonset csi-panfs-node -n csi-panfs -o jsonpath='{.spec.template.spec.nodeSelector}'
-
-  # Verify DaemonSet node tolerations
-  kubectl get daemonset csi-panfs-node -n csi-panfs -o jsonpath='{.spec.template.spec.tolerations}'
-
-  # Get Worker Node(s) taints:
-  kubectl get node <NODE_NAME> -o jsonpath='{.spec.taints}'
-  ```
-
-- **Resource constraints**:
-  ```bash
-  # Check node resources
-  kubectl describe nodes | grep -A 5 "Allocated resources"
-  
-  # Check pod resource requests
-  kubectl describe pod <pod-name> -n csi-panfs | grep -A 10 "Requests:"
-  ```
-
-#### 2. Volume Mounting Issues
-
-**Problem**: Volumes fail to mount to pods
-
-**Diagnosis**:
-```bash
-# Check PVC status and events
-kubectl describe pvc <pvc-name> -n <namespace>
-
-# Check PV status
-kubectl get pv | grep <pvc-name>
-kubectl describe pv <pv-name>
-
-# Check volume attachment status
-kubectl get volumeattachment
-kubectl describe volumeattachment <attachment-name>
-
-# Check pod events
-kubectl describe pod <pod-name> -n <namespace>
-```
-
-**Common causes and solutions**:
-
-- **PVC stuck in Pending state**:
-  ```bash
-  # Check storage class exists
-  kubectl get storageclass
-  
-  # Verify storage class parameters
-  kubectl describe storageclass <storage-class-name>
-  
-  # Check provisioner logs
-  kubectl logs -n csi-panfs -l app=csi-panfs-controller -c csi-provisioner
-  ```
-
-- **Mount failures on nodes**:
-  ```bash
-  # Check node CSI Driver logs
-  kubectl logs -n csi-panfs -l app=csi-panfs-node --all-containers
-  
-  # Check if PanFS module is loaded on the node
-  kubectl debug node/<node-name> -it --image=busybox -- chroot /host lsmod | grep panfs
-  
-  # Verify mount point permissions
-  kubectl debug node/<node-name> -it --image=busybox -- chroot /host ls -la /var/lib/kubelet/pods/
-  ```
-
-- **Volume attachment failures**:
-  ```bash
-  # Check CSI attacher logs
-  kubectl logs -n csi-panfs -l app=csi-panfs-controller -c csi-attacher
-  
-  # Verify node driver registration
-  kubectl get csinode
-  kubectl describe csinode <node-name>
-  ```
-
-#### 3. KMM Module Loading Issues
-
-**Problem**: PanFS kernel module fails to load
-
-**Diagnosis**:
-```bash
-# Check module CR status
-kubectl get module panfs -n csi-panfs -o yaml
-
-# Check NodeModuleConfig status across all nodes
-kubectl get nmc -A -o wide
-
-# Check module loading events
-kubectl get events -n csi-panfs --field-selector reason=ModuleLoaded
-kubectl get events -n csi-panfs --field-selector reason=ModuleLoadFailed
-
-# Check kernel compatibility
-kubectl get nodes -o jsonpath='{.items[*].status.nodeInfo.kernelVersion}'
-```
-
-**Common causes and solutions**:
-
-- **Kernel module build failures**:
-  ```bash
-  # Check module pod logs
-  kubectl logs -n csi-panfs -l app=panfs-kmm-module
-  
-  # Verify kernel headers availability
-  kubectl debug node/<node-name> -it --image=registry.redhat.io/rhel8/support-tools -- chroot /host rpm -qa | grep kernel-headers
-  
-  # Check build container logs
-  kubectl logs -n csi-panfs <module-build-pod-name>
-  ```
-
-- **Module loading failures**:
-  ```bash
-  # Check if module loaded successfully on nodes
-  for node in $(kubectl get nodes -o name); do
-    echo "=== $node ==="
-    kubectl debug $node -it --image=busybox -- chroot /host lsmod | grep panfs
-  done
-  
-  # Check module version compatibility
-  kubectl debug node/<node-name> -it --image=busybox -- chroot /host cat /sys/module/panfs/version
-  
-  # Verify module dependencies
-  kubectl debug node/<node-name> -it --image=busybox -- chroot /host modinfo panfs
-  ```
-
-- **Node selector issues**:
-  ```bash
-  # Check node labels for KMM
-  kubectl get nodes --show-labels | grep -E "(kmm|kernel)"
-  
-  # Verify module node selector
-  kubectl get module panfs -n csi-panfs -o yaml | grep -A 5 nodeSelector
-  
-  # Check if nodes meet kernel requirements
-  kubectl get module panfs -n csi-panfs -o yaml | grep -A 10 kernelMappings
-  ```
-
-**Manual verification on worker nodes**:
-```bash
-# SSH to worker node and check module status
-ssh <worker-node>
-sudo lsmod | grep panfs
-sudo cat /sys/module/panfs/version
-sudo dmesg | grep panfs | tail -100
-```
-
-#### 4. Authentication Issues
-
-**Problem**: Cannot connect to PanFS realm
-
-**Diagnosis**:
-```bash
-# Check storage class configuration
-kubectl get sc | grep com.vdura.csi.panfs
-kubectl describe sc <storage-class-name>
-
-# Get secret details from storage class
-NAMESPACE=$(kubectl get sc <SC_NAME> -o jsonpath="{.parameters.csi\.storage\.k8s\.io/provisioner-secret-namespace}")
-SECRET_NAME=$(kubectl get sc <SC_NAME> -o jsonpath="{.parameters.csi\.storage\.k8s\.io/provisioner-secret-name}")
-
-echo "Secret: $SECRET_NAME in namespace: $NAMESPACE"
-
-# Verify secret exists
-kubectl get secret -n $NAMESPACE $SECRET_NAME
-```
-
-**Common causes and solutions**:
-
-- **Missing or incorrect credentials**:
-  ```bash
-  # Check credential values
-  kubectl get secret -n $NAMESPACE $SECRET_NAME -o jsonpath='{.data.api}' | base64 -d
-
-  # Verify that the token is set (the value is sensitive: do not print or share it)
-  kubectl get secret -n $NAMESPACE $SECRET_NAME -o jsonpath='{.data.token}' | wc -c
-  ```
-
-- **Network connectivity issues**:
-  ```bash
-  # Test connectivity from a node
-  kubectl run test-connectivity --image=busybox --rm -it -- ping <realm-ip>
-  
-  # Test specific ports (replace <realm-ip> and <port> with the actual PanFS address and port)
-  kubectl run test-connectivity --image=nicolaka/netshoot --rm -it -- telnet <realm-ip> <port>
-  
-  # Check firewall rules and routing
-  kubectl run test-connectivity --image=nicolaka/netshoot --rm -it -- traceroute <realm-ip>
-  ```
-
-- **DNS resolution issues**:
-  ```bash
-  # Test DNS resolution
-  kubectl run test-dns --image=busybox --rm -it -- nslookup <realm-hostname>
-  
-  # Check cluster DNS configuration
-  kubectl get configmap coredns -n kube-system -o yaml
-  ```
-
-- **Certificate/authentication errors**:
-  ```bash
-  # Check CSI Driver logs for auth errors
-  kubectl logs -n csi-panfs -l app=csi-panfs-controller --all-containers | grep -i "auth\|cert\|credential"
-  
-  # Verify realm accessibility with curl
-  kubectl run test-auth --image=curlimages/curl --rm -it -- curl -v <realm-endpoint>
-  ```
-
-- **PanAPI rejects the request**:
-
-  The controller log shows the HTTP status and the message that PanAPI returned.
-
-| What the log shows                                     | Cause                                                          | Solution                                                      |
-|:-------------------------------------------------------|:---------------------------------------------------------------|:--------------------------------------------------------------|
-| `missing api in secrets` or `missing token in secrets` | The Secret has the keys of a driver version before PanAPI      | Create the Secret again with the keys `api` and `token`       |
-| HTTP 401                                               | The token is wrong, expired or revoked                         | Put a valid service account token in the Secret               |
-| HTTP 403                                               | The service account lacks a permission                         | Grant the permissions listed in the README                    |
-| `no storageset is assigned to the tenant of the token` | The tenant has no storageset                                   | Assign a storageset to the tenant in the realm                |
-| `no storageset named "..." is assigned to the tenant`  | The `storageset` parameter names a storageset the tenant lacks | Fix the parameter, or remove it to use the first assigned one |
-| A certificate error                                    | The realm certificate is signed by a private CA                | Add the CA certificate to the Secret key `ca_cert`            |
-| A parameter `description`, `encryption` or `recovery`  | The StorageClass has a parameter that PanAPI cannot honor      | Remove it (`recovery` is now `recoverypriority`)              |
-
-  The required permissions are listed in [PanFS Realm Requirements](../README.md#panfs-realm-requirements).
-
-  A certificate error can also mean that the certificate does not name the address in `api`.
-  For a test realm, the Secret key `insecure_skip_tls_verify: "true"` turns the verification off.
-
-- **The volume is created, but the mount fails**:
-
-  A volume of a tenant is reachable only from the network of that tenant.
-  ```bash
-  # The mount address that the controller passed to the node
-  kubectl get pv <pv-name> -o jsonpath='{.spec.csi.volumeAttributes.panfs\.csi\.vdura\.com/rmlist}'
-
-  # Test that the node reaches this address
-  kubectl debug node/<node-name> -it --image=nicolaka/netshoot -- ping -c 3 <mount-address>
-  ```
-  - If the address does not answer, attach the node to the network of the tenant. The driver does not do this;
-    the [PanFS Tenant operator](../charts/panfs-tenant-operator/Readme.md) does.
-    With the operator, check the resource of the tenant; its status lists the nodes, and its events say what happened:
-    ```bash
-    kubectl get panfsnetworks -A -o wide
-    kubectl -n <tenant-namespace> describe panfsnetwork <name>
-    kubectl -n <tenant-namespace> logs <pod-of-the-node> --tail=20
-    ```
-    A `PanfsNetwork` in the phase `Error` shows the reason in the column `MESSAGE`.
-    A node in the state `NotReady` shows the failing step in its `Message`, and the log of its pod has the details.
-  - If the PV has no `rmlist` attribute, the token may not read the subnets of the tenant, or the tenant has no subnet.
-    The node then mounts from the host of the PanAPI address, and the realm can refuse that mount.
-
-**Verification steps**:
-- Verify that the service account token is correct and not expired
-- Check network connectivity from the CSI controller to PanAPI (HTTPS, port 443 by default)
-- Check network connectivity from the worker nodes to the mount address of the tenant network
-- Validate firewall rules and required ports (typically 106, 988, and 7406)
-- Ensure realm address is resolvable from cluster nodes
-- Confirm that the service account has the required permissions (see the [README](../README.md#panfs-realm-requirements))
-
-#### 5. Performance Issues
-
-**Problem**: Slow volume operations
-
-**Diagnosis**:
-```bash
-# Check CSI Driver resource usage
-kubectl top pods -n csi-panfs
-kubectl describe pods -n csi-panfs | grep -A 10 "Requests:\|Limits:"
-
-# Monitor volume operation times
-kubectl get events --sort-by='.lastTimestamp' | grep -E "(ProvisioningSucceeded|AttachVolume|MountVolume)"
-
-# Check node performance
-kubectl top nodes
-```
-
-**Common causes and solutions**:
-
-- **Resource constraints on CSI pods**:
-  ```bash
-  # Check if pods are being throttled
-  kubectl describe pods -n csi-panfs | grep -A 5 -B 5 "throttling"
-  
-  # Review current resource allocations
-  kubectl get pods -n csi-panfs -o yaml | grep -A 10 resources:
-  
-  # Consider increasing resource limits
-  # Edit the deployment/daemonset resource specifications
-  ```
-
-- **Network latency to PanFS backend**:
-  ```bash
-  # Test network latency from nodes to PanFS realm
-  kubectl run network-test --image=nicolaka/netshoot --rm -it -- ping -c 10 <realm-ip>
-  
-  # Check bandwidth
-  kubectl run network-test --image=nicolaka/netshoot --rm -it -- iperf3 -c <realm-ip> -p <port>
-  ```
-
-- **PanFS realm performance**:
-  ```bash
-  # Check CSI logs for slow operations
-  kubectl logs -n csi-panfs -l app=csi-panfs-controller --tail=100 | grep -E "took|duration|timeout"
-  
-  # Monitor realm-specific metrics (if available)
-  # This will depend on your PanFS monitoring setup
-  ```
-
-- **Kubernetes cluster performance**:
-  ```bash
-  # Check etcd performance
-  kubectl get --raw /metrics | grep etcd_request_duration
-  
-  # Check API server response times
-  kubectl get --raw /metrics | grep apiserver_request_duration
-  ```
-
-#### 6. Storage Class Issues
-
-> **Note:** with the PanFS Tenant operator, a StorageClass comes from a `PanfsStorageClass` resource, and the nodes of
-> a tenant are put on its network by a `PanfsNetwork`. Their problems are covered in the
-> [StorageClass Guide](./StorageClass-Guide.md#troubleshooting), the [Tenant Guide](./Tenant-Guide.md#troubleshooting)
-> and the [Tenant Operator Guide](./Tenant-Operator-Guide.md#troubleshooting).
-
-**Problem**: StorageClass configuration errors
-
-**Diagnosis**:
-```bash
-# List all StorageClasses
-kubectl get storageclass
-
-# Check specific StorageClass details
-kubectl describe storageclass <storage-class-name>
-
-# Verify provisioner is correct
-kubectl get storageclass <storage-class-name> -o yaml | grep provisioner
-```
-
-**Common causes and solutions**:
-
-- **Missing or incorrect provisioner**:
-  ```bash
-  # Verify the provisioner name matches CSI Driver
-  kubectl get csidriver
-  kubectl get storageclass <storage-class-name> -o yaml | grep provisioner
-  
-  # Should be: provisioner: com.vdura.csi.panfs
-  ```
-
-- **Invalid parameters**:
-  ```bash
-  # Check required parameters
-  kubectl get storageclass <storage-class-name> -o yaml | grep -A 20 parameters:
-  
-  # Verify secret references exist
-  kubectl get secret -n <secret-namespace> <secret-name>
-  ```
-
-- **Volume binding mode issues**:
-  ```bash
-  # Check volume binding mode
-  kubectl get storageclass <storage-class-name> -o yaml | grep volumeBindingMode
-  
-  # Should be either "Immediate" or "WaitForFirstConsumer"
-  ```
-
-#### 7. Network Connectivity Issues
-
-**Problem**: Network connectivity between cluster nodes and PanFS realm
-
-**Diagnosis**:
-```bash
-# Test basic connectivity
-kubectl run connectivity-test --image=busybox --rm -it -- ping <realm-ip>
-
-# Test specific ports
-kubectl run port-test --image=nicolaka/netshoot --rm -it -- nc -zv <realm-ip> <port>
-
-# Check DNS resolution
-kubectl run dns-test --image=busybox --rm -it -- nslookup <realm-hostname>
-```
-
-**Common causes and solutions**:
-
-- **Firewall blocking connections**:
-  ```bash
-  # Test from multiple nodes
-  for node in $(kubectl get nodes -o name | cut -d/ -f2); do
-    echo "Testing from node: $node"
-    kubectl debug node/$node -it --image=nicolaka/netshoot -- ping -c 3 <realm-ip>
-  done
-  
-  # Check required ports (common PanFS ports: 106, 988, 7406)
-  kubectl run port-test --image=nicolaka/netshoot --rm -it -- nc -zv <realm-ip> 988
-  ```
-
-- **Network policies blocking traffic**:
-  ```bash
-  # Check for network policies
-  kubectl get networkpolicy -A
-  
-  # Check if policies affect csi-panfs namespace
-  kubectl describe networkpolicy -n csi-panfs
-  ```
-
-- **CNI-related issues**:
-  ```bash
-  # Check CNI plugin status
-  kubectl get pods -n kube-system | grep -E "(calico|flannel|weave|cilium)"
-  
-  # Check node network configuration
-  kubectl describe nodes | grep -A 10 "PodCIDR\|InternalIP"
-  ```
-
-### Diagnostic Commands
+Check each step with these commands:
 
 ```bash
-# Get comprehensive status
-kubectl get all -n csi-panfs
-
-# Check CSI Driver registration
-kubectl get csidrivers
-
-# Inspect StorageClass configuration
-kubectl describe sc <storageclass-name>
-
-# View recent events in CSI Driver workloads
-kubectl get events -n csi-panfs --sort-by='.lastTimestamp'
-
-# View recent events in custom workloads
-kubectl get events -n default --sort-by='.lastTimestamp'
-
-# Get CSI Driver controller logs:
-kubectl logs -n csi-panfs -l app=csi-panfs-controller --all-containers
-
-# Get CSI Driver node logs:
-kubectl logs -n csi-panfs -l app=csi-panfs-node --all-containers
+kubectl -n csi-panfs get pods -o wide                              # driver pods
+kubectl get nodes -l kmm.node.kubernetes.io/csi-panfs.panfs.ready  # nodes with the PanFS module
+kubectl get panfsnetworks,panfsstorageclasses -A                   # tenant networks and StorageClasses
+kubectl -n <NAMESPACE> get pvc,pod                                 # the workload
 ```
 
-### Getting Help
+| Area                                                           | Go to                                             |
+|----------------------------------------------------------------|---------------------------------------------------|
+| Driver pods do not start                                       | [Driver pods](#driver-pods)                       |
+| No node pod on a worker, the PanFS module is missing           | [KMM module](#kmm-module)                         |
+| `PanfsNetwork` is not `Ready`                                  | [Tenant network](#tenant-network)                 |
+| `PanfsStorageClass` is not `Ready`                             | [StorageClass](#storageclass)                     |
+| The claim stays `Pending`                                      | [Claim stays Pending](#claim-stays-pending)       |
+| The log shows HTTP 401, 403 or a certificate error             | [Auth and TLS to PanAPI](#auth-and-tls-to-panapi) |
+| The claim is `Bound`, but the pod stays in `ContainerCreating` | [Pod mount fails](#pod-mount-fails)               |
 
-- **KMM Issues**: Check module status (`kubectl get module panfs -n csi-panfs`) and node labels if modules fail to load
-- **Registry Errors**: Ensure your image pull secret credentials are valid and the registry is accessible
-- **Additional Resources**:
-  - [KMM.md](./KMM.md): KMM configuration details
-  - [Usage-Guide.md](./Usage-Guide.md): Workload deployment examples
-  - [Tenant-Operator-Guide.md](./Tenant-Operator-Guide.md), [Tenant-Guide.md](./Tenant-Guide.md) and
-    [StorageClass-Guide.md](./StorageClass-Guide.md): the PanFS Tenant operator, tenant networks and PanFS StorageClasses
+## Node labels
+
+Five node labels decide where the PanFS parts run and where the pods of a PanFS volume can be scheduled.
+The cluster administrator sets two of them; the other components set the rest.
+
+| Label                                          | Set by                                                               | Value                | Used for                                                                                                                     |
+|:-----------------------------------------------|:---------------------------------------------------------------------|:---------------------|:-----------------------------------------------------------------------------------------------------------------------------|
+| `node-role.kubernetes.io/worker`               | Cluster administrator or the cluster installer                       | `""`                 | `kmm.selector` of the driver chart: the nodes on which KMM loads the PanFS kernel module. Without KMM, `nodeServer.selector` |
+| `kmm.node.kubernetes.io/csi-panfs.panfs.ready` | KMM, after it loads the module                                       | `""`                 | Node selector of the CSI node DaemonSet: the CSI node pods run only on these nodes                                           |
+| `node.kubernetes.io/csi-driver.panfs.ready`    | CSI node plugin: `true` at start, `""` at shutdown                   | `true`               | Topology that the node plugin reports. It does not decide where pods run                                                     |
+| `panfs.vdura.com/tenant`                       | Cluster administrator                                                | `<TENANT_NAMESPACE>` | `nodeSelector` of the `PanfsNetwork`: the tenant network pods run only on these nodes                                        |
+| `panfs.vdura.com/tenant-network`               | Tenant network pod, while a director answers on the tenant interface | `<TENANT_NAMESPACE>` | `allowedTopologies` of the StorageClass: the node affinity of every volume of the tenant, and so of its pods                 |
+
+The labels form two independent chains:
+
+| Chain  | Labels, in order                                                                                     | Result                                     |
+|:-------|:-----------------------------------------------------------------------------------------------------|:-------------------------------------------|
+| Driver | `node-role.kubernetes.io/worker` → `kmm...panfs.ready` → `node.kubernetes.io/csi-driver.panfs.ready` | A CSI node pod can mount PanFS volumes     |
+| Tenant | `panfs.vdura.com/tenant` → `panfs.vdura.com/tenant-network`                                          | The pods of a tenant volume go to the node |
+
+The scheduler follows only the tenant chain. A node with `panfs.vdura.com/tenant` but without the KMM ready label
+joins the tenant network and gets the ready label, so pods of tenant volumes are scheduled on it, but no CSI node pod
+runs there and their mounts fail. So the `panfs.vdura.com/tenant` label belongs only on nodes in `kmm.selector`.
+The PanFS Tenant operator reports such a node: the condition `CSIDriverReady` of the `PanfsNetwork` turns `False`
+and a `CSIDriverMissing` warning names the node; see the [Tenant Guide](Tenant.md#phase-ready-but-mounts-fail-on-some-nodes).
+It does not stop the scheduling. Check both chains with:
+
+```bash
+kubectl get nodes -l kmm.node.kubernetes.io/csi-panfs.panfs.ready          # nodes with the PanFS module
+kubectl get nodes -L panfs.vdura.com/tenant,panfs.vdura.com/tenant-network  # tenant nodes and ready nodes
+```
+
+Some clusters do not set `node-role.kubernetes.io/worker`. There, KMM loads the module on no node and no CSI node
+pod starts: set `kmm.selector` to a label that the nodes have.
+
+Two keys look like node labels but are not:
+
+| Key                                                                         | Where                                                                                                            | Purpose                                |
+|:----------------------------------------------------------------------------|:-----------------------------------------------------------------------------------------------------------------|:---------------------------------------|
+| `panfs.vdura.com/tenant-network-name`                                       | Label on the objects that the operator creates for a `PanfsNetwork`, such as its DaemonSet; not on pods or nodes | Links them to the `PanfsNetwork`       |
+| `panfs.vdura.com/tenant-network-overlay-ip`, `...-interface`, `...-message` | Annotations on the node                                                                                          | Information about the tenant interface |
+
+## Known limitations
+
+These behaviours are by design or come from Kubernetes. They are not faults, but they often look like faults.
+
+| Limitation                                                                                                            | What to do                                                                                                                   | Details                                                     |
+|:----------------------------------------------------------------------------------------------------------------------|:-----------------------------------------------------------------------------------------------------------------------------|:------------------------------------------------------------|
+| Pods of tenant volumes are still scheduled to a tenant node without a CSI node pod; the operator only reports it      | Put the tenant label only on nodes in `kmm.selector`; watch the condition `CSIDriverReady`                                   | [Node labels](#node-labels)                                 |
+| The KMM ready label has an empty value, so `kubectl get nodes -L <label>` shows a blank column                        | Filter with `-l <label>`                                                                                                     | [KMM](./KMM.md)                                             |
+| `ReadWriteOnce` does not stop a second node from mounting the volume: the driver has no attach step                   | Use `ReadWriteOncePod` when exactly one pod may use the volume                                                               | [Usage guide](./Readme.md#one-node-volume-rwo)              |
+| `WaitForFirstConsumer` cannot be used in the namespace of a `PanfsNetwork`                                            | Use the default `Immediate`                                                                                                  | [StorageClass, Limits](./StorageClass.md#limits)            |
+| One `PanfsNetwork` per namespace; with more, the `PanfsStorageClass` shows `PanfsNetworkUnclear`                      | Use one namespace per tenant                                                                                                 | [StorageClass, Limits](./StorageClass.md#limits)            |
+| A StorageClass name is unique in the cluster; a second `PanfsStorageClass` with the name shows `StorageClassConflict` | Give each `PanfsStorageClass` a name of its own                                                                              | [StorageClass, Limits](./StorageClass.md#limits)            |
+| A tenant with volumes cannot move to another namespace: the volumes keep their node affinity                          | Keep the namespace for the life of the volumes                                                                               | [StorageClass, Limits](./StorageClass.md#limits)            |
+| Operator failures are events of the type `Error`, not `Warning`; Kubernetes keeps events for about one hour           | List them with `--field-selector type=Error`; the status shows the current state                                             | [Tenant guide](./Tenant.md#troubleshooting)                 |
+| Helm installs the CRDs of the operator only once; it never upgrades or deletes them                                   | After a chart upgrade, `kubectl apply --server-side -f charts/panfs-tenant-operator/crds/`; delete them by hand at uninstall | [Operator chart](../charts/panfs-tenant-operator/Readme.md) |
+| A static volume gets no mount address from the CSI controller                                                         | Set the attribute `panfs.csi.vdura.com/rmlist` when the realm serves the volume from another address than the PanAPI host    | [Usage guide](./Readme.md#static-volume)                    |
+| Volume encryption is not supported with PanAPI                                                                        | Keep `kmm.encryptionSupport=false`                                                                                           | [Driver chart](../charts/panfs-csi-driver/Readme.md)        |
+
+## Driver pods
+
+The chart creates the Deployment `csi-panfs-controller` and the DaemonSet `csi-panfs-node`.
+Their main container is `csi-panfs-plugin`.
+
+```bash
+kubectl -n csi-panfs get pods -o wide
+kubectl -n csi-panfs describe pod <POD_NAME>
+kubectl -n csi-panfs logs <POD_NAME> -c csi-panfs-plugin --previous
+```
+
+The plugin logs at level 2 by default: each volume operation and its result. Level 4 adds the capability and probe
+calls. To also see each PanAPI request and the mount command, raise `csi.logLevel` to 5, and set it back after the
+debugging: level 5 is verbose.
+
+```bash
+helm upgrade csi-panfs charts/panfs-csi-driver -n csi-panfs --reset-then-reuse-values --set csi.logLevel=5 --wait
+```
+
+| Symptom                                         | Cause                                                       | Fix                                                                 |
+|-------------------------------------------------|-------------------------------------------------------------|---------------------------------------------------------------------|
+| `ImagePullBackOff` on a node pod                | Wrong DFC registry or tag, or no pull Secret                | Check `dfc.privateRegistry`, `dfc.version`, `imagePullSecrets`      |
+| The pods are rejected by Pod Security admission | The node pod is privileged and mounts host paths            | Label the namespace `pod-security.kubernetes.io/enforce=privileged` |
+| No `csi-panfs-node` pod on a worker, KMM is on  | The node pod runs only on nodes where KMM loaded the module | See [KMM module](#kmm-module)                                       |
+| No `csi-panfs-node` pod on a worker, KMM is off | The node does not match `nodeServer.selector`               | Label the node, or change `nodeServer.selector`                     |
+| `CrashLoopBackOff`                              | The plugin exits at start                                   | Read the log of `csi-panfs-plugin` with `--previous`                |
+
+## KMM module
+
+Kernel Module Management (KMM) loads the PanFS kernel module on the nodes and labels each node where the module is
+loaded. The causes and fixes are in the troubleshooting part of [KMM](./KMM.md#troubleshooting).
+
+```bash
+kubectl -n csi-panfs describe module panfs
+kubectl get nodes -l kmm.node.kubernetes.io/csi-panfs.panfs.ready   # nodes with the module loaded
+```
+
+## Tenant network
+
+A `PanfsNetwork` attaches the labelled nodes to the network of a tenant. The PanFS Tenant operator does this.
+The causes and fixes are in the troubleshooting part of the [Tenant Guide](./Tenant.md).
+
+```bash
+kubectl get panfsnetworks -A -o wide
+kubectl -n <TENANT_NAMESPACE> describe panfsnetwork <NAME>
+```
+
+## StorageClass
+
+A `PanfsStorageClass` makes the StorageClass for a tenant. The causes and fixes are in the troubleshooting part of
+the [StorageClass Guide](./StorageClass.md).
+
+```bash
+kubectl get panfsstorageclasses -A -o wide
+kubectl -n <NAMESPACE> describe panfsstorageclass <NAME>
+```
+
+## Claim stays Pending
+
+The CSI controller creates the volume through PanAPI. Its log shows the error and the reply of PanAPI.
+
+```bash
+kubectl -n <NAMESPACE> describe pvc <PVC_NAME>
+kubectl -n csi-panfs logs -l app=csi-panfs-controller -c csi-panfs-plugin --tail=200
+kubectl -n csi-panfs logs -l app=csi-panfs-controller -c csi-provisioner --tail=200
+```
+
+| Symptom                                                                            | Cause                                                                           | Fix                                                                                                                                     |
+|------------------------------------------------------------------------------------|---------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------|
+| No event on the claim                                                              | No StorageClass, or its provisioner is not `com.vdura.csi.panfs`                | Check `kubectl get storageclass <NAME> -o yaml`                                                                                         |
+| `missing api in secrets` or `missing token in secrets`                             | The Secret lacks the key `api` or `token`                                       | Create the Secret again with the keys `api` and `token`                                                                                 |
+| `no storageset is assigned to the tenant of the token`                             | The tenant has no storageset                                                    | Assign a storageset to the tenant in the realm                                                                                          |
+| `no storageset named "..." is assigned to the tenant`                              | The `storageset` parameter names a storageset the tenant lacks                  | Fix the parameter, or remove it to use the first assigned one                                                                           |
+| `Requested hard quota ... exceeds the 0 bytes available on storageset ...`         | The hard quotas of the volumes of the tenant use up its quota on the storageset | Delete volumes that are not needed, or raise the quota of the tenant in the realm                                                       |
+| `parameter ... is not supported`                                                   | The StorageClass has `description`, `encryption` or `recovery`                  | Remove it; `recovery` is now `recoverypriority`                                                                                         |
+| `panfs.csi.vdura.com/... must be one of`, `... is not integer`, `... is not valid` | A parameter value is not allowed                                                | Create a StorageClass with a valid value; see the [parameters](../charts/panfs-storageclass/Readme.md#panfs-specific-volume-parameters) |
+| HTTP 401, 403 or a certificate error                                               | PanAPI rejects the token or the connection                                      | See [Auth and TLS to PanAPI](#auth-and-tls-to-panapi)                                                                                   |
+
+## Auth and TLS to PanAPI
+
+The Secret of the realm has the keys `api` (the PanAPI address), `token`, and optionally `ca_cert` and
+`insecure_skip_tls_verify`. Check that the keys exist. Do not print the values: the token is a password.
+
+```bash
+kubectl -n <NAMESPACE> get secret <SECRET_NAME> -o jsonpath='{.data}' | jq 'keys'
+kubectl -n csi-panfs logs -l app=csi-panfs-controller -c csi-panfs-plugin | grep -i -E 'HTTP 40|x509|certificate'
+```
+
+| Symptom                                                | Cause                                                             | Fix                                                                                           |
+|--------------------------------------------------------|-------------------------------------------------------------------|-----------------------------------------------------------------------------------------------|
+| HTTP 401                                               | The token is wrong, expired or revoked                            | Put a valid service account token in the Secret                                               |
+| HTTP 403                                               | The service account lacks a permission                            | Grant the permissions of [Permissions per operation](./Overview.md#permissions-per-operation) |
+| `x509: certificate signed by unknown authority`        | The realm certificate is signed by a private CA                   | Add the PEM certificate of the CA to the Secret key `ca_cert` (tenant chart: `realm.caCert`)  |
+| A certificate error that names a host                  | The certificate does not name the address in `api`                | Use an address that the certificate names                                                     |
+| `x509: certificate relies on legacy Common Name field` | The certificate has no subject alternative name                   | Get a certificate with a subject alternative name; `ca_cert` does not help                    |
+| Timeout or `connection refused`                        | The controller does not reach PanAPI (HTTPS, port 443 by default) | Open the path from the controller nodes to PanAPI                                             |
+
+For a test realm only, the Secret key `insecure_skip_tls_verify: "true"` turns the certificate check off.
+A host that poses as the realm can then read the token.
+
+## Pod mount fails
+
+The claim is `Bound`, but the pod does not start. The node pod mounts the volume with the PanFS kernel client.
+
+```bash
+kubectl -n <NAMESPACE> describe pod <POD_NAME>
+kubectl -n csi-panfs logs <NODE_POD_ON_THAT_NODE> -c csi-panfs-plugin --tail=200
+kubectl get pv <PV_NAME> -o jsonpath='{.spec.csi.volumeAttributes.panfs\.csi\.vdura\.com/rmlist}'
+```
+
+The last command shows the mount addresses of the tenant network that the controller passed to the node.
+
+| Symptom                                             | Cause                                                                               | Fix                                                                                         |
+|-----------------------------------------------------|-------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------|
+| `driver name com.vdura.csi.panfs not found`         | No CSI node pod runs on that node, for example a tenant node outside `kmm.selector` | See [Driver pods](#driver-pods) and [Node labels](#node-labels)                             |
+| The mount times out                                 | The node is not on the network of the tenant                                        | Label the node for the tenant; see [Tenant network](#tenant-network)                        |
+| The PV has no `rmlist` attribute                    | The token may not read the subnets, or the tenant has no subnet                     | Grant the subnet permissions, or create the subnet of the tenant                            |
+| The mount is refused                                | Without `rmlist`, the node mounts from the PanAPI host                              | Fix the cause of the missing `rmlist`                                                       |
+| `Permission denied` inside the container on SELinux | The files have the wrong SELinux label                                              | See [SELinux.md](./SELinux.md)                                                              |
+| `Permission denied` inside the container            | Owner and permissions of the volume                                                 | Set `panfs.csi.vdura.com/user`, `group` and the `*perm` parameters, or `fsGroup` in the pod |
+| The pod runs on a node outside the tenant network   | The workload has no node rule                                                       | Use a StorageClass from a `PanfsStorageClass`                                               |
+
+Test from the node that it reaches a mount address. PanFS also needs its client ports open between the nodes and
+the realm (typically 106, 988 and 7406).
+
+```bash
+kubectl debug node/<NODE_NAME> -it --image=nicolaka/netshoot -- ping -c 3 <MOUNT_ADDRESS>
+```
+
+## Collect data for support
+
+The script [collect-csi-diagnostics.sh](./scripts/collect-csi-diagnostics.sh) collects the data below and more
+into a directory `panfs-csi-diagnostics-<TIMESTAMP>` and the archive `panfs-csi-diagnostics-<TIMESTAMP>.tar.gz`.
+It needs `kubectl` with read access to the whole cluster; `helm` is optional. Of a Secret it reads only the names
+of the keys, never the values. Set `DRIVER_NAMESPACE` when the driver is not in `csi-panfs`.
+
+```bash
+bash docs/scripts/collect-csi-diagnostics.sh
+```
+
+Read the files before you send them: logs can hold addresses of your realm.
+To collect by hand, use these commands. Never print the values of a Secret.
+
+```bash
+# Cluster and nodes
+kubectl version
+kubectl get nodes -o wide --show-labels
+
+# Driver
+kubectl -n csi-panfs get all -o wide
+kubectl -n csi-panfs describe pods
+kubectl -n csi-panfs logs -l app=csi-panfs-controller --all-containers --prefix --tail=1000
+kubectl -n csi-panfs logs -l app=csi-panfs-node --all-containers --prefix --tail=1000
+kubectl get csidriver com.vdura.csi.panfs -o yaml
+kubectl get csinode
+
+# KMM
+kubectl -n kmm-operator-system get pods
+kubectl -n csi-panfs get module panfs -o yaml
+kubectl get nodemodulesconfigs -o yaml
+
+# Tenant operator, tenant networks, StorageClasses
+kubectl -n csi-panfs logs deployment/panfs-tenant-operator --tail=2000   # the Deployment has the name of the release
+kubectl get panfsnetworks,panfsstorageclasses -A -o wide
+kubectl -n <TENANT_NAMESPACE> describe panfsnetwork <NAME>
+kubectl -n <TENANT_NAMESPACE> logs -l app=panfs-tenant-network-<NAME> --prefix --tail=300
+kubectl -n <TENANT_NAMESPACE> get events --sort-by=.lastTimestamp
+kubectl get nodes -L panfs.vdura.com/tenant,panfs.vdura.com/tenant-network
+kubectl get storageclass -o yaml
+
+# Workload
+kubectl get pv
+kubectl -n <NAMESPACE> describe pvc,pod
+kubectl get events -A --sort-by=.lastTimestamp | tail -200
+```
+
+Send the archive with a short description of the problem and the steps that cause it.

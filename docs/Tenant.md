@@ -1,0 +1,674 @@
+<!--
+  Copyright 2025 VDURA Inc.
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+-->
+
+# PanFS Tenant Guide
+
+## In short
+
+A volume of a PanFS tenant is reachable only from the network of that tenant.
+The PanFS Tenant operator puts Kubernetes nodes on that network and marks the nodes where it works.
+You install the operator once per cluster, then one `panfs-tenant` Helm release per tenant.
+This guide is for cluster administrators: it covers install, check, change, remove, and troubleshooting.
+After the tenant is ready, create its StorageClass with the [StorageClass Guide](StorageClass.md).
+
+The fields, the status and the events of a `PanfsNetwork` are in the [PanfsNetwork reference](#panfsnetwork-reference).
+All chart values are in the [operator chart readme](../charts/panfs-tenant-operator/Readme.md) and the
+[tenant chart readme](../charts/panfs-tenant/Readme.md).
+
+## Table of Contents
+
+- [How the pieces fit](#how-the-pieces-fit)
+- [What happens on a node](#what-happens-on-a-node)
+- [Requirements](#requirements)
+- [Install the operator](#install-the-operator)
+- [Deploy a tenant](#deploy-a-tenant)
+- [Check the tenant](#check-the-tenant)
+- [Change or remove a tenant](#change-or-remove-a-tenant)
+- [Uninstall the operator](#uninstall-the-operator)
+- [PanfsNetwork reference](#panfsnetwork-reference)
+- [Troubleshooting](#troubleshooting)
+
+## How the pieces fit
+
+The **operator** is one pod per cluster, next to the PanFS CSI driver. It serves the resource `PanfsNetwork`
+(and `PanfsStorageClass`, see the StorageClass Guide). A **tenant** lives in a namespace of its own and needs
+two objects there: a Secret with the PanAPI address and the token of the tenant, and a `PanfsNetwork` that names
+the Secret and selects the nodes. The chart `panfs-tenant` creates both.
+
+For every `PanfsNetwork`, the operator creates a DaemonSet. Its **node pods** attach their node to the tenant
+subnet in the realm, build the tenant interface, and mark the node as ready.
+
+```mermaid
+flowchart TD
+    OP["PanFS Tenant operator<br/>(namespace csi-panfs)"]
+    API[("PanFS realm<br/>PanAPI")]
+    subgraph ns ["Namespace #lt;TENANT_NAMESPACE#gt;"]
+        SEC["Secret #lt;TENANT_NAMESPACE#gt;<br/>api, token"]
+        PN["PanfsNetwork #lt;TENANT_NAMESPACE#gt;"]
+        DS["DaemonSet<br/>panfs-tenant-network-#lt;TENANT_NAMESPACE#gt;"]
+    end
+    W1["worker-1<br/>tenant=#lt;TENANT_NAMESPACE#gt;"]
+    W2["worker-2<br/>tenant=#lt;TENANT_NAMESPACE#gt;"]
+    W3["worker-3<br/>no label: not touched"]
+
+    PN -->|names| SEC
+    OP -->|reads| PN
+    OP -->|"check the token: tenant, subnet"| API
+    OP -->|creates| DS
+    DS -->|node pod| W1
+    DS -->|node pod| W2
+    W1 -->|"attach worker-1 to the tenant subnet"| API
+    W2 -->|"attach worker-2 to the tenant subnet"| API
+```
+
+Two node labels are involved. The cluster administrator puts a label of choice on the nodes meant for the tenant,
+for example `panfs.vdura.com/tenant=<TENANT_NAMESPACE>`. The node pod sets the *ready label*
+`panfs.vdura.com/tenant-network=<TENANT_NAMESPACE>` while the network of the tenant works on its node.
+The value of the ready label is the namespace of the `PanfsNetwork`, and the status of the resource shows it as
+`managedTopology`. The StorageClass of the tenant uses it, so Kubernetes places every pod with a volume of the tenant
+on a node where the network works. [Node labels](./Troubleshooting.md#node-labels) lists all labels.
+
+## What happens on a node
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant U as You
+    participant OP as Operator
+    participant API as PanAPI (realm)
+    participant POD as Node pod
+    participant N as Node
+    participant DIR as Tenant director
+
+    U->>OP: create Secret and PanfsNetwork
+    OP->>API: check the token: its tenant and the subnet of the tenant
+    API-->>OP: tenant #lt;TENANT_NAMESPACE#gt;, subnet found
+    Note over OP: refuse a second PanfsNetwork for the same tenant
+    OP->>POD: create DaemonSet: one pod per selected node
+    POD->>API: attach this node to the tenant subnet
+    API-->>POD: overlay address, segment (VXLAN or VLAN)
+    POD->>N: build the tenant interface (VXLAN or VLAN)
+    POD->>N: move the interface to the firewalld zone
+    POD->>DIR: ping a director on the tenant interface
+    DIR-->>POD: reply
+    POD->>N: set label panfs.vdura.com/tenant-network=#lt;TENANT_NAMESPACE#gt; and the node annotations
+    Note over POD: the pod becomes Ready
+    OP->>N: read the node annotations and the ready pods of the DaemonSet
+    OP->>U: status: phase Ready, nodes, events
+```
+
+**Why the operator asks PanAPI for the tenant of the token (step 2).** The node pods do not need the tenant name:
+they attach with the token alone. The operator asks for three reasons:
+
+1. **One `PanfsNetwork` per tenant.** Two `PanfsNetwork` resources for the same tenant would run two DaemonSets on
+   the same nodes, and removing one would take the nodes off the network that the other one still uses. Two Secrets
+   can hold different tokens of the same tenant, so only the tenant name shows the conflict. The operator refuses
+   the second resource with phase `Error` and the reason `TenantAlreadyServed`.
+2. **An early check.** The same call shows that the token works and that the tenant has a subnet. A wrong Secret
+   gets phase `Error` with a clear message before any pod starts on the nodes.
+3. **The status.** The `TENANT` column of `kubectl get panfsnetwork` shows the tenant.
+
+The node pod repeats its checks every 30 seconds (`interval`). When a check fails, it removes the ready label,
+and Kubernetes places no new pod with a tenant volume on that node. The operator itself works in
+passes every 15 seconds (`resync`), so a change can take up to 15 seconds to show in the status.
+
+A restart or an upgrade of a node pod is not a removal: the interface and the attachment stay, so mounted volumes
+keep working. A node *leaves* the tenant when it no longer matches the node selector, or when the `PanfsNetwork` is
+deleted. Its pod then removes the ready label and the interface, and detaches the node in the realm.
+
+The phase of a `PanfsNetwork`:
+
+```mermaid
+flowchart LR
+    NEW(("created")) --> P[Pending]
+    P -->|every selected node is ready| R[Ready]
+    R -->|a node is not ready, or a new node joins| P
+    P -->|wrong Secret, PanAPI error, conflict| E[Error]
+    R -->|wrong Secret, PanAPI error, conflict| E
+    E -->|the cause is fixed| P
+    P -->|deleted| X[Removing]
+    R -->|deleted| X
+    E -->|deleted| X
+    X -->|every pod has cleaned up its node| GONE(("gone"))
+```
+
+## Requirements
+
+- **The PanFS CSI driver is installed.** The operator reads the namespace of the driver from the CSIDriver object
+  `com.vdura.csi.panfs`. The operator chart stops when that object is missing.
+- **A namespace other than `default`** for the operator and for every tenant. Both charts refuse `default`.
+- **The tenant in the realm** has a subnet on a VXLAN or a VLAN segment, and a storageset.
+- **The token** belongs to a service account of the tenant. The operator and the node pods need the permissions in
+  [Permissions per operation](./Overview.md#permissions-per-operation).
+- **PanAPI is reachable** from the operator pod (pod network) and from the nodes (host network).
+- **The tenant namespace allows privileged pods.** The node pods use the host network and a `hostPath` volume.
+  On a cluster that enforces Pod Security, label the namespace:
+
+  ```bash
+  kubectl label namespace <TENANT_NAMESPACE> pod-security.kubernetes.io/enforce=privileged
+  ```
+
+- **The image pull secret**, for an image in a private registry, exists in the operator namespace *and* in every
+  tenant namespace, with the name given in `imagePullSecrets`. The node pods use the operator image.
+- **One namespace, one `PanfsNetwork`; one tenant, one `PanfsNetwork`; one node, one tenant.** The operator refuses
+  a second `PanfsNetwork` in a namespace, a second one for the same tenant, and two that select the same node.
+- **Calico is pinned to the node address.** With its default address detection, Calico can move a node to its new
+  tenant address, and the network between the nodes then fails. Do this once per cluster, before the first tenant:
+
+  ```bash
+  kubectl -n kube-system set env daemonset/calico-node IP_AUTODETECTION_METHOD=kubernetes-internal-ip
+  kubectl -n kube-system rollout status daemonset/calico-node
+  ```
+
+  Other network plugins that pick the node address by themselves need the same care.
+
+## Install the operator
+
+Install it once per cluster, in the namespace of the driver (`csi-panfs` in these examples):
+
+```bash
+helm upgrade --install panfs-tenant-operator charts/panfs-tenant-operator \
+    --namespace csi-panfs \
+    --wait
+```
+
+For an image in a private registry, add `--set image=<REGISTRY>/panfs-tenant-operator:<TAG>` and
+`--set 'imagePullSecrets[0]=<PULL_SECRET_NAME>'`. To install the operator before the driver, add
+`--set checkDriver=false`. All values are in the [operator chart readme](../charts/panfs-tenant-operator/Readme.md).
+
+Without Helm, apply the static manifest. It installs the same objects for the namespace `csi-panfs`:
+
+```bash
+kubectl apply --server-side -f deploy/k8s/tenant-operator/panfs-tenant-operator.yaml
+```
+
+### Check the operator
+
+The health check of the chart runs a pod with the operator image and prints a report. It changes nothing, so you
+can run it at any time:
+
+```bash
+helm test panfs-tenant-operator --namespace csi-panfs --logs
+```
+
+```text
+PanFS Tenant operator health check (Deployment csi-panfs/panfs-tenant-operator)
+OK: the operator is available, both resource definitions are established, and it has processed all 3 resource(s).
+Resources that are not ready (their status says why; this does not fail the check):
+  - PanfsStorageClass default/sc-2: phase Error: namespace "default" has no PanfsNetwork; ...
+```
+
+The check fails when the Deployment is not available, when a resource definition is missing or not established,
+or when the operator has not processed a resource within `test.timeout` (120 seconds). A resource that the operator
+processed and found wrong does not fail the check: it is listed, because the cause is in the resource.
+
+The same checks by hand:
+
+```bash
+kubectl -n csi-panfs rollout status deployment/panfs-tenant-operator
+kubectl get crd panfsnetworks.panfs.vdura.com panfsstorageclasses.panfs.vdura.com
+kubectl -n csi-panfs logs deployment/panfs-tenant-operator | head -20
+```
+
+A healthy start logs `"starting panfs-tenant-operator" ... operator=true` and then `"running as the operator"`.
+
+### Upgrade the operator
+
+Helm installs resource definitions (CRDs) only on the first install and never upgrades them. After an upgrade of
+the chart, apply them yourself:
+
+```bash
+kubectl apply --server-side -f charts/panfs-tenant-operator/crds/
+```
+
+When the image changes, the operator also updates the DaemonSet of every `PanfsNetwork`. The node pods restart
+one node at a time, and mounted volumes keep working.
+
+## Deploy a tenant
+
+Replace `<TENANT_NAMESPACE>` with the name of your tenant. The examples use the same name for the namespace.
+
+### 1. Label the nodes of the tenant
+
+```bash
+kubectl label node <NODE_NAME> panfs.vdura.com/tenant=<TENANT_NAMESPACE>
+```
+
+Any label works. Without a node selector in the next step, **all** nodes of the cluster are used, the control plane
+nodes included. Label only nodes on which KMM loads the PanFS module (`kmm.selector` of the driver chart): on any
+other node, pods of tenant volumes are scheduled, but no CSI node pod mounts their volumes.
+See [Node labels](./Troubleshooting.md#node-labels).
+
+### 2. Install the tenant chart
+
+```bash
+helm upgrade --install <TENANT_NAMESPACE> charts/panfs-tenant \
+    --namespace <TENANT_NAMESPACE> --create-namespace \
+    --set realm.api=<PANAPI_ADDRESS> \
+    --set realm.token=<TOKEN> \
+    --set 'nodeSelector.panfs\.vdura\.com/tenant=<TENANT_NAMESPACE>'
+```
+
+A label key with dots needs a backslash before each dot on the command line; a values file needs none.
+
+Before it creates anything, the chart checks that the operator is installed; the
+[tenant chart readme](../charts/panfs-tenant/Readme.md#requirements) lists all checks.
+
+Options for the realm connection:
+
+| Situation                                     | Values                                        |
+|:----------------------------------------------|:----------------------------------------------|
+| keep the token out of the Helm values         | your own Secret, then `existingSecret=<NAME>` |
+| a private CA signed the realm certificate     | `--set-file realm.caCert=ca.pem`              |
+| the certificate cannot be verified, test only | `--set realm.insecureSkipTLSVerify=true`      |
+
+With `existingSecret`, create the Secret first:
+
+```bash
+kubectl create namespace <TENANT_NAMESPACE>
+kubectl -n <TENANT_NAMESPACE> create secret generic <TENANT_NAMESPACE>-realm \
+    --from-literal=api=<PANAPI_ADDRESS> \
+    --from-literal=token=<TOKEN>
+
+helm upgrade --install <TENANT_NAMESPACE> charts/panfs-tenant --namespace <TENANT_NAMESPACE> \
+    --set existingSecret=<TENANT_NAMESPACE>-realm \
+    --set 'nodeSelector.panfs\.vdura\.com/tenant=<TENANT_NAMESPACE>'
+```
+
+`realm.insecureSkipTLSVerify=true` is for a test realm only. [TLS to PanAPI](./Overview.md#tls-to-panapi) explains
+the risk and what the realm certificate needs.
+
+Without Helm, apply a Secret and the template `deploy/k8s/tenant-operator/template-panfsnetwork.yaml`; see the
+[manifests readme](../deploy/k8s/Readme.md).
+
+With the Makefile of the repository, `make deploy-tenant` does steps 2 and 3. It reads the namespace from
+`TENANT_NAMESPACE`, the realm connection from `REALM_API` and `REALM_TOKEN` (and `REALM_CA_CERT` or
+`REALM_INSECURE_SKIP_TLS_VERIFY`), and an optional node label from `TENANT_NODE_SELECTOR`, for example
+`panfs.vdura.com/tenant=<TENANT_NAMESPACE>`. It creates the namespace with the Pod Security level `privileged`,
+the Secret `<TENANT_NAMESPACE>-realm` and a `PanfsNetwork` named after the namespace, and it waits until the network
+is `Ready`.
+It uses the tenant chart when `USE_HELM=true`, and the template otherwise.
+
+### 3. Wait until the tenant is ready
+
+```bash
+helm test <TENANT_NAMESPACE> --namespace <TENANT_NAMESPACE>
+```
+
+The test passes when the `PanfsNetwork` reaches the phase `Ready`. It fails after 300 seconds (`test.timeout`).
+
+## Check the tenant
+
+```bash
+kubectl get panfsnetworks --all-namespaces
+kubectl -n <TENANT_NAMESPACE> describe panfsnetwork <TENANT_NAMESPACE>
+kubectl get nodes --label-columns panfs.vdura.com/tenant,panfs.vdura.com/tenant-network
+```
+
+A healthy tenant looks like this:
+
+```text
+NAMESPACE            NAME                 TENANT               NODES   READY   PHASE   AGE
+<TENANT_NAMESPACE>   <TENANT_NAMESPACE>   <TENANT_NAMESPACE>   3       3       Ready   5m
+```
+
+`-o wide` adds the ready label and the message. `kubectl describe` shows every node with its state and its address
+on the tenant network, and the recent events. The condition `CSIDriverReady` is `True` when every ready node also
+runs the PanFS CSI node plugin; see [mounts fail on some nodes](#phase-ready-but-mounts-fail-on-some-nodes).
+The [PanfsNetwork reference](#panfsnetwork-reference) lists the status fields and the events.
+
+## Change or remove a tenant
+
+- **Add a node:** give it the label of the node selector. A pod starts on it within a minute.
+- **Remove a node:** move the pods with tenant volumes away from the node first, then remove the label. Before its
+  pod stops, it removes the ready label and the interface, and detaches the node in the realm.
+- **Change a setting:** run `helm upgrade` with the new values. The operator updates the DaemonSet.
+- **Remove the tenant:** delete its StorageClasses and the workloads with its volumes first. Then delete the tenant
+  release, while the operator runs:
+
+  ```bash
+  helm uninstall <TENANT_NAMESPACE> --namespace <TENANT_NAMESPACE> --wait
+  ```
+
+  The delete waits until every pod has cleaned up its node. Do not delete the whole namespace at once: the pods can
+  lose their permissions before they have cleaned up, and the interfaces and the attachments in the realm stay.
+
+  With the Makefile, `make uninstall-storageclass uninstall-tenant TENANT_NAMESPACE=<TENANT_NAMESPACE>` does this in
+  the right order: it deletes the `PanfsNetwork` (with `helm uninstall` when it has a Helm release), waits until it is
+  gone, and only then deletes the namespace.
+
+To keep the interfaces and the attachments when you remove a tenant, set `detachOnRemoval=false` first, and wait
+until the DaemonSet has rolled out:
+`kubectl -n <TENANT_NAMESPACE> rollout status daemonset/panfs-tenant-network-<TENANT_NAMESPACE>`.
+
+## Uninstall the operator
+
+Remove the resources first, **while the operator runs**: every `PanfsStorageClass`, then every `PanfsNetwork`.
+Both carry a finalizer, and only the operator can release it.
+
+```bash
+kubectl delete panfsstorageclasses --all --all-namespaces
+kubectl delete panfsnetworks --all --all-namespaces --timeout=10m
+
+helm uninstall panfs-tenant-operator --namespace csi-panfs --wait
+kubectl delete crd panfsnetworks.panfs.vdura.com panfsstorageclasses.panfs.vdura.com
+```
+
+Helm does not remove resource definitions, so the last command is yours. If you uninstall the operator while a
+`PanfsNetwork` exists, the node pods lose the permission to change node labels, and the resources cannot be
+deleted; see [A resource waits for its finalizer](#a-resource-waits-for-its-finalizer).
+
+`make uninstall-tenant-operator` does the same. It deletes every `PanfsStorageClass` and `PanfsNetwork` that is left,
+and stops with a message when some are left but the operator does not run. It removes the operator with
+`helm uninstall` when it has a Helm release, and with the static manifest otherwise, and then deletes both
+resource definitions.
+
+## PanfsNetwork reference
+
+### Segment types
+
+The realm places the subnets of its tenants on one kind of network segment. PanAPI tells every node which kind
+and which segment id when the node is attached. The kind is not configured in the cluster.
+
+| Segment type | Tenant interface of a node                                 | What the node needs                                      |
+|:-------------|:-----------------------------------------------------------|:---------------------------------------------------------|
+| `vxlan`      | `vxlan<VNI>`, a tunnel over the underlay network           | UDP to the realm nodes on the tunnel port                |
+| `vlan`       | `vlan<VLAN id>`, an 802.1Q interface on a parent interface | the switch ports of the node must carry that VLAN        |
+| `none`       | none                                                       | not supported; the node stays `NotReady` with the reason |
+
+On a VLAN segment the parent interface is the interface of the node that has its underlay address.
+To use another one, set the operator value `vlanParentInterface` for all tenants, or `spec.vlanParentInterface` for one.
+The operator cannot configure or check the switches.
+
+The node pod marks the interface it creates with the alias `panfs-tenant-network`. It does not change or remove an
+interface with the same name and without that alias; the node then stays `NotReady` with the reason.
+
+> **Note:** VLAN segments are covered by unit tests and by a check of the interface commands on a node.
+> They are not yet validated against a realm that uses VLAN segments.
+
+### Fields
+
+```yaml
+apiVersion: panfs.vdura.com/v1alpha1
+kind: PanfsNetwork
+metadata:
+  name: <TENANT_NAMESPACE>
+  namespace: <TENANT_NAMESPACE>
+spec:
+  realmSecretName: <TENANT_NAMESPACE>-realm
+  nodeSelector:
+    panfs.vdura.com/tenant: <TENANT_NAMESPACE>
+```
+
+| Field                      | Required | Default of the operator           | Meaning                                                                   |
+|:---------------------------|:---------|:----------------------------------|:--------------------------------------------------------------------------|
+| `spec.realmSecretName`     | yes      |                                   | Secret in the same namespace with the keys `api`, `token`, opt. `ca_cert` |
+| `spec.nodeSelector`        | no       | all nodes                         | labels that select the nodes of the tenant                                |
+| `spec.vlanParentInterface` | no       | value `vlanParentInterface`       | interface that carries the VLAN on a VLAN segment (up to 15 characters)   |
+| `spec.interval`            | no       | value `interval` (`30s`)          | time between two checks on a node                                         |
+| `spec.firewalldZone`       | no       | value `firewalldZone` (`trusted`) | firewalld zone of the tenant interface; `""` leaves firewalld alone       |
+| `spec.detachOnRemoval`     | no       | value `detachOnRemoval` (`true`)  | remove the interface and detach the node when it leaves the tenant        |
+
+The tenant is the one the token belongs to; the tenant name is not written anywhere.
+A namespace holds one `PanfsNetwork`, a tenant is served by one `PanfsNetwork`, and a node may match the selector
+of one `PanfsNetwork` only. For a conflict, the one that runs its node pods keeps the tenant; without a running one,
+the oldest gets it. The check does not see a node whose labels change later, so keep the labels of tenants apart.
+
+### Status
+
+| Field                    | Meaning                                                                                    |
+|:-------------------------|:-------------------------------------------------------------------------------------------|
+| `phase`                  | `Pending`, `Ready`, `Error` or `Removing`                                                  |
+| `message`                | why the phase is not `Ready`                                                               |
+| `tenant`                 | the tenant the token belongs to                                                            |
+| `managedTopology`        | the ready label: key `panfs.vdura.com/tenant-network`, value the namespace of the resource |
+| `daemonSet`              | the DaemonSet of the node pods                                                             |
+| `desiredNodes`           | number of nodes that the selector matches                                                  |
+| `readyNodes`             | number of nodes where the tenant network works                                             |
+| `interface`              | the tenant interface on the nodes: `vxlan<id>` or `vlan<id>`                               |
+| `nodes.<node>.state`     | `Ready` or `NotReady`                                                                      |
+| `nodes.<node>.overlayIP` | address of the node on the tenant network                                                  |
+| `nodes.<node>.message`   | why the node is not ready, or that a ready node has no PanFS CSI node plugin               |
+| `conditions`             | `CSIDriverReady`: `False` names the ready nodes that have no PanFS CSI node plugin         |
+
+| Phase      | Meaning                                                                         |
+|:-----------|:--------------------------------------------------------------------------------|
+| `Pending`  | no node matches the selector, or some nodes are not ready yet                   |
+| `Ready`    | the tenant network works on every selected node                                 |
+| `Error`    | the operator cannot serve the resource; the message says why                    |
+| `Removing` | the resource is being deleted; the operator waits for the node pods to clean up |
+
+The node pods also write annotations on their node: `panfs.vdura.com/tenant-network-overlay-ip`,
+`panfs.vdura.com/tenant-network-interface` and `panfs.vdura.com/tenant-network-message`.
+
+### Events
+
+An event is written when something changes, not on every check. Failures are events of the type `Error`;
+[Troubleshooting](#troubleshooting) shows how to list them. `CSIDriverMissing` is a `Warning`.
+
+| Event reason                                                    | Meaning                                                                     |
+|:----------------------------------------------------------------|:----------------------------------------------------------------------------|
+| `SecretFound`                                                   | the operator read the Secret and the tenant of its token                    |
+| `DaemonSetCreated`, `DaemonSetUpdated`                          | the operator created or changed the DaemonSet of the node pods              |
+| `Ready`, `Pending`, `Removing`                                  | the phase changed                                                           |
+| `NodeAttached`                                                  | a node was attached to the subnet of the tenant                             |
+| `InterfaceConfigured`, `FirewallZoneSet`                        | a pod created or corrected the tenant interface of its node                 |
+| `NodeReady`, `NodeNotReady`                                     | the check of a node passed or failed                                        |
+| `NodeStopped`                                                   | a pod stopped for a restart; interface and attachment stay                  |
+| `NodeDetached`                                                  | a node left the tenant and was detached                                     |
+| `NodeLabelRemoved`                                              | the operator removed a ready label that the pods left behind                |
+| `CSIDriverMissing`, `CSIDriverFound`                            | see [mounts fail on some nodes](#phase-ready-but-mounts-fail-on-some-nodes) |
+| `InvalidSpec`, `SecretNotFound`, `PanAPIError`                  | error: see [Phase `Error`](#phase-error)                                    |
+| `TenantAlreadyServed`, `NodeSelectorOverlap`, `ReconcileFailed` | error: see [Phase `Error`](#phase-error)                                    |
+
+## Troubleshooting
+
+From a checkout of this repository, `make status` shows in one table which parts of the stack are deployed and
+whether each is ready, followed by every `PanfsNetwork` and `PanfsStorageClass`. It only reads the cluster.
+
+Start with these commands. They answer most questions.
+
+```bash
+helm test panfs-tenant-operator --namespace csi-panfs --logs
+kubectl -n csi-panfs logs deployment/panfs-tenant-operator --tail=50
+kubectl get panfsnetworks,panfsstorageclasses --all-namespaces -o wide
+kubectl -n <TENANT_NAMESPACE> describe panfsnetwork <NAME>
+kubectl -n <TENANT_NAMESPACE> get pods -o wide
+kubectl -n <TENANT_NAMESPACE> logs -l app=panfs-tenant-network-<NAME> --prefix --tail=30
+kubectl -n <TENANT_NAMESPACE> get events --field-selector involvedObject.kind=PanfsNetwork --sort-by=.lastTimestamp
+kubectl -n <TENANT_NAMESPACE> get events --sort-by=.lastTimestamp
+```
+
+The node pods have the label `app=panfs-tenant-network-<NAME>`, the name of their DaemonSet.
+
+Failures are events of the type `Error`, not `Warning`. To list them, use
+`kubectl get events -A --field-selector type=Error`; the option `--types` does not accept `Error`.
+The one `Warning` is `CSIDriverMissing`: the tenant network works, but the PanFS CSI driver is missing on some nodes.
+Kubernetes keeps events for about one hour; the status always shows the current state.
+
+```mermaid
+flowchart TD
+    A{"Phase of the<br/>PanfsNetwork?"} -->|no status| B["The operator does not run:<br/>see the operator cases"]
+    A -->|Error| C["Read the message and the Error events:<br/>Secret, PanAPI, conflict"]
+    A -->|Pending| D{"Do the node pods run?"}
+    D -->|no| E["Image pull, Pod Security,<br/>node selector matches no node"]
+    D -->|"yes, not Ready"| F["Read the NodeNotReady events:<br/>director, interface, VLAN parent"]
+    A -->|Removing| G["A node pod cannot finish:<br/>node down or unreachable"]
+    A -->|Ready| I{"Condition<br/>CSIDriverReady?"}
+    I -->|False| J["Ready nodes without the CSI node plugin:<br/>kmm.selector, tenant label"]
+    I -->|True| H["The network works. Volume problems:<br/>see the StorageClass Guide"]
+```
+
+### The install stops
+
+| Message of the chart                                                        | Fix                                                        |
+|:----------------------------------------------------------------------------|:-----------------------------------------------------------|
+| `The PanFS CSI driver is not installed in this cluster`                     | install the driver first, or set `checkDriver=false`       |
+| `The PanFS Tenant operator is not installed in this cluster`                | install the operator first                                 |
+| `Installation into the 'default' namespace is not permitted`                | pass `--namespace`                                         |
+| `Namespace "<ns>" has the PanfsNetwork "<name>" already`                    | use another namespace, or upgrade the release that owns it |
+| `The Secret "<name>", which the value existingSecret names, does not exist` | create the Secret with the keys `api` and `token`          |
+| `The Secret "<name>" ... has no key "api"`                                  | add the keys `api` and `token` to the Secret               |
+
+With `checkDriver=false`, the StorageClass part of the operator reports `DriverNotFound` until the driver is there.
+
+### The operator pod does not start
+
+```bash
+kubectl -n csi-panfs describe pod -l app=panfs-tenant-operator
+```
+
+| Symptom in the pod events            | Cause                               | Fix                                             |
+|:-------------------------------------|:------------------------------------|:------------------------------------------------|
+| `ErrImagePull` or `ImagePullBackOff` | wrong image name, or no pull secret | set `image` and `imagePullSecrets`              |
+| `FailedCreate` with `forbidden`      | a cluster policy refuses the pod    | check the policies (no special level is needed) |
+| `CrashLoopBackOff`                   | the operator exits at start         | read the log with `--previous`                  |
+
+### The operator does not process a resource
+
+| Symptom                                                       | Cause                                    | Fix                                |
+|:--------------------------------------------------------------|:-----------------------------------------|:-----------------------------------|
+| health check: `the operator has not processed generation N`   | slow pass, missing permission, crash     | read the operator log, retry       |
+| a resource has no status after 30 seconds                     | the operator does not run or cannot read | check the pod, then the log        |
+| log: `cannot list the PanfsNetworks` with `forbidden`         | the ClusterRole of the operator is gone  | install the operator chart again   |
+| log: `cannot write an event ... unable to create new content` | the namespace is being deleted           | none: the operator still cleans up |
+
+### Phase `Error`
+
+The message in the status and the `Error` events name the cause:
+
+| Event reason          | Cause                                                 | Fix                                                |
+|:----------------------|:------------------------------------------------------|:---------------------------------------------------|
+| `SecretNotFound`      | the Secret is missing, or has no key `api` or `token` | create or fix the Secret of `spec.realmSecretName` |
+| `PanAPIError`         | PanAPI refused the token, or cannot be reached        | check address and token; see the certificate below |
+| `TenantAlreadyServed` | another `PanfsNetwork` has the tenant or namespace    | keep one per tenant and per namespace              |
+| `NodeSelectorOverlap` | a selected node belongs to another `PanfsNetwork`     | give each tenant its own nodes                     |
+| `InvalidSpec`         | interval, interface name, zone or selector not valid  | fix the field the message names                    |
+| `ReconcileFailed`     | any other error of the operator                       | read the message and the operator log              |
+
+**The realm certificate cannot be verified.** The message ends with `Hint: the certificate of the realm cannot be
+verified`. [Auth and TLS to PanAPI](./Troubleshooting.md#auth-and-tls-to-panapi) lists the causes and the fixes.
+With the tenant chart, the value `realm.caCert` sets the Secret key `ca_cert`.
+
+### Phase `Pending`: the node pods do not start
+
+The message reads `waiting for the pods to start on N nodes`.
+
+```bash
+kubectl -n <TENANT_NAMESPACE> describe pod -l app=panfs-tenant-network-<NAME> | grep -A5 Events
+```
+
+| Symptom                                             | Cause                                  | Fix                   |
+|:----------------------------------------------------|:---------------------------------------|:----------------------|
+| `ErrImagePull`, `FailedToRetrieveImagePullSecret`   | no pull secret in the tenant namespace | copy it there         |
+| `violates PodSecurity "baseline"` or `"restricted"` | the namespace refuses privileged pods  | label it `privileged` |
+| `NODES` shows `0`                                   | no node has the label of the selector  | label the nodes       |
+
+### Phase `Pending`: a node does not become ready
+
+The `NodeNotReady` event names the node and the reason:
+
+| Message (shortened)                                  | Cause                                     | Fix                                   |
+|:-----------------------------------------------------|:------------------------------------------|:--------------------------------------|
+| `no tenant director answers on vxlan<VNI>`           | no path to a director over the tenant net | check the underlay network, firewall  |
+| `an interface <name> already exists on the node ...` | another tool owns that interface name     | remove it, or use another segment     |
+| `VLAN parent interface "<name>" does not exist ...`  | wrong `spec.vlanParentInterface`          | fix it, or leave it empty             |
+| `no interface of the node has the underlay address`  | the VLAN parent cannot be found           | set `spec.vlanParentInterface`        |
+| `move <interface> to the firewalld zone <zone>`      | firewalld refused the zone                | fix `spec.firewalldZone`, or set `""` |
+| `segment type "none" is not supported`               | the subnet has no VXLAN or VLAN segment   | move the subnet in the realm          |
+
+On a VLAN segment the node pod cannot check the switches: when the VLAN does not reach a node, the interface is
+built, but no director answers.
+
+To look at the node itself:
+
+```bash
+ip -d link show vxlan<VNI>                 # or vlan<ID>: the tenant interface and its settings
+ip addr show vxlan<VNI>                    # the overlay address of the node
+firewall-cmd --get-zone-of-interface=vxlan<VNI>
+ping -I vxlan<VNI> -c 3 <DIRECTOR_ADDRESS> # the mount address that the StorageClass uses
+```
+
+### Phase `Ready`, but mounts fail on some nodes
+
+The condition `CSIDriverReady` is `False`, and a `CSIDriverMissing` warning names the nodes. They have the ready label
+`panfs.vdura.com/tenant-network`, so the pods of tenant volumes are scheduled there, but no PanFS CSI node plugin
+runs on them: the node has no label `node.kubernetes.io/csi-driver.panfs.ready=true`. Their mounts fail.
+The phase stays `Ready`, because the tenant network itself works. `status.nodes` marks each such node.
+
+```bash
+kubectl -n <TENANT_NAMESPACE> get panfsnetwork <NAME> \
+    -o jsonpath='{.status.conditions[?(@.type=="CSIDriverReady")].message}{"\n"}'
+kubectl get nodes -L panfs.vdura.com/tenant-network,node.kubernetes.io/csi-driver.panfs.ready
+```
+
+The usual cause is a node with the tenant label outside `kmm.selector` of the driver chart, so KMM loads no PanFS
+module there and no CSI node pod starts. Add the node to `kmm.selector`, or remove the tenant label from it.
+See [Node labels](Troubleshooting.md#node-labels). If the node is in `kmm.selector`, look at the CSI node pod
+of that node. Once the node plugin runs, the condition turns `True` and a `CSIDriverFound` event follows.
+
+The check reads the label of the node plugin, so a node plugin that was killed without a shutdown can leave the label
+in place: the check then misses that node.
+
+### The nodes become `NotReady` after the tenant network was built
+
+Calico moved the nodes to their tenant addresses, and the network between the nodes fails. Pin Calico to the node
+address, as described in the [requirements](#requirements), and wait until `calico-node` is ready again.
+
+### Phase `Removing` does not end
+
+A node pod cannot confirm that it has cleaned up, usually because its node is powered off or unreachable. Bring the
+node back, or delete its Node object when it is gone for good:
+
+```bash
+kubectl delete node <NODE_NAME>
+```
+
+### A resource waits for its finalizer
+
+The operator removes the finalizer after it has cleaned up. If the operator does not run, start it again. If it is
+gone for good, clean up by hand:
+
+```bash
+kubectl -n <NAMESPACE> delete daemonset panfs-tenant-network-<NAME> --cascade=foreground
+kubectl -n <NAMESPACE> patch panfsnetwork <NAME> --type merge -p '{"metadata":{"finalizers":null}}'
+kubectl delete clusterrolebinding <NAMESPACE>-panfs-tenant-network-<NAME>
+
+kubectl delete storageclass <STORAGE_CLASS_NAME>
+kubectl -n <NAMESPACE> patch panfsstorageclass <STORAGE_CLASS_NAME> --type merge -p '{"metadata":{"finalizers":null}}'
+```
+
+### The ready label stays on a node after the tenant is gone
+
+The operator removes ready labels whose namespace has no `PanfsNetwork` any more, in its next pass. If the operator
+is not installed any more, remove the label by hand:
+
+```bash
+kubectl label node <NODE_NAME> panfs.vdura.com/tenant-network-
+```
+
+The tenant interface and the attachment in the realm stay in that case: remove the interface with
+`ip link delete <INTERFACE>` on the node, and the attachment in the realm.
+
+### More detail in the logs
+
+```bash
+helm upgrade panfs-tenant-operator charts/panfs-tenant-operator --namespace csi-panfs \
+    --reset-then-reuse-values --set logLevel=5
+```
+
+The same value also sets the log level of the node pods of every tenant. The node pods also report on their node
+as annotations; see [Status](#status).

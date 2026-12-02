@@ -15,8 +15,9 @@
 # PanFS Realm API (PanAPI) connection of the tenant
 realm:
   # -- PanAPI address of the PanFS realm: a host name or IP address (HTTPS is used), or a full `https://` or `http://` URL.
+  # Required unless `existingSecret` is set.
   api: ""
-  # -- PanAPI service account token of the tenant
+  # -- PanAPI service account token of the tenant. Required unless `existingSecret` is set.
   token: ""
   # -- Optional PEM certificate of the CA that signed the realm certificate. Leave empty to use the system trust store.
   caCert: ""
@@ -25,13 +26,14 @@ realm:
   # is not checked: a host that poses as the realm can read the token. Prefer `realm.caCert` where it works.
   insecureSkipTLSVerify: false
 
-# -- Name of an existing Secret in the release namespace with the keys `api` and `token`, and optionally `ca_cert`.
+# -- Name of an existing Secret in the release namespace with the keys `api` and `token`,
+# and optionally `ca_cert` and `insecure_skip_tls_verify`.
 # When it is set, the chart creates no Secret and `realm` is not used. Use it to keep the token out of the Helm values.
 existingSecret: ""
 
 # -- Labels that select the nodes of the tenant. Without them, all nodes of the cluster are put on the tenant network.
 nodeSelector: {}
-  # storage-network: acme
+  # panfs.vdura.com/tenant: <TENANT_NAMESPACE>
 
 # -- Only for a realm that places subnets on VLAN segments: the interface of the nodes that carries the VLAN.
 # Leave it empty to use the default of the operator: the interface with the underlay address of the node.
@@ -53,7 +55,7 @@ detachOnRemoval:
 
 # -- Check the namespace before anything is created: it has no other `PanfsNetwork`, and the Secret that
 # `existingSecret` names exists with the keys `api` and `token`. The install stops with a message otherwise.
-# Helm reads these objects with your permissions. Set it to `false` to install first and let the operator
+# Helm reads these objects with the permissions of the user who runs it. Set it to `false` to install first and let the operator
 # report the state in the status of the resource.
 checkNamespace: true
 

@@ -468,14 +468,6 @@ spec: # csi-panfs-node
       imagePullSecrets:
         - name: <IMAGE_PULL_SECRET_NAME>
 
-      # SELinux security context
-      securityContext:
-        seLinuxOptions:
-          level: s0
-          role: system_r
-          type: container_t
-          user: system_u
-
       # Tolerations for scheduling the DaemonSet pods
       # Should match the tolerations of the PanFS consumer workloads
       # Double-check that the tolerations are correct:
@@ -493,7 +485,7 @@ spec: # csi-panfs-node
         # Init container to enable PanFS mount helper
         - name: get-plugin-bin
           image: ghcr.io/panasasinc/panfs-container-storage-interface-oss/panfs-csi-driver:2.0.0
-          imagePullPolicy: IfNotPresent
+          imagePullPolicy: Always
           command: ["cp", "/panfs-csi", "/var/panfs/"]
           volumeMounts:
             - name: csi-plugin-bin
@@ -502,12 +494,12 @@ spec: # csi-panfs-node
       containers:
         # Main PanFS CSI node plugin container
         - name: csi-panfs-plugin
-          image: <PANFS_DFC_KMM_PRIVATE_REGISTRY>/panfs-dfc:<DFC_RELEASE_VERSION> # Update with the desired DFC release version
+          image: <PANFS_DFC_KMM_PRIVATE_REGISTRY>/panfs-dfc:<DFC_RELEASE_VERSION>
           imagePullPolicy: Always
           args:
             - "/var/panfs/panfs-csi"
             - "--endpoint=$(CSI_ENDPOINT)"
-            - "--v=5"
+            - "--v=2"
           env:
             - name: CSI_ENDPOINT
               value: /csi/csi.sock
@@ -532,15 +524,10 @@ spec: # csi-panfs-node
             successThreshold: 1
             failureThreshold: 3
 
-          # Must run in privileged mode
+          # Must run in privileged mode. No SELinux label is set: on containerd a privileged container runs as
+          # spc_t anyway, and on CRI-O an explicit container_t label would block the PanFS mounts.
           securityContext:
             privileged: true
-            # SELinux security context
-            seLinuxOptions:
-              level: s0
-              role: system_r
-              type: container_t
-              user: system_u
 
           volumeMounts:
             - name: csi-plugin-bin
@@ -566,7 +553,7 @@ spec: # csi-panfs-node
           image: registry.k8s.io/sig-storage/csi-node-driver-registrar:v2.18.0
           imagePullPolicy: IfNotPresent
           args:
-            - "--v=5"
+            - "--v=2"
             - "--csi-address=$(ADDRESS)"
             - "--kubelet-registration-path=$(DRIVER_REG_SOCK_PATH)"
             - "--timeout=60s"
@@ -711,7 +698,7 @@ spec: # csi-panfs-controller
           imagePullPolicy: Always
           args:
             - "--endpoint=$(CSI_ENDPOINT)"
-            - "--v=5"
+            - "--v=2"
           env:
             - name: CSI_ENDPOINT
               value: /var/lib/csi/sockets/pluginproxy/csi.sock
@@ -746,7 +733,7 @@ spec: # csi-panfs-controller
           image: registry.k8s.io/sig-storage/csi-provisioner:v5.3.0
           imagePullPolicy: IfNotPresent
           args:
-            - "--v=5"
+            - "--v=2"
             - "--csi-address=$(ADDRESS)"
             - "--http-endpoint=:8080"
             - "--timeout=60s"
@@ -791,7 +778,7 @@ spec: # csi-panfs-controller
           image: registry.k8s.io/sig-storage/csi-attacher:v4.13.0
           imagePullPolicy: IfNotPresent
           args:
-            - "--v=5"
+            - "--v=2"
             - "--csi-address=$(ADDRESS)"
             - "--http-endpoint=:8081"
             - "--timeout=60s"
@@ -838,7 +825,7 @@ spec: # csi-panfs-controller
           image: registry.k8s.io/sig-storage/csi-resizer:v1.14.0
           imagePullPolicy: IfNotPresent
           args:
-            - "--v=5"
+            - "--v=2"
             - "--csi-address=$(ADDRESS)"
             - "--http-endpoint=:8082"
             - "--timeout=60s"
@@ -924,6 +911,7 @@ spec:
   #     --docker-server=<REGISTRY_URL> \
   #     --docker-username=<USERNAME> \
   #     --docker-password=<PASSWORD>
+  # KMM takes one Secret: the first name of imagePullSecrets
   imageRepoSecret:
     name: <IMAGE_PULL_SECRET_NAME>
 
@@ -953,4 +941,4 @@ spec:
         # KMM will create a DaemonSet running the image specified in containerImage
         # with ${KERNEL_FULL_VERSION} replaced with the kernel version.
         - regexp: '^.*.x86_64$'
-          containerImage: <PANFS_DFC_KMM_PRIVATE_REGISTRY>/panfs-kmm:${KERNEL_FULL_VERSION}-<DFC_RELEASE_VERSION> # Update with the desired DFC release version
+          containerImage: <PANFS_DFC_KMM_PRIVATE_REGISTRY>/panfs-kmm:${KERNEL_FULL_VERSION}-<DFC_RELEASE_VERSION>

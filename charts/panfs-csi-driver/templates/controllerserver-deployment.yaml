@@ -37,9 +37,11 @@ spec: # csi-panfs-controller
   # Update strategy for the controller deployment
   strategy:
     type: {{ .Values.controllerServer.strategy.type }}
+    {{- if eq .Values.controllerServer.strategy.type "RollingUpdate" }}
     rollingUpdate:
       maxUnavailable: {{ .Values.controllerServer.strategy.rollingUpdate.maxUnavailable }}
       maxSurge: {{ .Values.controllerServer.strategy.rollingUpdate.maxSurge }}
+    {{- end }}
 
   selector:
     matchLabels:

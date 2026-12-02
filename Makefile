@@ -43,6 +43,7 @@ help:
 	@printf "    %-40s %s\n" "IMAGE_PULL_SECRET_NAME" "Optional Secret that pulls the images from a private registry"
 	@printf "\n  $(BOLD)$(GREEN)[Deploy Settings]$(RESET)\n"
 	@printf "    %-40s %s\n" "USE_HELM" "true deploys with the Helm charts, false with the manifests (default: $(USE_HELM))"
+	@printf "    %-40s %s\n" "KMM_CONFIG" "Kustomize source of the Kernel Module Management Engine (default: $(KMM_CONFIG))"
 	@printf "    %-40s %s\n" "DFC_VERSION" "Version of the DFC kernel module; stub deploys a test module with Helm and without KMM"
 	@printf "    %-40s %s\n" "DFC_REGISTRY" "Registry of the DFC and KMM module images"
 	@printf "    %-40s %s\n" "UNINSTALL_TIMEOUT" "How long an uninstall waits for each part (default: 10m)"
@@ -66,7 +67,7 @@ USE_HELM ?= false
 # The tenant: its namespace, its PanfsNetwork and its Helm release all have this name.
 # Leave it empty for a realm that is reachable without a tenant network.
 TENANT_NAMESPACE ?=
-# Optional label key=value that selects the nodes of the tenant, for example panfs.vdura.com/tenant=acme.
+# Optional label key=value that selects the nodes of the tenant, for example panfs.vdura.com/tenant=<TENANT_NAMESPACE>.
 TENANT_NODE_SELECTOR ?=
 
 STORAGE_CLASS_NAME ?= csi-panfs-storage-class
@@ -79,6 +80,8 @@ endif
 CSI_IMAGE  ?= ghcr.io/panasasinc/panfs-container-storage-interface-oss/panfs-csi-driver:2.0.0
 TEST_IMAGE ?= ghcr.io/panasasinc/panfs-container-storage-interface-oss/panfs-csi-sanity:stable
 TENANT_OPERATOR_IMAGE ?= ghcr.io/panasasinc/panfs-container-storage-interface-oss/panfs-tenant-operator:2.0.0
+# Kernel Module Management release, pinned: its main branch changes without notice
+KMM_CONFIG ?= https://github.com/kubernetes-sigs/kernel-module-management/config/default?ref=v2.7.0
 
 # The deploy and uninstall scripts in scripts/ read their settings from the environment.
 export USE_HELM CSI_IMAGE DFC_VERSION DFC_REGISTRY IMAGE_PULL_SECRET_NAME TENANT_OPERATOR_IMAGE
@@ -206,7 +209,7 @@ deploy-cert-manager: ##> Deploy Certificate Manager
 .PHONY: deploy-kmm-engine
 deploy-kmm-engine: deploy-cert-manager ##> Deploy Kernel Module Management Engine (deploys Certificate Manager first)
 	@printf "$(BOLD)Deploying Kernel Module Management Engine...$(RESET)\n"
-	kubectl apply -k https://github.com/kubernetes-sigs/kernel-module-management/config/default
+	kubectl apply --server-side -k "$(KMM_CONFIG)"
 	kubectl get crd | grep kmm
 	@printf "$(GREEN)Successfully deployed Kernel Module Management Engine$(RESET)\n\n"
 
@@ -291,7 +294,7 @@ uninstall-k8s-prereq: ## Uninstall the cluster prerequisites in the reverse orde
 
 .PHONY: uninstall-kmm
 uninstall-kmm: ##> Uninstall the Kernel Module Management Engine
-	@kubectl delete -k https://github.com/kubernetes-sigs/kernel-module-management/config/default
+	@kubectl delete -k "$(KMM_CONFIG)"
 	@printf "$(GREEN)Successfully uninstalled Kernel Module Management Engine$(RESET)\n\n"
 
 .PHONY: uninstall-cert-manager

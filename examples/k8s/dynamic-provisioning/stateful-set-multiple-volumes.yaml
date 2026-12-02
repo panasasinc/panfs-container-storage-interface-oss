@@ -37,8 +37,7 @@ spec:
       labels:
         app: sample-statefulset
     spec:
-      # Apply nodeSelector to ensure the Pod is scheduled on a node
-      # where the CSI PanFS driver is ready.
+      # Run only on nodes where the PanFS CSI node plugin is ready: it sets this label on its node.
       nodeSelector:
         node.kubernetes.io/csi-driver.panfs.ready: "true"
       containers:

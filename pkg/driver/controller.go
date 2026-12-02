@@ -466,7 +466,7 @@ func (d *Driver) GetCapacity(ctx context.Context, in *csi.GetCapacityRequest) (*
 //
 //	*csi.ControllerGetCapabilitiesResponse - The response containing supported capabilities.
 func (d *Driver) ControllerGetCapabilities(ctx context.Context, in *csi.ControllerGetCapabilitiesRequest) (*csi.ControllerGetCapabilitiesResponse, error) {
-	d.log.V(2).Info("ControllerGetCapabilities called")
+	d.log.V(4).Info("ControllerGetCapabilities called")
 
 	var supportedCapabilities []*csi.ControllerServiceCapability
 	for _, capability := range controllerCapabilities {

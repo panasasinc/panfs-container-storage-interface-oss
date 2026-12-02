@@ -1,18 +1,177 @@
-
 # PanFS CSI Driver Helm Chart
 
 A Helm chart for deploying VDURA PanFS CSI controller, node components, and KMM module
 
 ![Version: 2.0.0](https://img.shields.io/badge/Version-2.0.0-informational?style=flat-square) ![AppVersion: 2.0.0](https://img.shields.io/badge/AppVersion-2.0.0-informational?style=flat-square)
 
+## In short
+
+This chart installs the PanFS CSI driver: the controller that creates volumes through PanAPI, the node plugin that
+mounts them, and the KMM `Module` that loads the PanFS kernel module on the nodes.
+Install it once per cluster, in the namespace `csi-panfs`. [Installation](../../docs/Installation.md) shows
+the full install, from an empty cluster to a pod with a PanFS volume.
+
+## What the chart creates
+
+| Object                                         | Name                       | Purpose                                                        |
+|------------------------------------------------|----------------------------|----------------------------------------------------------------|
+| Deployment                                     | `csi-panfs-controller`     | Creates, expands and deletes volumes through PanAPI            |
+| PodDisruptionBudget                            | `csi-panfs-controller-pdb` | Keeps one controller during node drains                        |
+| DaemonSet                                      | `csi-panfs-node`           | Mounts volumes on each node with the DFC (PanFS kernel client) |
+| CSIDriver                                      | `com.vdura.csi.panfs`      | Registers the driver with Kubernetes                           |
+| Module (KMM), when `kmm.enabled`               | `panfs`                    | Loads the PanFS kernel module, see [KMM](../../docs/KMM.md)    |
+| ServiceAccounts, ClusterRoles, Roles, bindings | `csi-panfs-...`            | Permissions of the controller and the node plugin              |
+
+The chart creates no StorageClass and no Secret with realm credentials. The PanFS Tenant operator makes them,
+see the [Tenant Guide](../../docs/Tenant.md) and the [StorageClass Guide](../../docs/StorageClass.md).
+
 ## Prerequisites
 
-- Kubernetes 1.30.1+
-- Helm 3.8+
-- Access to the container images specified in the `values.yaml` file
-- RBAC enabled in the Kubernetes cluster
+- Kubernetes 1.30.1 or later, Helm 4.
+- cert-manager and KMM in the cluster, when `kmm.enabled` is `true` (the default). See [KMM](../../docs/KMM.md).
+- Access to the registry with the DFC images, and a pull Secret for it in the namespace.
+- The node pods are privileged. If the cluster enforces Pod Security Standards, the namespace must allow
+  privileged pods.
 
-## Components
+## Install
+
+Create the namespace and the pull Secret of the DFC images first,
+as in [Installation 2.1](../../docs/Installation.md#21-create-the-namespace-and-the-pull-secret).
+Then, from the root of the repository:
+
+```bash
+helm upgrade --install csi-panfs charts/panfs-csi-driver \
+  --namespace csi-panfs --wait \
+  --set dfc.version=<DFC_VERSION> \
+  --set dfc.privateRegistry=<DFC_REGISTRY> \
+  --set "imagePullSecrets[0]=<PULL_SECRET_NAME>"
+```
+
+`dfc.version` and `dfc.privateRegistry` have no usable default: set them. To see the manifests before the install,
+run `helm template` with the same options.
+
+### Without KMM
+
+With `kmm.enabled=false`, the chart creates no KMM `Module`, and the cluster needs neither cert-manager nor KMM.
+You then load the PanFS kernel module yourself: it must be loaded on every node that runs a node pod before the
+pod starts. Without it, the node pod still starts, but mounts on that node fail. Check a node with
+`lsmod | grep panfs`.
+
+The node pods then run on the nodes of `nodeServer.selector`, by default the nodes with the label
+`node-role.kubernetes.io/worker`. They still run in the `panfs-dfc` image, so keep the DFC values and the pull Secret.
+
+```bash
+helm upgrade --install csi-panfs charts/panfs-csi-driver \
+  --namespace csi-panfs --wait \
+  --set kmm.enabled=false \
+  --set dfc.version=<DFC_VERSION> \
+  --set dfc.privateRegistry=<DFC_REGISTRY> \
+  --set "imagePullSecrets[0]=<PULL_SECRET_NAME>"
+```
+
+To run the node pods on other nodes, replace the selector in a values file. Set the default key to `null`,
+or Helm keeps it next to yours:
+
+```yaml
+# values-without-kmm.yaml
+kmm:
+  enabled: false
+nodeServer:
+  selector:
+    node-role.kubernetes.io/worker: null
+    <LABEL_KEY>: "<LABEL_VALUE>"
+```
+
+Without Helm, use the manifest
+[`template-csi-panfs-without-kmm.yaml`](../../deploy/k8s/csi-driver/template-csi-panfs-without-kmm.yaml).
+
+## Check
+
+```bash
+kubectl -n csi-panfs get module panfs                 # with KMM
+kubectl -n csi-panfs get pods -l product=com.vdura.csi.panfs -o wide
+kubectl get csidriver com.vdura.csi.panfs
+```
+
+There must be one `csi-panfs-node` pod on every node that mounts PanFS volumes.
+If one is missing, see [Troubleshooting](../../docs/Troubleshooting.md).
+
+## Upgrade
+
+Run the install command again with the new chart and the same values. Upgrade the four charts together:
+they have the same version as the driver.
+
+## Uninstall
+
+Delete the workloads, the StorageClasses and the tenant networks first,
+in the order of [Installation](../../docs/Installation.md#uninstall). Then:
+
+```bash
+helm uninstall csi-panfs --namespace csi-panfs --wait
+kubectl label nodes --all node.kubernetes.io/csi-driver.panfs.ready-
+```
+
+## Values
+
+## Values
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| controllerServer.affinity | object | `{...}` | Affinity rules of the controller pods. The default spreads the pods over different nodes when possible. |
+| controllerServer.attacher.image | string | `"registry.k8s.io/sig-storage/csi-attacher:v4.13.0"` | Image of the csi-attacher sidecar. |
+| controllerServer.attacher.logLevel | int | `2` | Log verbosity (`--v`) of the csi-attacher sidecar. 2 logs each operation; 5 also logs each gRPC call and lease renewal. |
+| controllerServer.attacher.pullPolicy | string | `"IfNotPresent"` | Image pull policy of the csi-attacher sidecar. |
+| controllerServer.attacher.resources | object | `{...}` | Resource requests and limits of the csi-attacher sidecar. |
+| controllerServer.attacher.timeout | string | `"60s"` | Timeout of one csi-attacher call to the driver. |
+| controllerServer.podDisruptionBudget | object | `{"minAvailable":1}` | PodDisruptionBudget of the controller pods. |
+| controllerServer.podDisruptionBudget.minAvailable | int | `1` | Number of controller pods that must stay available during a voluntary disruption. Keep it lower than `replicaCount`, or node drains are blocked. |
+| controllerServer.priorityClassName | string | `"system-cluster-critical"` | Priority class of the controller pods. |
+| controllerServer.provisioner.image | string | `"registry.k8s.io/sig-storage/csi-provisioner:v5.3.0"` | Image of the csi-provisioner sidecar. |
+| controllerServer.provisioner.logLevel | int | `2` | Log verbosity (`--v`) of the csi-provisioner sidecar. 2 logs each operation; 5 also logs each gRPC call and lease renewal. |
+| controllerServer.provisioner.pullPolicy | string | `"IfNotPresent"` | Image pull policy of the csi-provisioner sidecar. |
+| controllerServer.provisioner.resources | object | `{...}` | Resource requests and limits of the csi-provisioner sidecar. |
+| controllerServer.provisioner.retryIntervalStart | string | `"5s"` | First wait time before the csi-provisioner sidecar retries a failed operation. The wait grows after each failure. |
+| controllerServer.provisioner.timeout | string | `"60s"` | Timeout of one csi-provisioner call to the driver. |
+| controllerServer.provisioner.workerThreads | int | `5` | Number of volumes the csi-provisioner sidecar handles in parallel. |
+| controllerServer.replicaCount | int | `3` | Number of controller pods. With more than one, the sidecars use leader election. |
+| controllerServer.resizer.image | string | `"registry.k8s.io/sig-storage/csi-resizer:v1.14.0"` | Image of the csi-resizer sidecar. |
+| controllerServer.resizer.logLevel | int | `2` | Log verbosity (`--v`) of the csi-resizer sidecar. 2 logs each operation; 5 also logs each gRPC call and lease renewal. |
+| controllerServer.resizer.pullPolicy | string | `"IfNotPresent"` | Image pull policy of the csi-resizer sidecar. |
+| controllerServer.resizer.resources | object | `{...}` | Resource requests and limits of the csi-resizer sidecar. |
+| controllerServer.resizer.timeout | string | `"60s"` | Timeout of one csi-resizer call to the driver. |
+| controllerServer.strategy | object | `{...}` | Update strategy of the controller Deployment: `RollingUpdate` or `Recreate`. The chart writes `rollingUpdate` only for `RollingUpdate`. |
+| controllerServer.tolerations | list | `[]` | Tolerations of the controller pods. Empty by default. |
+| csi.image | string | `...` | Image of the PanFS CSI plugin. The controller pods run it; the node pods copy the plugin binary from it and run the binary in the DFC image. |
+| csi.logLevel | int | `2` | Log verbosity (`--v`) of the PanFS CSI plugin, in the controller pods and the node pods. 2 logs each volume operation and its result; 4 also logs the capability and probe calls; 5 also logs each PanAPI request and the mount command, for debugging. |
+| csi.pullPolicy | string | `"Always"` | Image pull policy of the PanFS CSI plugin image, in the controller pods and the node pods. |
+| csi.requiresRepublish | bool | `false` | Set `requiresRepublish` on the CSIDriver object: the kubelet then calls NodePublishVolume periodically for published volumes. |
+| csi.resources | object | `{...}` | Resource requests and limits of the PanFS CSI plugin container, in the controller pods and the node pods. |
+| csi.seLinuxMount | bool | `true` | Set `seLinuxMount` on the CSIDriver object: the kubelet mounts volumes with the SELinux label of the pod. |
+| dfc.privateRegistry | string | `"<PANFS_DFC_KMM_PRIVATE_REGISTRY>"` | Registry that holds the DFC images (`panfs-dfc` and `panfs-kmm`). It must be set. |
+| dfc.pullPolicy | string | `"Always"` | Image pull policy of the `panfs-dfc` image, which runs the node plugin. |
+| dfc.version | string | `"<DFC_RELEASE_VERSION>"` | DFC (PanFS client) release that matches the realm. It is the tag of `panfs-dfc` and the tag suffix of `panfs-kmm`. It must be set: the placeholder default gives an image that cannot be pulled. |
+| imagePullSecrets | list | `[]` | Names of image pull secrets in the release namespace, for the controller and the node pods. The KMM Module takes one Secret: it uses the first name. |
+| kmm.enabled | bool | `true` | Create the KMM Module that loads the PanFS kernel module. When `true`, the node pods run only on nodes with `kmm.nodeReadyLabel`, and `nodeServer.selector` is not used. |
+| kmm.encryptionSupport | bool | `false` | Also load the `libwolfssl` kernel module with the PanFS module. It does not make new volumes encrypted: the driver has no encryption setting. |
+| kmm.kernelMappings | list | `[...]` | DFC images per kernel version. KMM picks the entry whose `regexp` matches the node kernel. |
+| kmm.nodeReadyLabel | object | `{name: kmm.node.kubernetes.io/<release namespace>.panfs.ready, value: ""}` | Node label (`name`, `value`) that KMM sets after it loads the PanFS kernel module. When `kmm.enabled` is `true`, the node pods run only on nodes with this label. |
+| kmm.pullPolicy | string | `"Always"` | Image pull policy of the KMM module image. |
+| kmm.selector | object | `{"node-role.kubernetes.io/worker":""}` | Node selector of the KMM module: the nodes on which KMM loads the PanFS kernel module. |
+| labels | object | `{}` | Extra labels for the CSI driver resources. |
+| nodeServer.driverRegistrar.image | string | `"registry.k8s.io/sig-storage/csi-node-driver-registrar:v2.18.0"` | Image of the node-driver-registrar sidecar. |
+| nodeServer.driverRegistrar.logLevel | int | `2` | Log verbosity (`--v`) of the node-driver-registrar sidecar. 2 logs the registration; 5 also logs each gRPC call. |
+| nodeServer.driverRegistrar.pullPolicy | string | `"IfNotPresent"` | Image pull policy of the node-driver-registrar sidecar. |
+| nodeServer.driverRegistrar.resources | object | `{...}` | Resource requests and limits of the node-driver-registrar sidecar. |
+| nodeServer.driverRegistrar.timeout | string | `"60s"` | Timeout of one node-driver-registrar call to the driver. |
+| nodeServer.priorityClassName | string | `"system-cluster-critical"` | Priority class of the node pods. |
+| nodeServer.selector | object | `{"node-role.kubernetes.io/worker":""}` | Node selector of the node pods. Used only when `kmm.enabled` is `false`; otherwise `kmm.nodeReadyLabel` selects the nodes. |
+| nodeServer.tolerations | list | `[...]` | Tolerations of the node pods. The default tolerates every taint. |
+| nodeServer.updateStrategy | object | `{...}` | Update strategy of the node DaemonSet. |
+| nodeServer.updateStrategy.rollingUpdate.maxUnavailable | string | `"100%"` | Node pods that may be unavailable during an update. |
+| nodeServer.updateStrategy.type | string | `"RollingUpdate"` | Update strategy type of the node DaemonSet: `RollingUpdate` or `OnDelete`. |
+| seLinux | bool | `true` | Mount `/sys/fs/selinux` and `/etc/selinux` of the host into the node plugin container, for nodes with SELinux. Both directories must exist on every node. Set it to `false` on nodes without SELinux. |
+
+## Sidecar images
 
 | Compatible with CSI Version                                                                  | Container Image                                                                                                          | [Min K8s Version](https://kubernetes-csi.github.io/docs/kubernetes-compatibility.html#minimum-version) | [Recommended K8s Version](https://kubernetes-csi.github.io/docs/kubernetes-compatibility.html#recommended-version) |
 |----------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------|
@@ -21,169 +180,4 @@ A Helm chart for deploying VDURA PanFS CSI controller, node components, and KMM 
 | [CSI Spec v1.5.0](https://github.com/container-storage-interface/spec/releases/tag/v1.5.0)   | [registry.k8s.io/sig-storage/csi-attacher:v4.13.0](https://github.com/kubernetes-csi/external-attacher)                  | 1.17                                                                                                   | 1.36                                                                                                               |
 | [CSI Spec v1.5.0](https://github.com/container-storage-interface/spec/releases/tag/v1.5.0)   | [registry.k8s.io/sig-storage/csi-node-driver-registrar:v2.18.0](https://github.com/kubernetes-csi/node-driver-registrar) | 1.13                                                                                                   | 1.23.10                                                                                                            |
 
-> **NOTE**: Version compatibility information is based on the upstream [Kubernetes CSI documentation](https://kubernetes-csi.github.io/docs/kubernetes-compatibility.html).
-
-## Installation
-
-### Clone the Repository
-
-```bash
-git clone <repository-url>
-cd panfs-container-storage-interface-oss
-```
-
-### Helm Commands
-
-Below are example Helm commands to manage the CSI PanFS chart.
-
-#### 1. Template the Chart
-Render the chart templates locally to inspect the generated Kubernetes manifests without applying them:
-
-```bash
-helm template charts/panfs-csi-driver --namespace csi-panfs
-```
-
-This command prints the generated manifests to the terminal for review.
-
-#### 2. Install / Upgrade the Chart
-Install / Upgrade the chart into the `csi-panfs` namespace:
-
-```bash
-helm upgrade --install csi-panfs charts/panfs-csi-driver --namespace csi-panfs --create-namespace
-```
-
-This installs or updates the deployment while preserving the existing release.
-
-#### 3. Install / Upgrade with Custom Values
-To customize the installation, create a `custom-values.yaml` file with your desired configurations and use it during installation or upgrade:
-
-```bash
-helm upgrade --install csi-panfs charts/panfs-csi-driver --namespace csi-panfs --create-namespace -f custom-values.yaml
-```
-
-Or, to override specific values directly via the command line:
-```bash
-helm upgrade --install csi-panfs charts/panfs-csi-driver \
-			--namespace csi-panfs \
-			--set csi.image="$CSI_IMAGE" \
-			--set dfc.version="$DFC_VERSION" \
-			--set dfc.privateRegistry="$DFC_REGISTRY" \
-			--set imagePullSecrets[0]="$IMAGE_PULL_SECRET_NAME" \
-			--wait
-```
-
-This applies your custom configurations during the installation or upgrade process.
-
-#### 4. Check Release Status
-View the status of the deployed release:
-
-```bash
-helm status csi-panfs --namespace csi-panfs
-```
-
-This displays details about the release, including the deployed resources and their status.
-
-#### 5. Uninstall the Chart
-Remove the CSI PanFS deployment from the cluster:
-
-```bash
-helm uninstall csi-panfs --namespace csi-panfs
-```
-
-This deletes all resources associated with the release.
-
-## Configuration
-
-The `values.yaml` file contains configurable parameters.
-
-## Values
-
-| Key | Type | Default | Description |
-|-----|------|---------|-------------|
-| controllerServer.affinity | object | `{...}` | Affinity rules for controller pods |
-| controllerServer.attacher.image | string | `"registry.k8s.io/sig-storage/csi-attacher:v4.13.0"` | CSI attacher image |
-| controllerServer.attacher.logLevel | int | `5` | Log level for attacher |
-| controllerServer.attacher.pullPolicy | string | `"IfNotPresent"` | Image pull policy for attacher |
-| controllerServer.attacher.resources | object | `{...}` | Resource requests and limits for attacher |
-| controllerServer.attacher.timeout | string | `"60s"` | Timeout for attacher operations |
-| controllerServer.hostNetwork | bool | `true` | Enable host networking for controller pods |
-| controllerServer.podDisruptionBudget | object | `{"minAvailable":1}` | PodDisruptionBudget for controller server |
-| controllerServer.podDisruptionBudget.minAvailable | int | `1` | Minimum number of available pods for controller |
-| controllerServer.priorityClassName | string | `"system-cluster-critical"` | Priority class for controller pods |
-| controllerServer.provisioner.image | string | `"registry.k8s.io/sig-storage/csi-provisioner:v5.3.0"` | CSI provisioner image |
-| controllerServer.provisioner.logLevel | int | `5` | Log level for provisioner |
-| controllerServer.provisioner.pullPolicy | string | `"IfNotPresent"` | Image pull policy for provisioner |
-| controllerServer.provisioner.resources | object | `{...}` | Resource requests and limits for provisioner |
-| controllerServer.provisioner.retryIntervalStart | string | `"5s"` | Retry interval start for provisioner |
-| controllerServer.provisioner.timeout | string | `"60s"` | Timeout for provisioner operations |
-| controllerServer.provisioner.workerThreads | int | `5` | Number of worker threads for provisioner |
-| controllerServer.replicaCount | int | `3` | Number of controller replicas |
-| controllerServer.resizer.image | string | `"registry.k8s.io/sig-storage/csi-resizer:v1.14.0"` | CSI resizer image |
-| controllerServer.resizer.logLevel | int | `5` | Log level for resizer |
-| controllerServer.resizer.pullPolicy | string | `"IfNotPresent"` | Image pull policy for resizer |
-| controllerServer.resizer.resources | object | `{...}` | Resource requests and limits for resizer |
-| controllerServer.resizer.timeout | string | `"60s"` | Timeout for resizer operations |
-| controllerServer.strategy | object | `{...}` | Deployment strategy type |
-| controllerServer.tolerations | list | `[...]` | Tolerations for controller pods |
-| csi.fsGroupPolicy | string | `"File"` | Specifies the policy for fsGroup handling |
-| csi.image | string | `...` | Image for the PanFS CSI plugin |
-| csi.logLevel | int | `5` | Log level for the PanFS CSI plugin |
-| csi.pullPolicy | string | `"Always"` | Image pull policy for the PanFS CSI plugin |
-| csi.requiresRepublish | bool | `false` | Indicates if the driver requires NodePublishVolume to be periodically called for already published volumes |
-| csi.resources | object | `{...}` | Resource requests and limits for the PanFS CSI plugin |
-| csi.seLinuxMount | bool | `true` | Enables SELinux mount support for the CSI driver |
-| csi.seLinuxOptions | object | `{"level":"s0","role":"system_r","type":"container_t","user":"system_u"}` | Security options for the PanFS CSI plugin |
-| dfc.privateRegistry | string | `"<PANFS_DFC_KMM_PRIVATE_REGISTRY>"` | Private registry for DFC images |
-| dfc.pullPolicy | string | `"Always"` | Image pull policy for the DFC binary |
-| dfc.version | string | `<DFC_RELEASE_VERSION>` | DFC release version |
-| imagePullSecrets | list | `[]` | List of image pull secrets for private registries |
-| kmm.enabled | bool | `true` | Enable or disable KMM module for PanFS |
-| kmm.encryptionSupport | bool | `false` | Enable encryption support in DFC. Volume encryption is not supported with the PanAPI backend. |
-| kmm.kernelMappings | list | `[...]` | **PanFS DFC images** for different kernel versions |
-| kmm.nodeReadyLabel | object | `{"kmm.node.kubernetes.io/<csi-driver-namespace>.<module-name>.ready": ""}` | Label applied to nodes when the PanFS kernel module is successfully loaded |
-| kmm.pullPolicy | string | `"Always"` | Image pull policy for the KMM module |
-| kmm.selector | object | `{"node-role.kubernetes.io/worker":""}` | Node selector for the KMM module (nodes where the PanFS kernel module should be loaded) |
-| labels | object | `{}` | Labels for the CSI driver workloads |
-| nodeServer.driverRegistrar.image | string | `"registry.k8s.io/sig-storage/csi-node-driver-registrar:v2.18.0"` | CSI node driver registrar image |
-| nodeServer.driverRegistrar.logLevel | int | `5` | Log level for driver registrar |
-| nodeServer.driverRegistrar.pullPolicy | string | `"IfNotPresent"` | Image pull policy for driver registrar |
-| nodeServer.driverRegistrar.resources | object | `{...}` | Resource requests and limits for driver registrar |
-| nodeServer.driverRegistrar.timeout | string | `"60s"` | Timeout for driver registrar operations |
-| nodeServer.priorityClassName | string | `"system-cluster-critical"` | Priority class for node pods |
-| nodeServer.selector | object | `{"node-role.kubernetes.io/worker":""}` | Node selector for node pods |
-| nodeServer.tolerations | list | `[...]` | Tolerations for node pods |
-| nodeServer.updateStrategy.rollingUpdate.maxUnavailable | string | `"100%"` | Maximum number of unavailable node pods during update |
-| nodeServer.updateStrategy.type | string | `"RollingUpdate"` | Update strategy type for the node DaemonSet |
-| seLinux | bool | `true` | Enable SELinux integration for the node driver (mounts /sys/fs/selinux and /etc/selinux into the plugin) |
-
-> **NOTE:** Please refer to the `values.yaml` file for a complete list of configurable parameters.
-
-To customize, create a `custom-values.yaml` file and apply it during install or upgrade:
-
-```bash
-helm upgrade --install csi-panfs charts/panfs-csi-driver --namespace csi-panfs -f custom-values.yaml
-```
-
-## Notes
-
-- Ensure the `csi-panfs` namespace exists or use `--create-namespace` during installation.
-- The PanFS CSI plugin requires privileged access for the node DaemonSet. Verify your cluster's security policies allow this.
-
-## Troubleshooting
-
-- Run sanity tests to verify the installation:
-  ```bash
-  helm test csi-panfs --namespace csi-panfs --logs
-  ```
-- Check pod logs for errors:
-  ```bash
-  kubectl logs -l app=csi-panfs-controller -n csi-panfs
-  kubectl logs -l app=csi-panfs-node -n csi-panfs
-  ```
-- Verify RBAC permissions are correctly applied:
-  ```bash
-  kubectl get clusterrole,clusterrolebinding,role,rolebinding -n csi-panfs
-  ```
-- Ensure the PanFS CSI plugin image is accessible from your cluster.
-
-For further assistance, refer to the [Kubernetes CSI documentation](https://kubernetes-csi.github.io/docs/) or contact the chart maintainers.
+The version data comes from the upstream [Kubernetes CSI documentation](https://kubernetes-csi.github.io/docs/kubernetes-compatibility.html).

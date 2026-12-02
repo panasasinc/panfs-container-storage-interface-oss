@@ -66,7 +66,7 @@ var pluginCapabilities = []*csi.PluginCapability{
 //	*csi.GetPluginInfoResponse - The response containing plugin name and version.
 //	error - Returns an error if the driver name is not configured.
 func (d *Driver) GetPluginInfo(ctx context.Context, in *csi.GetPluginInfoRequest) (*csi.GetPluginInfoResponse, error) {
-	klog.V(2).Info("GetPluginInfo called")
+	klog.V(4).Info("GetPluginInfo called")
 
 	if d.Name == "" {
 		klog.Error(fmt.Errorf("Driver name is not configured"))
@@ -91,7 +91,7 @@ func (d *Driver) GetPluginInfo(ctx context.Context, in *csi.GetPluginInfoRequest
 //	*csi.GetPluginCapabilitiesResponse - The response containing supported plugin capabilities.
 //	error - Always returns nil.
 func (d *Driver) GetPluginCapabilities(ctx context.Context, in *csi.GetPluginCapabilitiesRequest) (*csi.GetPluginCapabilitiesResponse, error) {
-	klog.V(2).Info("GetPluginCapabilities called")
+	klog.V(4).Info("GetPluginCapabilities called")
 
 	return &csi.GetPluginCapabilitiesResponse{
 		Capabilities: pluginCapabilities,
@@ -110,7 +110,7 @@ func (d *Driver) GetPluginCapabilities(ctx context.Context, in *csi.GetPluginCap
 //	*csi.ProbeResponse - The response indicating plugin readiness.
 //	error - Always returns nil.
 func (d *Driver) Probe(ctx context.Context, in *csi.ProbeRequest) (*csi.ProbeResponse, error) {
-	klog.V(2).Info("Probe called")
+	klog.V(4).Info("Probe called")
 
 	return &csi.ProbeResponse{}, nil
 }

@@ -30,6 +30,7 @@ import (
 	rbacv1 "k8s.io/api/rbac/v1"
 	"k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/labels"
@@ -62,6 +63,14 @@ const (
 
 	productLabelValue = "com.vdura.csi.panfs"
 	secretMountPath   = "/etc/panfs-tenant-network/secret"
+
+	// DriverReadyLabelKey is the node label that the PanFS CSI node plugin sets to "true" while it runs on the node.
+	// It is the same in every driver namespace. Without it, PanFS volumes cannot be mounted on the node.
+	DriverReadyLabelKey = "node.kubernetes.io/csi-driver.panfs.ready"
+	// ConditionCSIDriverReady is True while the PanFS CSI node plugin runs on every node with the ready label.
+	ConditionCSIDriverReady = "CSIDriverReady"
+	// maxNamedNodes is the number of nodes an event or a condition names; the rest are counted.
+	maxNamedNodes = 10
 )
 
 // Phases of a PanfsNetwork.
@@ -100,7 +109,7 @@ type NodeStatus struct {
 	State string `json:"state"`
 	// OverlayIP is the address of the node on the tenant network, once known.
 	OverlayIP string `json:"overlayIP,omitempty"`
-	// Message says why the node is not ready.
+	// Message says why the node is not ready, or, on a ready node, that the PanFS CSI node plugin is missing.
 	Message string `json:"message,omitempty"`
 }
 
@@ -128,6 +137,10 @@ type PanfsNetworkStatus struct {
 	Interface string `json:"interface,omitempty"`
 	// Nodes holds the state of every node that the selector matches, by node name.
 	Nodes map[string]NodeStatus `json:"nodes,omitempty"`
+	// Conditions holds the condition CSIDriverReady. It reports the nodes that have the ready label, so pods of
+	// tenant volumes are scheduled there, but no PanFS CSI node plugin to mount the volumes. The phase leaves
+	// them out: it reports the tenant network alone.
+	Conditions []metav1.Condition `json:"conditions,omitempty"`
 }
 
 // NodeOptions are the defaults of the DaemonSets the operator creates.
@@ -266,6 +279,9 @@ func (o *Operator) reconcile(ctx context.Context, item *unstructured.Unstructure
 		}
 		if status.DaemonSet == "" {
 			status.DaemonSet, status.ManagedTopology = last.DaemonSet, last.ManagedTopology
+		}
+		if status.Conditions == nil {
+			status.Conditions = last.Conditions
 		}
 		o.eventOnce(ctx, item, "state", EventTypeError, reasonOf(err), upperFirst(err.Error()))
 	} else {
@@ -417,6 +433,7 @@ func (o *Operator) apply(ctx context.Context, item *unstructured.Unstructured, l
 	if status.Nodes, status.Interface, err = o.nodeStatuses(ctx, selectorText, namespace); err != nil {
 		return status, err
 	}
+	o.checkDriver(ctx, item, &status)
 	switch {
 	case status.DesiredNodes == 0 && len(status.Nodes) > 0:
 		// Nodes match the selector, but the DaemonSet has not counted them yet: it was created a moment ago.
@@ -506,7 +523,7 @@ func (o *Operator) remove(ctx context.Context, item *unstructured.Unstructured, 
 		return fmt.Errorf("remove the finalizer: %w", err)
 	}
 	delete(o.tenants, namespace+"/"+item.GetName())
-	for _, kind := range []string{"state", "secret"} {
+	for _, kind := range []string{"state", "secret", "driver"} {
 		delete(o.reported, string(item.GetUID())+"/"+kind)
 	}
 	log.Info("the pods are gone; the PanfsNetwork was released")
@@ -837,6 +854,9 @@ func (o *Operator) nodeStatuses(ctx context.Context, selector, readyValue string
 		}
 		if node.Labels[ReadyLabelKey] == readyValue {
 			status.State, status.Message = NodeStateReady, ""
+			if node.Labels[DriverReadyLabelKey] != "true" {
+				status.Message = noDriverMessage
+			}
 		} else if status.Message == "" {
 			status.Message = "the pod of the node has not reported yet"
 		}
@@ -850,6 +870,61 @@ func (o *Operator) nodeStatuses(ctx context.Context, selector, readyValue string
 		}
 	}
 	return nodes, iface, nil
+}
+
+// noDriverMessage is the message of a ready node without the PanFS CSI node plugin.
+const noDriverMessage = "no PanFS CSI node plugin runs on the node (no label " + DriverReadyLabelKey +
+	"=true): pods of PanFS volumes are scheduled here, but their volumes cannot be mounted"
+
+// checkDriver sets the condition CSIDriverReady from the nodes in the status, and reports a Warning event when
+// a node with the ready label has no PanFS CSI node plugin. Such a node is outside kmm.selector of the driver
+// chart, or the node plugin does not start there. The status must hold the nodes already.
+func (o *Operator) checkDriver(ctx context.Context, item *unstructured.Unstructured, status *PanfsNetworkStatus) {
+	var missing []string
+	for name, node := range status.Nodes {
+		if node.State == NodeStateReady && node.Message == noDriverMessage {
+			missing = append(missing, name)
+		}
+	}
+	sort.Strings(missing)
+	label := ReadyLabelKey + "=" + item.GetNamespace()
+
+	condition := metav1.Condition{
+		Type: ConditionCSIDriverReady, Status: metav1.ConditionTrue, Reason: ReasonCSIDriverFound,
+		Message:            "the PanFS CSI node plugin runs on every node with the label " + label,
+		ObservedGeneration: item.GetGeneration(),
+	}
+	if len(missing) > 0 {
+		condition.Status, condition.Reason = metav1.ConditionFalse, ReasonCSIDriverMissing
+		verb := "have"
+		if len(missing) == 1 {
+			verb = "has"
+		}
+		condition.Message = fmt.Sprintf("%s %s %s the label %s but no PanFS CSI node plugin (no label %s=true): "+
+			"pods of PanFS volumes are scheduled there, but their volumes cannot be mounted. "+
+			"Add the nodes to kmm.selector of the driver chart, or remove the label %s from them",
+			countNodes(len(missing)), nameNodes(missing), verb, label, DriverReadyLabelKey, TenantLabelKey)
+	}
+	// The conditions of the last status keep their transition time while they do not change.
+	status.Conditions = append([]metav1.Condition(nil), statusOf(item).Conditions...)
+	meta.SetStatusCondition(&status.Conditions, condition)
+
+	key := string(item.GetUID()) + "/driver"
+	switch {
+	case len(missing) > 0:
+		o.eventOnce(ctx, item, "driver", corev1.EventTypeWarning, ReasonCSIDriverMissing, upperFirst(condition.Message))
+	case strings.HasPrefix(o.reported[key], ReasonCSIDriverMissing+"\x00"):
+		// Only after a warning: a tenant network that was always fine has nothing to report.
+		o.eventOnce(ctx, item, "driver", corev1.EventTypeNormal, ReasonCSIDriverFound, upperFirst(condition.Message))
+	}
+}
+
+// nameNodes returns the names of the nodes as text, after "nodes": "(a, b)", or "(a, b and 3 more)" for a long list.
+func nameNodes(names []string) string {
+	if len(names) <= maxNamedNodes {
+		return "(" + strings.Join(names, ", ") + ")"
+	}
+	return fmt.Sprintf("(%s and %d more)", strings.Join(names[:maxNamedNodes], ", "), len(names)-maxNamedNodes)
 }
 
 // cleanNodes removes the ready label that no PanfsNetwork stands behind any more, with the annotations of the

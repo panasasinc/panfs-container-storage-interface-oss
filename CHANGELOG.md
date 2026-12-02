@@ -23,14 +23,14 @@ the [compatibility matrix](README.md#compatibility) lists them, but this reposit
   It no longer sends `pancli` commands over SSH. The realm must provide PanAPI.
 - **Breaking:** the StorageClass Secret has the keys `api` and `token`, and an optional `ca_cert`.
   The keys of the SSH backend are not read, and a Secret without the new keys is refused.
-  Create the Secret and the StorageClass again; see the [upgrade guide](docs/Upgrade.md#migration-from-the-ssh-backend-to-panapi).
+  Create the Secret and the StorageClass again; see [Changes from 1.x (SSH)](docs/Overview.md#changes-from-1x-ssh).
 - **Breaking:** the chart in `charts/panfs-storageclass` (now `panfs-storageclass`, was `csi-panfs-storageclass`) creates
   a `PanfsStorageClass` resource, and the PanFS Tenant operator creates the StorageClass from it. The chart no longer
   creates the StorageClass, the Secret, the `Role` and the `RoleBinding` itself, and its values changed: the `realm.*`,
   `csiPanFSDriver.namespace`, `allowedTopologies`, `setAsDefaultStorageClass` and `volumeReclaimPolicy` values are gone.
   The Secret comes from the `PanfsNetwork` of the namespace (chart `charts/panfs-tenant`) or, with `realmSecretName`,
   from a Secret that you create. A StorageClass of an earlier version keeps working; see
-  [Moving a StorageClass of the old StorageClass chart](charts/panfs-tenant-operator/Readme.md#moving-a-storageclass-of-the-old-storageclass-chart).
+  [Changes from 1.x (SSH)](docs/Overview.md#changes-from-1x-ssh).
 - **Breaking:** the `Makefile` variables `REALM_API`, `REALM_TOKEN`, `REALM_CA_CERT` and `STORAGESET`, and the inputs
   `realm_api`, `realm_token` and `storageset` of the deploy workflow, replace the SSH ones.
   `make deploy-storageclass` creates the realm Secret and a `PanfsStorageClass`, so it needs `make deploy-tenant-operator` first.
@@ -124,7 +124,7 @@ the [compatibility matrix](README.md#compatibility) lists them, but this reposit
   The optional volume attribute `panfs.csi.vdura.com/rmlist` sets its mount address.
 - The optional Secret key `insecure_skip_tls_verify` (chart value `realm.insecureSkipTLSVerify`, `Makefile` variable
   `REALM_INSECURE_SKIP_TLS_VERIFY`) turns the verification of the realm certificate off, for test realms.
-- The token permissions and the network requirements are documented in the [README](README.md#panfs-realm-requirements).
+- The token permissions and the network requirements are documented in [Installation](docs/Installation.md#panfs-realm-requirements).
 
 ### Removed
 

@@ -39,10 +39,9 @@ spec:
   #     --docker-server=<REGISTRY_URL> \
   #     --docker-username=<USERNAME> \
   #     --docker-password=<PASSWORD>
+  # KMM takes one Secret: the first name of imagePullSecrets
   imageRepoSecret:
-    {{- range .Values.imagePullSecrets }}
-    name: {{ . }}
-    {{- end }}
+    name: {{ index .Values.imagePullSecrets 0 }}
   {{- else }}
 
   # If your cluster does not inherit image pull credentials from the default ServiceAccount,

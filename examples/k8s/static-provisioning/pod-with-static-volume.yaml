@@ -25,8 +25,7 @@ kind: Pod
 metadata:
   name: app
 spec:
-  # Apply nodeSelector to ensure the Pod is scheduled on a node
-  # where the CSI PanFS driver is ready.
+  # Run only on nodes where the PanFS CSI node plugin is ready: it sets this label on its node.
   nodeSelector:
     node.kubernetes.io/csi-driver.panfs.ready: "true"
   containers:
@@ -84,15 +83,11 @@ spec:
   csi:
     driver: com.vdura.csi.panfs
     volumeHandle: "/static-volume"
-    nodeStageSecretRef:
-      name: csi-panfs-storage-class
-      namespace: csi-panfs-realm
+    # The Secret with the realm connection: in docs/Installation.md, the tenant chart creates <TENANT>-tenant
+    # in the namespace <TENANT>.
     nodePublishSecretRef:
-      name: csi-panfs-storage-class
-      namespace: csi-panfs-realm
+      name: <TENANT_NAMESPACE>-tenant
+      namespace: <TENANT_NAMESPACE>
     controllerExpandSecretRef:
-      name: csi-panfs-storage-class
-      namespace: csi-panfs-realm
-    volumeAttributes:
-      customAttr: "staticValue"
-      mountFlag: "ro"
+      name: <TENANT_NAMESPACE>-tenant
+      namespace: <TENANT_NAMESPACE>

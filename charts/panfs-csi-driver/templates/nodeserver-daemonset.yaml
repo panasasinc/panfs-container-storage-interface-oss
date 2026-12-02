@@ -76,16 +76,6 @@ spec: # csi-panfs-node
       imagePullSecrets:
         # - name: <IMAGE_PULL_SECRET_NAME>
       {{- end }}
-      {{- if .Values.seLinux }}
-
-      # SELinux security context
-      securityContext:
-        {{- if .Values.csi.seLinuxOptions }}
-        seLinuxOptions:
-          {{- toYaml .Values.csi.seLinuxOptions | nindent 10 }}
-        {{- end }}
-      {{- end }}
-
       {{- if .Values.nodeServer.tolerations}}
 
       # Tolerations for scheduling the DaemonSet pods
@@ -116,7 +106,7 @@ spec: # csi-panfs-node
         # Init container to enable PanFS mount helper
         - name: get-plugin-bin
           image: {{ .Values.csi.image | replace "{{ .Chart.AppVersion }}" .Chart.AppVersion }}
-          imagePullPolicy: IfNotPresent
+          imagePullPolicy: {{ .Values.csi.pullPolicy }}
           command: ["cp", "/panfs-csi", "/var/panfs/"]
           volumeMounts:
             - name: csi-plugin-bin
@@ -126,11 +116,11 @@ spec: # csi-panfs-node
         # Main PanFS CSI node plugin container
         - name: csi-panfs-plugin
           image: {{ .Values.dfc.privateRegistry }}/panfs-dfc:{{ .Values.dfc.version }}
-          imagePullPolicy: {{ .Values.csi.pullPolicy }}
+          imagePullPolicy: {{ .Values.dfc.pullPolicy }}
           args:
             - "/var/panfs/panfs-csi"
             - "--endpoint=$(CSI_ENDPOINT)"
-            - "--v=5"
+            - "--v={{ .Values.csi.logLevel }}"
           env:
             - name: CSI_ENDPOINT
               value: /csi/csi.sock
@@ -153,16 +143,10 @@ spec: # csi-panfs-node
             successThreshold: 1
             failureThreshold: 3
 
-          # Must run in privileged mode
+          # Must run in privileged mode. No SELinux label is set: on containerd a privileged container runs as
+          # spc_t anyway, and on CRI-O an explicit container_t label would block the PanFS mounts.
           securityContext:
             privileged: true
-            {{- if .Values.seLinux }}
-            {{- if .Values.csi.seLinuxOptions }}
-            # SELinux security context
-            seLinuxOptions:
-              {{- toYaml .Values.csi.seLinuxOptions | nindent 14 }}
-            {{- end }}
-            {{- end }}
 
           volumeMounts:
             - name: csi-plugin-bin

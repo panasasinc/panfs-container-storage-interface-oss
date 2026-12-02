@@ -12,26 +12,25 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# Controller server configuration
+# Controller server: the Deployment that creates and deletes volumes
 controllerServer:
-  # -- Number of controller replicas
+  # -- Number of controller pods. With more than one, the sidecars use leader election.
   replicaCount: 3
-  # -- Enable host networking for controller pods
-  hostNetwork: true
-  # -- Deployment strategy type
+  # -- Update strategy of the controller Deployment: `RollingUpdate` or `Recreate`.
+  # The chart writes `rollingUpdate` only for `RollingUpdate`.
   # @default -- `{...}`
   strategy:
     type: RollingUpdate
     rollingUpdate:
-      # Maximum number of unavailable pods during update
+      # Pods that may be unavailable during an update
       maxUnavailable: 1
-      # Maximum number of extra pods during update
+      # Extra pods that may run during an update
       maxSurge: 1
 
-  # -- Priority class for controller pods
+  # -- Priority class of the controller pods.
   priorityClassName: system-cluster-critical
 
-  # -- Affinity rules for controller pods
+  # -- Affinity rules of the controller pods. The default spreads the pods over different nodes when possible.
   # @default -- `{...}`
   affinity:
     podAntiAffinity:
@@ -46,27 +45,28 @@ controllerServer:
                     - csi-panfs-controller
             topologyKey: "kubernetes.io/hostname"
 
-  # -- PodDisruptionBudget for controller server
+  # -- PodDisruptionBudget of the controller pods.
   podDisruptionBudget:
-    # -- Minimum number of available pods for controller
+    # -- Number of controller pods that must stay available during a voluntary disruption.
+    # Keep it lower than `replicaCount`, or node drains are blocked.
     minAvailable: 1
 
-  # CSI provisioner configuration
+  # Sidecar csi-provisioner: creates volumes
   provisioner:
-    # -- CSI provisioner image
+    # -- Image of the csi-provisioner sidecar.
     image: registry.k8s.io/sig-storage/csi-provisioner:v5.3.0
-    # -- Image pull policy for provisioner
+    # -- Image pull policy of the csi-provisioner sidecar.
     pullPolicy: IfNotPresent
-    # -- Log level for provisioner
-    logLevel: 5
-    # -- Timeout for provisioner operations
+    # -- Log verbosity (`--v`) of the csi-provisioner sidecar. 2 logs each operation; 5 also logs each gRPC call and lease renewal.
+    logLevel: 2
+    # -- Timeout of one csi-provisioner call to the driver.
     timeout: 60s
-    # -- Number of worker threads for provisioner
+    # -- Number of volumes the csi-provisioner sidecar handles in parallel.
     workerThreads: 5
-    # -- Retry interval start for provisioner
+    # -- First wait time before the csi-provisioner sidecar retries a failed operation. The wait grows after each failure.
     retryIntervalStart: 5s
 
-    # -- Resource requests and limits for provisioner
+    # -- Resource requests and limits of the csi-provisioner sidecar.
     # @default -- `{...}`
     resources:
       requests:
@@ -76,17 +76,17 @@ controllerServer:
         cpu: 300m
         memory: 300Mi
 
-  # CSI attacher configuration
+  # Sidecar csi-attacher: handles attach and detach
   attacher:
-    # -- CSI attacher image
+    # -- Image of the csi-attacher sidecar.
     image: registry.k8s.io/sig-storage/csi-attacher:v4.13.0
-    # -- Image pull policy for attacher
+    # -- Image pull policy of the csi-attacher sidecar.
     pullPolicy: IfNotPresent
-    # -- Log level for attacher
-    logLevel: 5
-    # -- Timeout for attacher operations
+    # -- Log verbosity (`--v`) of the csi-attacher sidecar. 2 logs each operation; 5 also logs each gRPC call and lease renewal.
+    logLevel: 2
+    # -- Timeout of one csi-attacher call to the driver.
     timeout: 60s
-    # -- Resource requests and limits for attacher
+    # -- Resource requests and limits of the csi-attacher sidecar.
     # @default -- `{...}`
     resources:
       requests:
@@ -96,17 +96,17 @@ controllerServer:
         cpu: 200m
         memory: 200Mi
 
-  # CSI resizer configuration
+  # Sidecar csi-resizer: expands volumes
   resizer:
-    # -- CSI resizer image
+    # -- Image of the csi-resizer sidecar.
     image: registry.k8s.io/sig-storage/csi-resizer:v1.14.0
-    # -- Image pull policy for resizer
+    # -- Image pull policy of the csi-resizer sidecar.
     pullPolicy: IfNotPresent
-    # -- Log level for resizer
-    logLevel: 5
-    # -- Timeout for resizer operations
+    # -- Log verbosity (`--v`) of the csi-resizer sidecar. 2 logs each operation; 5 also logs each gRPC call and lease renewal.
+    logLevel: 2
+    # -- Timeout of one csi-resizer call to the driver.
     timeout: 60s
-    # -- Resource requests and limits for resizer
+    # -- Resource requests and limits of the csi-resizer sidecar.
     # @default -- `{...}`
     resources:
       requests:
@@ -116,34 +116,29 @@ controllerServer:
         cpu: 200m
         memory: 200Mi
 
-  # -- Tolerations for controller pods
-  # @default -- `[...]`
+  # -- Tolerations of the controller pods. Empty by default.
   tolerations: []
-  # Allow scheduling on control-plane nodes
+  # Example: allow the controller pods on control-plane nodes
   # - key: "node-role.kubernetes.io/control-plane"
   #   operator: "Exists"
   #   effect: "NoSchedule"
 
-  # Allow scheduling only if CriticalAddonsOnly toleration is present
-  # - key: "CriticalAddonsOnly"
-  #   operator: "Exists"
-
-# Node server configuration
+# Node server: the DaemonSet that mounts volumes on every worker node
 nodeServer:
-  # -- Priority class for node pods
+  # -- Priority class of the node pods.
   priorityClassName: system-cluster-critical
 
-  # CSI node driver registrar configuration
+  # Sidecar node-driver-registrar: registers the driver with the kubelet
   driverRegistrar:
-    # -- CSI node driver registrar image
+    # -- Image of the node-driver-registrar sidecar.
     image: registry.k8s.io/sig-storage/csi-node-driver-registrar:v2.18.0
-    # -- Image pull policy for driver registrar
+    # -- Image pull policy of the node-driver-registrar sidecar.
     pullPolicy: IfNotPresent
-    # -- Log level for driver registrar
-    logLevel: 5
-    # -- Timeout for driver registrar operations
+    # -- Log verbosity (`--v`) of the node-driver-registrar sidecar. 2 logs the registration; 5 also logs each gRPC call.
+    logLevel: 2
+    # -- Timeout of one node-driver-registrar call to the driver.
     timeout: 60s
-    # -- Resource requests and limits for driver registrar
+    # -- Resource requests and limits of the node-driver-registrar sidecar.
     # @default -- `{...}`
     resources:
       requests:
@@ -153,88 +148,92 @@ nodeServer:
         cpu: 100m
         memory: 100Mi
 
-  # -- Node selector for node pods
+  # -- Node selector of the node pods. Used only when `kmm.enabled` is `false`; otherwise `kmm.nodeReadyLabel` selects the nodes.
   selector:
     node-role.kubernetes.io/worker: ""
 
-  # -- Tolerations for node pods
+  # -- Tolerations of the node pods. The default tolerates every taint.
   # @default -- `[...]`
   tolerations:
   - operator: "Exists"
 
+  # -- Update strategy of the node DaemonSet.
+  # @default -- `{...}`
   updateStrategy:
-    # -- Update strategy type for the node DaemonSet
+    # -- Update strategy type of the node DaemonSet: `RollingUpdate` or `OnDelete`.
     type: RollingUpdate
     rollingUpdate:
-      # -- Maximum number of unavailable node pods during update
+      # -- Node pods that may be unavailable during an update.
       maxUnavailable: 100%
 
-# -- Enable SELinux integration for the node driver (mounts /sys/fs/selinux and /etc/selinux into the plugin)
+# -- Mount `/sys/fs/selinux` and `/etc/selinux` of the host into the node plugin container, for nodes with SELinux.
+# Both directories must exist on every node. Set it to `false` on nodes without SELinux.
 seLinux: true
 
 dfc:
-  # -- DFC release version
-  # @default -- `<DFC_RELEASE_VERSION>`
-  version: "<DFC_RELEASE_VERSION> # Update with the desired DFC release version"
+  # -- DFC (PanFS client) release that matches the realm. It is the tag of `panfs-dfc` and the tag suffix of `panfs-kmm`.
+  # It must be set: the placeholder default gives an image that cannot be pulled.
+  # @default -- `"<DFC_RELEASE_VERSION>"`
+  version: "<DFC_RELEASE_VERSION>"
 
-  # -- Private registry for DFC images
+  # -- Registry that holds the DFC images (`panfs-dfc` and `panfs-kmm`). It must be set.
   privateRegistry: "<PANFS_DFC_KMM_PRIVATE_REGISTRY>"
 
-  # -- Image pull policy for the DFC binary
+  # -- Image pull policy of the `panfs-dfc` image, which runs the node plugin.
   pullPolicy: Always
 
 kmm:
-  # -- Enable or disable KMM module for PanFS
+  # -- Create the KMM Module that loads the PanFS kernel module. When `true`, the node pods run only on nodes
+  # with `kmm.nodeReadyLabel`, and `nodeServer.selector` is not used.
   enabled: true
 
-  # -- Image pull policy for the KMM module
+  # -- Image pull policy of the KMM module image.
   pullPolicy: Always
 
-  # -- Label applied to nodes when the PanFS kernel module is successfully loaded
-  # @default -- `{"kmm.node.kubernetes.io/<csi-driver-namespace>.<module-name>.ready": ""}`
+  # -- Node label (`name`, `value`) that KMM sets after it loads the PanFS kernel module.
+  # When `kmm.enabled` is `true`, the node pods run only on nodes with this label.
+  # @default -- `{name: kmm.node.kubernetes.io/<release namespace>.panfs.ready, value: ""}`
   nodeReadyLabel:
     # Naming convention: kmm.node.kubernetes.io/<csi-driver-namespace>.<module-name>.ready
     name: kmm.node.kubernetes.io/{{ .Release.Namespace }}.panfs.ready
     value: ""
 
-  # -- Node selector for the KMM module (nodes where the PanFS kernel module should be loaded)
+  # -- Node selector of the KMM module: the nodes on which KMM loads the PanFS kernel module.
   selector:
     node-role.kubernetes.io/worker: ""
 
-  # -- Enable encryption support in DFC. Volume encryption is not supported with the PanAPI backend.
+  # -- Also load the `libwolfssl` kernel module with the PanFS module.
+  # It does not make new volumes encrypted: the driver has no encryption setting.
   encryptionSupport: false
 
-  # -- **PanFS DFC images** for different kernel versions
+  # -- DFC images per kernel version. KMM picks the entry whose `regexp` matches the node kernel.
   # @default -- `[...]`
   kernelMappings:
     - regexp: '^.*.x86_64$'
       containerImage: "{{ .Values.dfc.privateRegistry }}/panfs-kmm:${KERNEL_FULL_VERSION}-{{ .Values.dfc.version }}"
 
-# labels -- Labels for the CSI driver workloads
+# -- Extra labels for the CSI driver resources.
 labels: {}
 
-# -- List of image pull secrets for private registries
+# -- Names of image pull secrets in the release namespace, for the controller and the node pods.
+# The KMM Module takes one Secret: it uses the first name.
 imagePullSecrets: []
 
 csi:
-  # -- Image for the PanFS CSI plugin
+  # -- Image of the PanFS CSI plugin. The controller pods run it;
+  # the node pods copy the plugin binary from it and run the binary in the DFC image.
   # @default -- `...`
   image: ghcr.io/panasasinc/panfs-container-storage-interface-oss/panfs-csi-driver:{{ .Chart.AppVersion }}
   
-  # -- Image pull policy for the PanFS CSI plugin
+  # -- Image pull policy of the PanFS CSI plugin image, in the controller pods and the node pods.
   pullPolicy: Always
   
-  # -- Log level for the PanFS CSI plugin
-  logLevel: 5
+  # -- Log verbosity (`--v`) of the PanFS CSI plugin, in the controller pods and the node pods.
+  # 2 logs each volume operation and its result; 4 also logs the capability and probe calls;
+  # 5 also logs each PanAPI request and the mount command, for debugging.
+  logLevel: 2
 
-  # -- Security options for the PanFS CSI plugin
-  seLinuxOptions:
-    user: system_u
-    role: system_r
-    type: container_t
-    level: s0
-
-  # -- Resource requests and limits for the PanFS CSI plugin
+  # -- Resource requests and limits of the PanFS CSI plugin container, in the controller pods and the node pods.
   # @default -- `{...}`
   resources:
     requests:
@@ -244,11 +243,9 @@ csi:
       cpu: 300m
       memory: 600Mi
 
-  # -- Indicates if the driver requires NodePublishVolume to be periodically called for already published volumes
+  # -- Set `requiresRepublish` on the CSIDriver object: the kubelet then calls NodePublishVolume periodically for published volumes.
   requiresRepublish: false
 
-  # -- Enables SELinux mount support for the CSI driver
+  # -- Set `seLinuxMount` on the CSIDriver object: the kubelet mounts volumes with the SELinux label of the pod.
   seLinuxMount: true
 
-  # -- Specifies the policy for fsGroup handling
-  fsGroupPolicy: File
