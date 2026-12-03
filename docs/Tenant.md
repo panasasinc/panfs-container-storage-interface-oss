@@ -165,7 +165,7 @@ flowchart LR
   there. Besides the host network and the `hostPath` volume `/run/dbus`, the node pods add the capabilities
   `NET_ADMIN` and `NET_RAW` and run with the SELinux type `spc_t`. Of the default SCCs, only `privileged` allows all
   of this. [OpenShift: allow the node pods](#openshift-allow-the-node-pods) defines a custom SCC that allows
-  exactly this, and grants it to the node pods of each tenant. OpenShift is not tested yet.
+  exactly this, and grants it to the node pods of each tenant.
 - **The underlay network carries the tenant network.** The operator builds the tenant interface, sets its MTU and
   moves it to a firewalld zone, but it cannot configure the network outside the node:
   - **MTU.** On a VXLAN segment, every packet on the tenant interface gets 50 more bytes of VXLAN, UDP and IP
