@@ -223,12 +223,18 @@ func certificateHint(err error) string {
 }
 
 // do sends one authenticated request and decodes a JSON response into out when out is not nil.
+// The CSI driver passes the error text to Kubernetes, so the token is removed from it: a server or a
+// proxy may echo the request headers in its response body.
 func (c *Client) do(ctx context.Context, secrets map[string]string, method, path string, in, out any) error {
 	ep, err := endpointFromSecrets(secrets)
 	if err != nil {
 		return err
 	}
+	return redactToken(c.send(ctx, ep, method, path, in, out), ep.token)
+}
 
+// send does the work of do for a resolved endpoint.
+func (c *Client) send(ctx context.Context, ep endpoint, method, path string, in, out any) error {
 	hc, err := c.httpClient(ep.tls)
 	if err != nil {
 		return err

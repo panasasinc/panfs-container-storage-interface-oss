@@ -111,7 +111,7 @@ func (d *Driver) CreateVolume(ctx context.Context, in *csi.CreateVolumeRequest) 
 	}
 	if !errors.Is(err, panapi.ErrorNotFound) {
 		llog.Error(err, "failed to look up volume by name", "volume_name", volumeName)
-		return nil, status.Error(grpcCode(err), UnexpectedErrorInternalStr)
+		return nil, panapiStatus(err, "look up volume %q", volumeName)
 	}
 
 	// The requested size is the soft quota. Without an explicit limit it is the hard quota too,
@@ -133,17 +133,16 @@ func (d *Driver) CreateVolume(ctx context.Context, in *csi.CreateVolumeRequest) 
 		// other reasons, so the volume must be found by name before it counts as existing.
 		existing, lookupErr := d.panfs.GetVolumeByName(ctx, volumeName, secrets)
 		if lookupErr != nil {
-			llog.Error(err, "create reported a conflict, but no volume with this name exists", "volume_name", volumeName)
-			return nil, status.Error(codes.Internal, UnexpectedErrorInternalStr)
+			llog.Error(lookupErr, "create reported a conflict, but no volume with this name exists",
+				"volume_name", volumeName, "create_error", err)
+			return nil, status.Errorf(codes.Internal,
+				"create volume %q: PanAPI reported a conflict, but the volume was not found: %v", volumeName, lookupErr)
 		}
 		return d.existingVolumeResponse(ctx, llog, in, existing)
 	}
 	if err != nil {
 		llog.Error(err, "failed to create volume", "volume_name", volumeName)
-		if errors.Is(err, panapi.ErrorInvalidArgument) {
-			return nil, status.Error(codes.InvalidArgument, err.Error())
-		}
-		return nil, status.Error(grpcCode(err), UnexpectedErrorInternalStr)
+		return nil, panapiStatus(err, "create volume %q", volumeName)
 	}
 
 	llog.Info("volume created", "volume_name", volumeName, "volume_id", vol.CSIID(), "capacity", vol.SoftQuota())
@@ -211,6 +210,13 @@ func volumeTopology(requirement *csi.TopologyRequirement) []*csi.Topology {
 	return topologies
 }
 
+// panapiStatus returns the gRPC status for a failed PanAPI call. The message names the step and carries
+// the PanAPI error text, so the cause reaches the events of the PersistentVolumeClaim. The PanAPI client
+// keeps the token out of that text.
+func panapiStatus(err error, stepFormat string, args ...any) error {
+	return status.Errorf(grpcCode(err), "%s: %v", fmt.Sprintf(stepFormat, args...), err)
+}
+
 // grpcCode maps a PanAPI client error to the gRPC code the CSI call returns.
 func grpcCode(err error) codes.Code {
 	switch {
@@ -262,7 +268,7 @@ func (d *Driver) DeleteVolume(ctx context.Context, in *csi.DeleteVolumeRequest) 
 	err := d.panfs.DeleteVolume(ctx, volumeID, secrets)
 	if err != nil && !errors.Is(err, panapi.ErrorNotFound) {
 		llog.Error(err, "failed to delete volume", "volume_id", volumeID)
-		return nil, status.Error(grpcCode(err), UnexpectedErrorInternalStr)
+		return nil, panapiStatus(err, "delete volume %s", volumeID)
 	}
 	llog.Info("volume deleted", "volume_id", volumeID)
 	return &csi.DeleteVolumeResponse{}, nil
@@ -388,7 +394,7 @@ func (d *Driver) ValidateVolumeCapabilities(ctx context.Context, in *csi.Validat
 			return nil, status.Error(codes.NotFound, VolumeNotFoundErrorStr)
 		}
 		llog.Error(err, "failed to get volume", "volume_id", volumeID)
-		return nil, status.Error(grpcCode(err), UnexpectedErrorInternalStr)
+		return nil, panapiStatus(err, "get volume %s", volumeID)
 	}
 
 	return &csi.ValidateVolumeCapabilitiesResponse{
@@ -542,7 +548,7 @@ func (d *Driver) ControllerExpandVolume(ctx context.Context, in *csi.ControllerE
 			return nil, status.Error(codes.NotFound, VolumeNotFoundErrorStr)
 		}
 		llog.Error(err, "failed to expand volume capacity", "volume_id", volumeID)
-		return nil, status.Error(grpcCode(err), UnexpectedErrorInternalStr)
+		return nil, panapiStatus(err, "expand volume %s", volumeID)
 	}
 
 	requiredBytes := capacityRange.GetRequiredBytes()
