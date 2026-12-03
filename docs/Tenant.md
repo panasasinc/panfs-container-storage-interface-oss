@@ -161,6 +161,29 @@ flowchart LR
   kubectl label namespace <TENANT_NAMESPACE> pod-security.kubernetes.io/enforce=privileged
   ```
 
+- **On OpenShift, the node pods need a Security Context Constraint (SCC).** The Pod Security label is not enough
+  there. Besides the host network and the `hostPath` volume `/run/dbus`, the node pods add the capabilities
+  `NET_ADMIN` and `NET_RAW` and run with the SELinux type `spc_t`. Of the default SCCs, only `privileged` allows all
+  of this. Grant it, or a custom SCC that allows exactly this, to the ServiceAccount of the node pods. That
+  ServiceAccount has the name of their DaemonSet, which `status.daemonSet` of the `PanfsNetwork` shows:
+
+  ```bash
+  oc adm policy add-scc-to-user privileged -z panfs-tenant-network-<PANFSNETWORK_NAME> -n <TENANT_NAMESPACE>
+  ```
+
+  OpenShift is not tested yet.
+- **The underlay network carries the tenant network.** The operator builds the tenant interface, sets its MTU and
+  moves it to a firewalld zone, but it cannot configure the network outside the node:
+  - **MTU.** On a VXLAN segment, every packet on the tenant interface gets 50 more bytes of VXLAN, UDP and IP
+    headers. The underlay between the nodes and the realm nodes must carry the MTU of the tenant subnet plus
+    50 bytes; otherwise large packets are lost while a ping still works.
+  - **Firewalls.** On a VXLAN segment, UDP on the tunnel port of the realm (4789 is the standard VXLAN port)
+    must pass in both directions between the nodes and the realm nodes.
+    The nodes and the operator pod also need PanAPI over HTTPS.
+    The operator handles firewalld on the node only; cloud security groups, `nftables` or `iptables` rules and
+    switch ACLs are yours.
+  - **VLAN fabric.** On a VLAN segment, the switch ports of the nodes must carry the VLAN of the tenant, tagged, on
+    the parent interface (see [Segment types](#segment-types)).
 - **The image pull secret**, for an image in a private registry, exists in the operator namespace *and* in every
   tenant namespace, with the name given in `imagePullSecrets`. The node pods use the operator image.
 - **One namespace, one `PanfsNetwork`; one tenant, one `PanfsNetwork`; one node, one tenant.** The operator refuses
