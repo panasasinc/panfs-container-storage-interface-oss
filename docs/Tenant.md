@@ -161,6 +161,23 @@ flowchart LR
   kubectl label namespace <TENANT_NAMESPACE> pod-security.kubernetes.io/enforce=privileged
   ```
 
+- **On OpenShift, the node pods need a Security Context Constraint (SCC).** The Pod Security label is not enough
+  there. Besides the host network and the `hostPath` volume `/run/dbus`, the node pods add the capabilities
+  `NET_ADMIN` and `NET_RAW` and run with the SELinux type `spc_t`. Of the default SCCs, only `privileged` allows all
+  of this. [OpenShift: allow the node pods](#openshift-allow-the-node-pods) defines a custom SCC that allows
+  exactly this, and grants it to the node pods of each tenant.
+- **The underlay network carries the tenant network.** The operator builds the tenant interface, sets its MTU and
+  moves it to a firewalld zone, but it cannot configure the network outside the node:
+  - **MTU.** On a VXLAN segment, every packet on the tenant interface gets 50 more bytes of VXLAN, UDP and IP
+    headers. The underlay between the nodes and the realm nodes must carry the MTU of the tenant subnet plus
+    50 bytes; otherwise large packets are lost while a ping still works.
+  - **Firewalls.** On a VXLAN segment, UDP on the tunnel port of the realm (4789 is the standard VXLAN port)
+    must pass in both directions between the nodes and the realm nodes.
+    The nodes and the operator pod also need PanAPI over HTTPS.
+    The operator handles firewalld on the node only; cloud security groups, `nftables` or `iptables` rules and
+    switch ACLs are yours.
+  - **VLAN fabric.** On a VLAN segment, the switch ports of the nodes must carry the VLAN of the tenant, tagged, on
+    the parent interface (see [Segment types](#segment-types)).
 - **The image pull secret**, for an image in a private registry, exists in the operator namespace *and* in every
   tenant namespace, with the name given in `imagePullSecrets`. The node pods use the operator image.
 - **One namespace, one `PanfsNetwork`; one tenant, one `PanfsNetwork`; one node, one tenant.** The operator refuses
@@ -174,6 +191,82 @@ flowchart LR
   ```
 
   Other network plugins that pick the node address by themselves need the same care.
+
+### OpenShift: allow the node pods
+
+The charts do not create OpenShift objects. Create the SCC and its ClusterRole once per cluster, before the first
+tenant. The SCC allows what the node pods use and nothing more: the host network, `hostPath` volumes, the
+capabilities `NET_ADMIN` and `NET_RAW`, and the SELinux type `spc_t`. It allows no privileged container.
+
+```bash
+kubectl apply -f - <<'EOF'
+apiVersion: security.openshift.io/v1
+kind: SecurityContextConstraints
+metadata:
+  name: panfs-tenant-network
+allowHostNetwork: true
+allowHostDirVolumePlugin: true
+allowHostPorts: false
+allowHostPID: false
+allowHostIPC: false
+allowPrivilegedContainer: false
+allowPrivilegeEscalation: false
+allowedCapabilities: [NET_ADMIN, NET_RAW]
+defaultAddCapabilities: []
+requiredDropCapabilities: []
+readOnlyRootFilesystem: false
+runAsUser:
+  type: RunAsAny
+seLinuxContext:
+  type: RunAsAny
+fsGroup:
+  type: RunAsAny
+supplementalGroups:
+  type: RunAsAny
+volumes: [hostPath, secret, projected]
+users: []
+groups: []
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: panfs-tenant-network-scc
+rules:
+  - apiGroups: [security.openshift.io]
+    resources: [securitycontextconstraints]
+    resourceNames: [panfs-tenant-network]
+    verbs: [use]
+EOF
+```
+
+Then, for every tenant, bind the ClusterRole to the ServiceAccount of its node pods, together with the tenant chart
+of [step 2](#2-install-the-tenant-chart). The operator names that ServiceAccount after the DaemonSet of the node pods,
+`panfs-tenant-network-<PANFSNETWORK_NAME>`, and the tenant chart names the `PanfsNetwork` after the Helm release.
+With the release named after the namespace, as in step 2:
+
+```bash
+kubectl create namespace <TENANT_NAMESPACE>
+kubectl -n <TENANT_NAMESPACE> create rolebinding panfs-tenant-network-scc \
+    --clusterrole=panfs-tenant-network-scc \
+    --serviceaccount=<TENANT_NAMESPACE>:panfs-tenant-network-<TENANT_NAMESPACE>
+
+helm upgrade --install <TENANT_NAMESPACE> charts/panfs-tenant \
+    --namespace <TENANT_NAMESPACE> \
+    --set realm.api=<PANAPI_ADDRESS> \
+    --set realm.token=<TOKEN> \
+    --set 'nodeSelector.panfs\.vdura\.com/tenant=<TENANT_NAMESPACE>'
+```
+
+The RoleBinding can exist before the ServiceAccount: the operator creates the ServiceAccount when it processes the
+`PanfsNetwork`, and the binding applies from then on. To check the name of the ServiceAccount, read the name of
+the DaemonSet:
+
+```bash
+kubectl -n <TENANT_NAMESPACE> get panfsnetwork -o jsonpath='{.items[0].status.daemonSet}'
+```
+
+If the node pods do not start, `kubectl -n <TENANT_NAMESPACE> describe daemonset` shows the SCC error, for example
+`unable to validate against any security context constraint`.
 
 ## Install the operator
 
