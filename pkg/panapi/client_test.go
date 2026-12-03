@@ -19,6 +19,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -27,6 +28,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/panasasinc/panfs-container-storage-interface-oss/pkg/utils"
 )
@@ -612,6 +614,54 @@ func TestErrorFromResponse(t *testing.T) {
 				t.Errorf("errorFromResponse(%d, %q) = %v; want %v with detail %q", tc.status, tc.body, err, tc.wantErr, tc.wantDetail)
 			}
 		})
+	}
+}
+
+func TestErrorDetailIsCut(t *testing.T) {
+	testCases := []struct {
+		name string
+		body string
+	}{
+		{"PlainText", strings.Repeat("x", 4096)},
+		{"JSONDetail", `{"detail":"` + strings.Repeat("x", 4096) + `"}`},
+		// A multi-byte rune across the limit is cut before the rune, not in the middle of it.
+		{"MultiByteRune", strings.Repeat("x", maxDetailBytes-1) + strings.Repeat("é", 100)},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			detail := errorDetail([]byte(tc.body))
+			cut := strings.TrimSuffix(detail, "…")
+			if cut == detail || len(cut) > maxDetailBytes || !utf8.ValidString(detail) {
+				t.Errorf("errorDetail(%d bytes) = %d bytes %q; want at most %d bytes of valid text and an ellipsis",
+					len(tc.body), len(detail), detail, maxDetailBytes)
+			}
+		})
+	}
+
+	if got := errorDetail([]byte(`{"detail":"short"}`)); got != "short" {
+		t.Errorf("errorDetail(short) = %q, want %q", got, "short")
+	}
+}
+
+func TestRedactToken(t *testing.T) {
+	const token = "secret-token"
+	cause := fmt.Errorf("%w: HTTP 401: echo Bearer %s and %s", ErrorUnauthenticated, token, token)
+
+	err := redactToken(cause, token)
+	if want := "request does not have valid authentication credentials for the operation: " +
+		"HTTP 401: echo Bearer [REDACTED] and [REDACTED]"; err.Error() != want {
+		t.Errorf("redactToken() = %q, want %q", err.Error(), want)
+	}
+	if !errors.Is(err, ErrorUnauthenticated) {
+		t.Errorf("redactToken() = %v, want it to wrap ErrorUnauthenticated", err)
+	}
+
+	clean := fmt.Errorf("%w: HTTP 404", ErrorNotFound)
+	if got := redactToken(clean, token); got != clean {
+		t.Errorf("redactToken() of an error without the token = %v, want the error unchanged", got)
+	}
+	if got := redactToken(nil, token); got != nil {
+		t.Errorf("redactToken(nil) = %v, want nil", got)
 	}
 }
 

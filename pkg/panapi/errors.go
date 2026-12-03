@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"unicode/utf8"
 )
 
 var (
@@ -36,6 +37,32 @@ var (
 	// ErrorInternal is returned for every other PanAPI failure.
 	ErrorInternal = errors.New("internal server error")
 )
+
+// maxDetailBytes bounds how much of a PanAPI error body goes into an error. The error text reaches
+// Kubernetes events, and a proxy in front of PanAPI may answer with a whole HTML page.
+const maxDetailBytes = 256
+
+// redactedTokenText replaces the API token in error text.
+const redactedTokenText = "[REDACTED]"
+
+// redactedError is an error whose text has the API token removed. It keeps the wrapped error for errors.Is.
+type redactedError struct {
+	err  error
+	text string
+}
+
+func (e *redactedError) Error() string { return e.text }
+
+func (e *redactedError) Unwrap() error { return e.err }
+
+// redactToken returns err with every occurrence of token in its text replaced, or err itself when the text
+// does not contain the token.
+func redactToken(err error, token string) error {
+	if err == nil || token == "" || !strings.Contains(err.Error(), token) {
+		return err
+	}
+	return &redactedError{err: err, text: strings.ReplaceAll(err.Error(), token, redactedTokenText)}
+}
 
 // errorFromResponse maps an HTTP status and a PanAPI error body to a sentinel error.
 // PanAPI reports errors as {"detail": "<text>"}; validation errors carry a list in "detail".
@@ -61,8 +88,14 @@ func errorFromResponse(statusCode int, body []byte) error {
 	return fmt.Errorf("%w: HTTP %d: %s", sentinel, statusCode, detail)
 }
 
-// errorDetail extracts the "detail" field of a PanAPI error body as text.
+// errorDetail extracts the "detail" field of a PanAPI error body as text, cut to maxDetailBytes.
 func errorDetail(body []byte) string {
+	return truncate(fullErrorDetail(body), maxDetailBytes)
+}
+
+// fullErrorDetail extracts the "detail" field of a PanAPI error body as text. A body without one is
+// returned whole.
+func fullErrorDetail(body []byte) string {
 	var parsed struct {
 		Detail json.RawMessage `json:"detail"`
 	}
@@ -76,4 +109,17 @@ func errorDetail(body []byte) string {
 	}
 
 	return string(parsed.Detail)
+}
+
+// truncate cuts text longer than limit bytes to at most limit bytes, on a rune boundary, and marks the cut
+// with an ellipsis.
+func truncate(text string, limit int) string {
+	if len(text) <= limit {
+		return text
+	}
+	cut := limit
+	for cut > 0 && !utf8.RuneStart(text[cut]) {
+		cut--
+	}
+	return text[:cut] + "…"
 }

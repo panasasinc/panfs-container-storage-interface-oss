@@ -137,7 +137,7 @@ func TestControllerExpandVolume(t *testing.T) {
 				Secrets:       defaultSecrets,
 			},
 			nil,
-			status.Error(codes.Internal, UnexpectedErrorInternalStr),
+			status.Error(codes.Internal, "expand volume 7: "+panapi.ErrorInternal.Error()),
 			func() {
 				panapiMock.EXPECT().ExpandVolume(gomock.Any(), validVolumeID, GB10Bytes, defaultSecrets).Return(panapi.ErrorInternal)
 			},
@@ -315,7 +315,8 @@ func TestControllerCreateVolume(t *testing.T) {
 			"ConflictOnCreateButNoSuchVolumeError",
 			request(nil),
 			nil,
-			status.Error(codes.Internal, UnexpectedErrorInternalStr),
+			status.Error(codes.Internal, `create volume "validVolumeName": PanAPI reported a conflict, but the volume was not found: `+
+				panapi.ErrorNotFound.Error()),
 			func() {
 				gomock.InOrder(
 					lookup(nil, panapi.ErrorNotFound),
@@ -328,7 +329,7 @@ func TestControllerCreateVolume(t *testing.T) {
 			"LookupUnavailableError",
 			request(nil),
 			nil,
-			status.Error(codes.Unavailable, UnexpectedErrorInternalStr),
+			status.Error(codes.Unavailable, `look up volume "validVolumeName": `+panapi.ErrorUnavailable.Error()),
 			func() {
 				lookup(nil, panapi.ErrorUnavailable)
 			},
@@ -337,7 +338,7 @@ func TestControllerCreateVolume(t *testing.T) {
 			"CreateUnauthenticatedError",
 			request(nil),
 			nil,
-			status.Error(codes.Unauthenticated, UnexpectedErrorInternalStr),
+			status.Error(codes.Unauthenticated, `create volume "validVolumeName": `+panapi.ErrorUnauthenticated.Error()),
 			func() {
 				gomock.InOrder(
 					lookup(nil, panapi.ErrorNotFound),
@@ -349,7 +350,7 @@ func TestControllerCreateVolume(t *testing.T) {
 			"CreateInvalidArgumentKeepsMessage",
 			request(nil),
 			nil,
-			status.Error(codes.InvalidArgument, invalidParameter.Error()),
+			status.Error(codes.InvalidArgument, `create volume "validVolumeName": `+invalidParameter.Error()),
 			func() {
 				gomock.InOrder(
 					lookup(nil, panapi.ErrorNotFound),
@@ -361,7 +362,7 @@ func TestControllerCreateVolume(t *testing.T) {
 			"CreateInternalError",
 			request(nil),
 			nil,
-			status.Error(codes.Internal, UnexpectedErrorInternalStr),
+			status.Error(codes.Internal, `create volume "validVolumeName": `+panapi.ErrorInternal.Error()),
 			func() {
 				gomock.InOrder(
 					lookup(nil, panapi.ErrorNotFound),
@@ -485,7 +486,7 @@ func TestControllerDeleteVolume(t *testing.T) {
 				Secrets:  defaultSecrets,
 			},
 			expectedResponse: nil,
-			expectedError:    status.Error(codes.Internal, UnexpectedErrorInternalStr),
+			expectedError:    status.Error(codes.Internal, "delete volume 7: "+panapi.ErrorInternal.Error()),
 			mockFunc: func() {
 				panapiMock.EXPECT().DeleteVolume(gomock.Any(), validVolumeID, defaultSecrets).Return(panapi.ErrorInternal)
 			},
@@ -746,7 +747,7 @@ func TestValidateVolumeCapabilities(t *testing.T) {
 				Secrets:            defaultSecrets,
 			},
 			expectedResponse: nil,
-			expectedError:    status.Error(codes.Internal, UnexpectedErrorInternalStr),
+			expectedError:    status.Error(codes.Internal, "get volume 7: "+panapi.ErrorInternal.Error()),
 			mockFunc: func() {
 				panapiMock.EXPECT().GetVolume(gomock.Any(), validVolumeID, defaultSecrets).Return(nil, panapi.ErrorInternal)
 			},
