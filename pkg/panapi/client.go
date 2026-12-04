@@ -121,18 +121,21 @@ func APIHost(secrets map[string]string) (string, error) {
 }
 
 // MountSource reads the rmlist that the controller put in the volume context.
-// The rmlist is one address, or several separated by commas. It returns the host of the panfs:// URL,
-// which is the first address, and the mount option that names the whole list: rmlist=(a,b).
+// The rmlist is one address, or several separated by ";" as PanAPI returns them; a comma is accepted too.
+// It returns the host of the panfs:// URL, which is the first address, and the mount option that names
+// the whole list: rmlist=(a;b). The addresses are joined with ";" because mount -o separates its options
+// with commas.
 func MountSource(rmlist string) (host, option string, err error) {
-	var addresses []string
-	for _, address := range strings.Split(rmlist, ",") {
-		address = strings.TrimSpace(address)
-		if address == "" || strings.ContainsAny(address, "/ \t\n()\"'") {
-			return "", "", fmt.Errorf("rmlist %q must be a list of host names or IP addresses, separated by commas", rmlist)
-		}
-		addresses = append(addresses, address)
+	addresses := SplitRMList(rmlist)
+	if len(addresses) == 0 {
+		return "", "", fmt.Errorf(`rmlist %q must be a list of host names or IP addresses, separated by ";"`, rmlist)
 	}
-	return mountHost(strings.Trim(addresses[0], "[]")), "rmlist=(" + strings.Join(addresses, ",") + ")", nil
+	for _, address := range addresses {
+		if strings.ContainsAny(address, "/ \t\n()\"'") {
+			return "", "", fmt.Errorf(`rmlist %q must be a list of host names or IP addresses, separated by ";"`, rmlist)
+		}
+	}
+	return mountHost(strings.Trim(addresses[0], "[]")), "rmlist=(" + strings.Join(addresses, ";") + ")", nil
 }
 
 // mountHost puts an IPv6 address in brackets, as a panfs:// URL needs it.
@@ -396,7 +399,8 @@ func (c *Client) resolveStorageset(ctx context.Context, parameters, secrets map[
 }
 
 // GetMountAddress returns the address the nodes mount the volumes of the token's tenant from:
-// the rmlist of the mount recipe of the tenant subnet. It returns "" when the tenant has no subnet;
+// the rmlist of the mount recipe of the tenant subnet, as PanAPI returns it: one address, or several
+// separated by ";". It returns "" when the tenant has no subnet;
 // the volumes are then reachable at the PanAPI host.
 func (c *Client) GetMountAddress(ctx context.Context, secrets map[string]string) (string, error) {
 	var list subnetListResponse

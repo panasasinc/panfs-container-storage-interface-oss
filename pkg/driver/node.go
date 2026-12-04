@@ -158,7 +158,7 @@ func (d *Driver) NodePublishVolume(ctx context.Context, in *csi.NodePublishVolum
 	}
 
 	// The controller puts the rmlist of the tenant subnet in the volume context. The node mounts from its
-	// first address and passes the whole list to the client: mount -t panfs -o "rmlist=(a,b)" panfs://a/<volume>.
+	// first address and passes the whole list to the client: mount -t panfs -o rmlist=(a;b) panfs://a/<volume>.
 	// Without an rmlist, it mounts from the host of the PanAPI address in the secret.
 	var mountAddress string
 	var err error

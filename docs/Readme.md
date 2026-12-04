@@ -179,7 +179,7 @@ The fields of the `csi` section:
 
 A static volume gets no mount address from the CSI controller. Without the `rmlist` attribute, the node mounts from
 the host of the PanAPI address in the Secret. Set the attribute when the realm serves the tenant's volumes from
-another address.
+another address. It holds one address, or several separated by `;`: the node mounts from the first one.
 
 With a tenant network, the pods must run on the nodes of the tenant. Add node affinity on the ready label of the
 tenant to the PersistentVolume:
