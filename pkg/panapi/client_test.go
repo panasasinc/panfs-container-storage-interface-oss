@@ -982,10 +982,14 @@ func TestMountSource(t *testing.T) {
 	}{
 		{"192.168.0.2", "192.168.0.2", "rmlist=(192.168.0.2)", false},
 		{" director.tenant.example.com ", "director.tenant.example.com", "rmlist=(director.tenant.example.com)", false},
-		{"192.168.0.2,192.168.0.54, 192.168.0.55", "192.168.0.2", "rmlist=(192.168.0.2,192.168.0.54,192.168.0.55)", false},
+		// PanAPI separates the addresses with ";". The option keeps ";", because mount -o splits options on ",".
+		{"192.0.2.2;192.0.2.49;192.0.2.50", "192.0.2.2", "rmlist=(192.0.2.2;192.0.2.49;192.0.2.50)", false},
+		{"192.168.0.2,192.168.0.54, 192.168.0.55", "192.168.0.2", "rmlist=(192.168.0.2;192.168.0.54;192.168.0.55)", false},
+		{"192.168.0.2;", "192.168.0.2", "rmlist=(192.168.0.2)", false},
 		{"fd00::2", "[fd00::2]", "rmlist=(fd00::2)", false},
+		{"fd00::2;fd00::3", "[fd00::2]", "rmlist=(fd00::2;fd00::3)", false},
 		{"", "", "", true},
-		{"192.168.0.2,", "", "", true},
+		{";", "", "", true},
 		{"192.168.0.2/volume", "", "", true},
 		{"192.168.0.2 192.168.0.3", "", "", true},
 		{"192.168.0.2),ro,(x", "", "", true},
@@ -1018,6 +1022,16 @@ func TestGetMountAddress(t *testing.T) {
 		got, err := NewClient().GetMountAddress(t.Context(), secrets)
 		if got != "192.168.0.2" || err != nil {
 			t.Errorf("GetMountAddress() = %q, %v; want the rmlist of the first subnet", got, err)
+		}
+	})
+
+	t.Run("rmlist with several addresses", func(t *testing.T) {
+		realm, secrets := startRealm(t)
+		realm.addSubnet("subnet-1", "192.0.2.2;192.0.2.49;192.0.2.50")
+
+		got, err := NewClient().GetMountAddress(t.Context(), secrets)
+		if got != "192.0.2.2;192.0.2.49;192.0.2.50" || err != nil {
+			t.Errorf("GetMountAddress() = %q, %v; want the rmlist unchanged", got, err)
 		}
 	})
 

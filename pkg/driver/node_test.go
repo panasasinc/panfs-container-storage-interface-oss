@@ -151,6 +151,31 @@ func TestNodePublishVolume(t *testing.T) {
 			},
 		},
 		{
+			"An rmlist with several addresses: the first is the mount source, the whole list is the option",
+			&csi.NodePublishVolumeRequest{
+				VolumeId:   validVolumeID,
+				TargetPath: validPublishTargetPath,
+				VolumeCapability: &csi.VolumeCapability{
+					AccessType: &csi.VolumeCapability_Mount{
+						Mount: &csi.VolumeCapability_MountVolume{MountFlags: []string{}},
+					},
+				},
+				Secrets: defaultSecrets,
+				VolumeContext: map[string]string{
+					utils.VolumeNameContextKey:   validVolumeName,
+					utils.MountAddressContextKey: "192.0.2.2;192.0.2.49;192.0.2.50",
+				},
+			},
+			&csi.NodePublishVolumeResponse{},
+			nil,
+			func() {
+				mockMounter.EXPECT().Mount(
+					"panfs://192.0.2.2/"+validVolumeName,
+					validPublishTargetPath,
+					[]string{"rmlist=(192.0.2.2;192.0.2.49;192.0.2.50)"}).Times(1)
+			},
+		},
+		{
 			"The rmlist in the volume context is not a list of addresses",
 			&csi.NodePublishVolumeRequest{
 				VolumeId:   validVolumeID,
@@ -168,7 +193,7 @@ func TestNodePublishVolume(t *testing.T) {
 			},
 			nil,
 			status.Error(codes.InvalidArgument,
-				`rmlist "192.168.0.2/other" must be a list of host names or IP addresses, separated by commas`),
+				`rmlist "192.168.0.2/other" must be a list of host names or IP addresses, separated by ";"`),
 			bindMountCalledZeroTimes,
 		},
 		{
