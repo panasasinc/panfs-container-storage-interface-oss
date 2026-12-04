@@ -250,19 +250,34 @@ func TestFirewalldEnsureZone(t *testing.T) {
 	})
 }
 
-// fakeAPI is a PanAPI with one tenant network.
+// fakeAPI is a PanAPI with one tenant network. The node is attached unless unattached is set or it was detached;
+// a POST attaches it. finds and posts count the reads and the creates of the attachment.
 type fakeAPI struct {
 	network *panapi.TenantNetwork
 	err     error
+	// record is the attachment of the node; nil means testAttachment.
+	record *panapi.Attachment
+	// unattached makes the node have no attachment until a POST creates one.
+	unattached bool
 	// detached holds the ids of the attachments that were removed.
-	detached []string
+	detached     []string
+	finds, posts int
+}
+
+func (f *fakeAPI) attachment() *panapi.Attachment {
+	if f.record != nil {
+		copied := *f.record
+		return &copied
+	}
+	return testAttachment()
 }
 
 func (f *fakeAPI) FindAttachment(context.Context, string, string, map[string]string) (*panapi.Attachment, error) {
-	if len(f.detached) > 0 {
+	f.finds++
+	if f.unattached || len(f.detached) > 0 {
 		return nil, nil
 	}
-	return testAttachment(), nil
+	return f.attachment(), nil
 }
 
 func (f *fakeAPI) DetachHost(_ context.Context, _, attachmentID string, _ map[string]string) error {
@@ -275,7 +290,9 @@ func (f *fakeAPI) GetTenantNetwork(context.Context, map[string]string) (*panapi.
 }
 
 func (f *fakeAPI) AttachHost(context.Context, string, string, string, map[string]string) (*panapi.Attachment, error) {
-	return testAttachment(), nil
+	f.posts++
+	f.unattached, f.detached = false, nil
+	return f.attachment(), nil
 }
 
 func newTestReconciler(t *testing.T, api API, run Runner) (*Reconciler, *fake.Clientset) {
@@ -345,6 +362,95 @@ func TestReconcilerRefusesTokenOfAnotherTenant(t *testing.T) {
 	r.step(context.Background())
 	assert.NotContains(t, nodeLabels(t, kube), ReadyLabelKey)
 	assert.Empty(t, run.changes)
+}
+
+func TestReconcilerCreatesAttachmentOnlyWhenMissing(t *testing.T) {
+	ctx := context.Background()
+	network := func() *panapi.TenantNetwork {
+		return &panapi.TenantNetwork{TenantName: "acme", SubnetID: "s1", Directors: []string{"192.168.0.2"}}
+	}
+	matching := func() *fakeRunner {
+		return &fakeRunner{outputs: map[string]string{readLinks: matchingLink, readFDB: matchingFDB}}
+	}
+
+	t.Run("an attached node is only read", func(t *testing.T) {
+		api := &fakeAPI{network: network()}
+		r, kube := newTestReconciler(t, api, matching())
+		for range 3 {
+			r.step(ctx)
+		}
+		assert.Equal(t, "acme", nodeLabels(t, kube)[ReadyLabelKey])
+		assert.Equal(t, 3, api.finds)
+		assert.Zero(t, api.posts)
+	})
+
+	t.Run("a new node is attached once", func(t *testing.T) {
+		api := &fakeAPI{network: network(), unattached: true}
+		r, kube := newTestReconciler(t, api, matching())
+		r.Events = NewPanfsNetworkEvents(kube, "tenant-ns", "acme", "uid-1", "panfs-tenant-network", "node-1", r.Log)
+		r.step(ctx)
+		r.step(ctx)
+		assert.Equal(t, "acme", nodeLabels(t, kube)[ReadyLabelKey])
+		assert.Equal(t, 1, api.posts)
+		assert.Equal(t, []string{ReasonNodeAttached, ReasonNodeReady}, eventReasons(t, kube, "tenant-ns"))
+	})
+
+	t.Run("a deleted attachment is created again on the next pass", func(t *testing.T) {
+		api := &fakeAPI{network: network()}
+		run := matching()
+		r, kube := newTestReconciler(t, api, run)
+		r.step(ctx)
+		require.Zero(t, api.posts)
+
+		// The record is deleted on the realm; the new one gets another id and overlay address.
+		replaced := testAttachment()
+		replaced.ID, replaced.OverlayIP = "a2", "192.168.0.77"
+		api.unattached, api.record = true, replaced
+		r.step(ctx)
+		assert.Equal(t, 1, api.posts)
+		assert.Equal(t, "a2", r.attachmentID)
+		assert.Contains(t, run.changes, "ip addr add 192.168.0.77/16 dev vxlan5001")
+		assert.Equal(t, "acme", nodeLabels(t, kube)[ReadyLabelKey])
+
+		r.step(ctx)
+		assert.Equal(t, 1, api.posts)
+	})
+
+	t.Run("a restarted pod reuses the attachment and the interface", func(t *testing.T) {
+		api := &fakeAPI{network: network()}
+		run := matching()
+		r, kube := newTestReconciler(t, api, run)
+		r.step(ctx)
+		assert.Equal(t, "acme", nodeLabels(t, kube)[ReadyLabelKey])
+		assert.Zero(t, api.posts)
+		assert.Empty(t, run.changes)
+	})
+
+	t.Run("a rebooted node rebuilds the interface without a create", func(t *testing.T) {
+		api := &fakeAPI{network: network()}
+		run := &fakeRunner{outputs: map[string]string{readLinks: `[{"ifname":"lo"}]`, readFDB: `[]`}}
+		r, kube := newTestReconciler(t, api, run)
+		r.step(ctx)
+		assert.Equal(t, "acme", nodeLabels(t, kube)[ReadyLabelKey])
+		assert.Zero(t, api.posts)
+		assert.Contains(t, run.changes, "ip link add vxlan5001 type vxlan id 5001 dstport 4789 local 10.0.0.5")
+	})
+
+	t.Run("a failed read creates nothing", func(t *testing.T) {
+		api := &failingFindAPI{fakeAPI{network: network()}}
+		r, kube := newTestReconciler(t, api, matching())
+		r.step(ctx)
+		assert.NotContains(t, nodeLabels(t, kube), ReadyLabelKey)
+		assert.Zero(t, api.posts)
+		assert.Contains(t, r.message, "read the attachment of the node")
+	})
+}
+
+// failingFindAPI is a PanAPI that cannot read attachments.
+type failingFindAPI struct{ fakeAPI }
+
+func (f *failingFindAPI) FindAttachment(context.Context, string, string, map[string]string) (*panapi.Attachment, error) {
+	return nil, errors.New("service unavailable")
 }
 
 func TestLoopRemovesLabelOnShutdown(t *testing.T) {
@@ -665,23 +771,10 @@ func TestEnsureVLANInterface(t *testing.T) {
 	})
 }
 
-// vlanAPI is a PanAPI whose tenant subnet is a VLAN segment.
-type vlanAPI struct{ fakeAPI }
-
-func (f *vlanAPI) AttachHost(context.Context, string, string, string, map[string]string) (*panapi.Attachment, error) {
-	return vlanAttachment(), nil
-}
-
-func (f *vlanAPI) FindAttachment(context.Context, string, string, map[string]string) (*panapi.Attachment, error) {
-	if len(f.detached) > 0 {
-		return nil, nil
-	}
-	return vlanAttachment(), nil
-}
-
 func TestReconcilerOnAVLANSegment(t *testing.T) {
 	ctx := context.Background()
-	api := &vlanAPI{fakeAPI{network: &panapi.TenantNetwork{TenantName: "acme", SubnetID: "s1", Directors: []string{"192.168.0.2"}}}}
+	api := &fakeAPI{network: &panapi.TenantNetwork{TenantName: "acme", SubnetID: "s1", Directors: []string{"192.168.0.2"}},
+		record: vlanAttachment()}
 	run := &fakeRunner{outputs: map[string]string{readLinks: hostLinks}}
 	r, kube := newTestReconciler(t, api, run)
 	r.Events = NewPanfsNetworkEvents(kube, "tenant-ns", "acme", "uid-1", "panfs-tenant-network", "node-1", r.Log)

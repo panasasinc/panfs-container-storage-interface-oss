@@ -134,6 +134,7 @@ func (c *Client) GetTenantNetwork(ctx context.Context, secrets map[string]string
 
 // AttachHost attaches a host to a tenant subnet and returns its attachment record.
 // A repeated call for the same underlay address does not move the host; the stored record is returned.
+// Every call is a write on the realm, so a caller that runs repeatedly reads the record with FindAttachment first.
 func (c *Client) AttachHost(ctx context.Context, subnetID, underlayIP, hostname string, secrets map[string]string) (*Attachment, error) {
 	path := subnetPath(subnetID) + "/attachments"
 
