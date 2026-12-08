@@ -240,8 +240,8 @@ PanFS parts and the pods of PanFS volumes run are listed in [Node labels](./Trou
 
 The driver authenticates to PanAPI with the token of a realm service account. The token belongs to one tenant,
 and all volumes of a StorageClass live in that tenant. The [installation](./Installation.md) creates the service
-account `csi-driver` in the tenant and gives it the realm role `csi-driver`. The platform tenant has no such role;
-see the [Platform Tenant Guide](./PlatformTenant.md).
+account `csi-driver` in the tenant and gives it the realm role `csi-driver`. Single-tenant mode has no such role;
+see the [Single-Tenant Mode Guide](./SingleTenantMode.md).
 
 The token lives in a Kubernetes Secret, in the tenant namespace:
 
