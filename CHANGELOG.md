@@ -66,6 +66,8 @@ the [compatibility matrix](README.md#compatibility) lists them, but this reposit
 
 ### Added
 
+- The driver works in the platform tenant of the realm, with no tenant network; see the
+  [Platform Tenant Guide](./docs/PlatformTenant.md).
 - PanFS Tenant operator: the new chart `charts/panfs-tenant-operator`, the manifest
   `deploy/k8s/tenant-operator/panfs-tenant-operator.yaml`, and the image `panfs-tenant-operator`.
   Install it once per cluster, in the namespace of the driver. It is one workload that serves two new resources

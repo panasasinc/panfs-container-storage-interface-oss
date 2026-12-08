@@ -74,6 +74,9 @@ The driver talks to the realm through PanAPI over HTTPS (or HTTP, when the addre
 
 The realm administrator creates these with `panctl` or in the realm UI, as the PanFS realm documentation describes.
 
+The driver can also use the built-in platform tenant of the realm, which has no subnet and no role `csi-driver`.
+Follow the [Platform Tenant Guide](./PlatformTenant.md) for it.
+
 ## 1. Prepare the cluster
 
 Once per cluster. The PanFS kernel module of the DFC is loaded through KMM (Kernel Module Management), and KMM
