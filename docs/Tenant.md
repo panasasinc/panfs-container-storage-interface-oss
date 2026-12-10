@@ -98,7 +98,7 @@ sequenceDiagram
     API-->>OP: tenant #lt;TENANT_NAMESPACE#gt;, subnet found
     Note over OP: refuse a second PanfsNetwork for the same tenant
     OP->>POD: create DaemonSet: one pod per selected node
-    POD->>API: attach this node to the tenant subnet
+    POD->>API: read the attachment of this node; create it when there is none
     API-->>POD: overlay address, segment (VXLAN or VLAN)
     POD->>N: build the tenant interface (VXLAN or VLAN)
     POD->>N: move the interface to the firewalld zone
@@ -121,8 +121,9 @@ they attach with the token alone. The operator asks for three reasons:
    gets phase `Error` with a clear message before any pod starts on the nodes.
 3. **The status.** The `TENANT` column of `kubectl get panfsnetwork` shows the tenant.
 
-The node pod repeats its checks every 30 seconds (`interval`). When a check fails, it removes the ready label,
-and Kubernetes places no new pod with a tenant volume on that node. The operator itself works in
+The node pod repeats its checks every 30 seconds (`interval`). Each check reads the attachment of the node and
+creates it only when the realm has none, so a node that stays attached causes no writes on the realm.
+When a check fails, it removes the ready label, and Kubernetes places no new pod with a tenant volume on that node. The operator itself works in
 passes every 15 seconds (`resync`), so a change can take up to 15 seconds to show in the status.
 
 A restart or an upgrade of a node pod is not a removal: the interface and the attachment stay, so mounted volumes

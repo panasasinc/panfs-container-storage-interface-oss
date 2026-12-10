@@ -229,7 +229,8 @@ flowchart LR
 ```
 
 The operator runs a tenant network pod on every selected node. The pod attaches the node to the tenant subnet,
-builds the tenant interface and sets the ready label while a director answers on it. The StorageClass allows only
+builds the tenant interface and sets the ready label while a director answers on it. On every check it reads the
+attachment and creates it only when it is missing. The StorageClass allows only
 nodes with the ready label, so every pod of a tenant volume runs on such a node.
 The [Tenant Guide](./Tenant.md) covers the details and the troubleshooting. All node labels that decide where the
 PanFS parts and the pods of PanFS volumes run are listed in [Node labels](./Troubleshooting.md#node-labels).
@@ -271,7 +272,7 @@ All permissions are for the tenant of the token.
 | DeleteVolume                       | CSI controller     | `DELETE /volumes/{id}`                                 | Delete volumes                              |
 | ValidateVolumeCapabilities         | CSI controller     | `GET /volumes/{id}`                                    | Read volumes                                |
 | Find the tenant of a PanfsNetwork  | Operator, node pod | `GET /auth/me`, `GET /tenants/{id}`, subnets as above  | Read the tenant, subnets as above           |
-| Attach and detach a node           | Tenant network pod | `POST`, `GET`, `DELETE` on `/subnets/{id}/attachments` | Create, list and delete attachments         |
+| Attach and detach a node           | Tenant network pod | `GET`, `POST`, `DELETE` on `/subnets/{id}/attachments` | List, create and delete attachments         |
 | Mount and unmount                  | CSI node           | None                                                   | None                                        |
 
 A volume ID that is a volume name (a static or a 1.x volume) is looked up with `GET /volumes` first.

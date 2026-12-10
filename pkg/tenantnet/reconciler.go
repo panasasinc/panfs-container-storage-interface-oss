@@ -135,7 +135,7 @@ func readSecrets(dir string) (map[string]string, error) {
 	return secrets, nil
 }
 
-// Reconcile runs one pass: attach the node, build or correct the interface, set the firewall zone,
+// Reconcile runs one pass: read or create the attachment of the node, build or correct the interface, set the firewall zone,
 // and check that a tenant director answers. It returns nil only when the tenant network works.
 func (r *Reconciler) Reconcile(ctx context.Context) error {
 	secrets, err := readSecrets(r.Config.SecretDir)
@@ -153,9 +153,9 @@ func (r *Reconciler) Reconcile(ctx context.Context) error {
 			network.TenantName, r.Config.Tenant)
 	}
 
-	attachment, err := r.API.AttachHost(ctx, network.SubnetID, r.Config.HostIP, r.Config.NodeName, secrets)
+	attachment, err := r.ensureAttachment(ctx, network.SubnetID, secrets)
 	if err != nil {
-		return fmt.Errorf("attach the node to the tenant subnet: %w", err)
+		return err
 	}
 
 	if attachment.ID != r.attachmentID {
@@ -200,6 +200,34 @@ func (r *Reconciler) Reconcile(ctx context.Context) error {
 	}
 	r.Log.V(4).Info("tenant director answers", "interface", name, "director", director)
 	return nil
+}
+
+// ensureAttachment returns the attachment of the node to the tenant subnet. It reads the record first and creates it
+// only when the node has none: every create is a write on the realm, with an audit record and an event,
+// even when the node is attached already.
+//
+// A create never changes a record that exists, so a record with another hostname is used as it is.
+// Changing it takes a delete and a create, which gives the node a new overlay address and cuts mounted volumes off.
+func (r *Reconciler) ensureAttachment(ctx context.Context, subnetID string, secrets map[string]string) (*panapi.Attachment, error) {
+	attachment, err := r.API.FindAttachment(ctx, subnetID, r.Config.HostIP, secrets)
+	if err != nil {
+		return nil, fmt.Errorf("read the attachment of the node: %w", err)
+	}
+	if attachment != nil {
+		if attachment.Hostname != r.Config.NodeName && attachment.ID != r.attachmentID {
+			r.Log.Info("the attachment of the node has another hostname; it is used as it is",
+				"attachment", attachment.ID, "hostname", attachment.Hostname)
+		}
+		return attachment, nil
+	}
+
+	attachment, err = r.API.AttachHost(ctx, subnetID, r.Config.HostIP, r.Config.NodeName, secrets)
+	if err != nil {
+		return nil, fmt.Errorf("attach the node to the tenant subnet: %w", err)
+	}
+	r.Log.Info("the node had no attachment; it was attached to the tenant subnet",
+		"attachment", attachment.ID, "overlay", fmt.Sprintf("%s/%d", attachment.OverlayIP, attachment.OverlayPrefix))
+	return attachment, nil
 }
 
 // readyValue returns the value of the ready label.

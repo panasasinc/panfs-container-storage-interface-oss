@@ -60,7 +60,11 @@ func tenantNetworkRealm(t *testing.T, subnets, postBody string, postStatus int) 
 		_, _ = io.WriteString(w, postBody)
 	})
 	mux.HandleFunc("GET /api/v1/subnets/s1/attachments", func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, "10.0.0.5", r.URL.Query().Get("underlay_ip"))
+		// PanAPI narrows the list to the host; a host that is not attached gets an empty list.
+		if r.URL.Query().Get("underlay_ip") != "10.0.0.5" {
+			_, _ = io.WriteString(w, `{"attachments":[],"total":0}`)
+			return
+		}
 		_, _ = io.WriteString(w, `{"attachments":[`+attachmentJSON+`],"total":1}`)
 	})
 	mux.HandleFunc("DELETE /api/v1/subnets/s1/attachments/a1", func(w http.ResponseWriter, _ *http.Request) {
@@ -138,6 +142,11 @@ func TestFindAndDetachHost(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, found)
 	assert.Equal(t, "a1", found.ID)
+
+	// A host that is not attached is an empty list, not an error.
+	missing, err := NewClient().FindAttachment(ctx, "s1", "10.0.0.6", secrets)
+	require.NoError(t, err)
+	assert.Nil(t, missing)
 
 	require.NoError(t, NewClient().DetachHost(ctx, "s1", "a1", secrets))
 	// An attachment that is already gone is not an error.
