@@ -13,18 +13,19 @@
   # See the License for the specific language governing permissions and
   # limitations under the License.
 */}}
+{{- if .Values.tenantOperator.enabled }}
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2025 VDURA Inc.
 
-# Deployment of the PanFS Tenant operator: one pod that watches the PanfsNetwork and the PanfsStorageClass resources.
+# Deployment of the PanFS Tenant operator, when tenantOperator.enabled: one pod that watches the PanfsNetwork and the PanfsStorageClass resources.
 # The operator itself creates the node pods later, as one DaemonSet per PanfsNetwork, in the namespace of that resource.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ .Release.Name }}
+  name: panfs-tenant-operator
   namespace: {{ .Release.Namespace }}
   labels:
-    app: {{ .Release.Name }}
+    app: panfs-tenant-operator
     product: com.vdura.csi.panfs
     {{- if .Values.labels }}
     {{- toYaml .Values.labels | nindent 4 }}
@@ -38,19 +39,19 @@ spec:
 
   selector:
     matchLabels:
-      app: {{ .Release.Name }}
+      app: panfs-tenant-operator
 
   template:
     metadata:
       labels:
-        app: {{ .Release.Name }}
+        app: panfs-tenant-operator
         product: com.vdura.csi.panfs
         {{- if .Values.labels }}
         {{- toYaml .Values.labels | nindent 8 }}
         {{- end }}
 
     spec:
-      serviceAccountName: {{ .Release.Name }}
+      serviceAccountName: panfs-tenant-operator
       {{- if .Values.imagePullSecrets }}
 
       # Please make sure you have created the image pull secret in the same namespace
@@ -62,30 +63,30 @@ spec:
 
       containers:
         - name: operator
-          image: &image {{ .Values.image | replace "{{ .Chart.AppVersion }}" .Chart.AppVersion }}
-          imagePullPolicy: {{ .Values.pullPolicy }}
+          image: &image {{ .Values.tenantOperator.image | replace "{{ .Chart.AppVersion }}" .Chart.AppVersion }}
+          imagePullPolicy: {{ .Values.tenantOperator.pullPolicy }}
           args:
             - "--operator"
-            - "--v={{ .Values.logLevel }}"
-            - "--resync={{ .Values.resync }}"
-            - "--node-image-pull-policy={{ .Values.pullPolicy }}"
+            - "--v={{ .Values.tenantOperator.logLevel }}"
+            - "--resync={{ .Values.tenantOperator.resync }}"
+            - "--node-image-pull-policy={{ .Values.tenantOperator.pullPolicy }}"
             - "--node-image-pull-secrets={{ join "," .Values.imagePullSecrets }}"
-            - "--node-cluster-role={{ .Release.Namespace }}-{{ .Release.Name }}-node"
-            - "--node-priority-class={{ .Values.nodePriorityClassName }}"
-            - "--interval={{ .Values.interval }}"
-            - "--firewalld-zone={{ .Values.firewalldZone }}"
-            - "--detach-on-removal={{ .Values.detachOnRemoval }}"
-            - "--vlan-parent={{ .Values.vlanParentInterface }}"
-            - "--csi-driver-namespace={{ .Values.csiDriverNamespace }}"
-            - "--csi-controller-service-account={{ .Values.csiControllerServiceAccount }}"
+            - "--node-cluster-role={{ .Release.Namespace }}-tenant-operator-node"
+            - "--node-priority-class={{ .Values.tenantOperator.nodePriorityClassName }}"
+            - "--interval={{ .Values.tenantOperator.interval }}"
+            - "--firewalld-zone={{ .Values.tenantOperator.firewalldZone }}"
+            - "--detach-on-removal={{ .Values.tenantOperator.detachOnRemoval }}"
+            - "--vlan-parent={{ .Values.tenantOperator.vlanParentInterface }}"
+            - "--csi-driver-namespace={{ .Release.Namespace }}"
+            - "--csi-controller-service-account={{ .Release.Namespace }}-controller"
           env:
             # The node pods run the same image as the operator
             - name: NODE_IMAGE
               value: *image
-          {{- if .Values.resources }}
+          {{- if .Values.tenantOperator.resources }}
 
           resources:
-            {{- toYaml .Values.resources | nindent 12 }}
+            {{- toYaml .Values.tenantOperator.resources | nindent 12 }}
           {{- end }}
 
           # The operator only talks to the Kubernetes API and to PanAPI
@@ -96,3 +97,4 @@ spec:
             readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
+{{- end }}

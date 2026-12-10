@@ -20,7 +20,7 @@
   The pod runs the operator image with --check, so the test needs no other image. Its ServiceAccount and its
   permissions are plain resources of the release: a hook resource is not removed by "helm uninstall".
 */}}
-{{- if .Values.test.enabled }}
+{{- if and .Values.tenantOperator.enabled .Values.tenantOperator.test.enabled }}
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2025 VDURA Inc.
 
@@ -28,11 +28,14 @@
 apiVersion: v1
 kind: ServiceAccount
 metadata:
-  name: {{ .Release.Name }}-test
+  name: panfs-tenant-operator-test
   namespace: {{ .Release.Namespace }}
   labels:
-    app: {{ .Release.Name }}
+    app: panfs-tenant-operator
     product: com.vdura.csi.panfs
+    {{- if .Values.labels }}
+    {{- toYaml .Values.labels | nindent 4 }}
+    {{- end }}
 ---
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2025 VDURA Inc.
@@ -41,10 +44,13 @@ metadata:
 kind: ClusterRole
 apiVersion: rbac.authorization.k8s.io/v1
 metadata:
-  name: {{ .Release.Namespace }}-{{ .Release.Name }}-test
+  name: {{ .Release.Namespace }}-tenant-operator-test
   labels:
-    app: {{ .Release.Name }}
+    app: panfs-tenant-operator
     product: com.vdura.csi.panfs
+    {{- if .Values.labels }}
+    {{- toYaml .Values.labels | nindent 4 }}
+    {{- end }}
 rules:
   - apiGroups: ["apiextensions.k8s.io"]
     resources: ["customresourcedefinitions"]
@@ -60,17 +66,20 @@ rules:
 kind: ClusterRoleBinding
 apiVersion: rbac.authorization.k8s.io/v1
 metadata:
-  name: {{ .Release.Namespace }}-{{ .Release.Name }}-test
+  name: {{ .Release.Namespace }}-tenant-operator-test
   labels:
-    app: {{ .Release.Name }}
+    app: panfs-tenant-operator
     product: com.vdura.csi.panfs
+    {{- if .Values.labels }}
+    {{- toYaml .Values.labels | nindent 4 }}
+    {{- end }}
 subjects:
   - kind: ServiceAccount
-    name: {{ .Release.Name }}-test
+    name: panfs-tenant-operator-test
     namespace: {{ .Release.Namespace }}
 roleRef:
   kind: ClusterRole
-  name: {{ .Release.Namespace }}-{{ .Release.Name }}-test
+  name: {{ .Release.Namespace }}-tenant-operator-test
   apiGroup: rbac.authorization.k8s.io
 ---
 # SPDX-License-Identifier: Apache-2.0
@@ -80,15 +89,18 @@ roleRef:
 kind: Role
 apiVersion: rbac.authorization.k8s.io/v1
 metadata:
-  name: {{ .Release.Name }}-test
+  name: panfs-tenant-operator-test
   namespace: {{ .Release.Namespace }}
   labels:
-    app: {{ .Release.Name }}
+    app: panfs-tenant-operator
     product: com.vdura.csi.panfs
+    {{- if .Values.labels }}
+    {{- toYaml .Values.labels | nindent 4 }}
+    {{- end }}
 rules:
   - apiGroups: ["apps"]
     resources: ["deployments"]
-    resourceNames: ["{{ .Release.Name }}"]
+    resourceNames: ["panfs-tenant-operator"]
     verbs: ["get"]
 ---
 # SPDX-License-Identifier: Apache-2.0
@@ -97,18 +109,21 @@ rules:
 kind: RoleBinding
 apiVersion: rbac.authorization.k8s.io/v1
 metadata:
-  name: {{ .Release.Name }}-test
+  name: panfs-tenant-operator-test
   namespace: {{ .Release.Namespace }}
   labels:
-    app: {{ .Release.Name }}
+    app: panfs-tenant-operator
     product: com.vdura.csi.panfs
+    {{- if .Values.labels }}
+    {{- toYaml .Values.labels | nindent 4 }}
+    {{- end }}
 subjects:
   - kind: ServiceAccount
-    name: {{ .Release.Name }}-test
+    name: panfs-tenant-operator-test
     namespace: {{ .Release.Namespace }}
 roleRef:
   kind: Role
-  name: {{ .Release.Name }}-test
+  name: panfs-tenant-operator-test
   apiGroup: rbac.authorization.k8s.io
 ---
 # SPDX-License-Identifier: Apache-2.0
@@ -119,17 +134,20 @@ roleRef:
 apiVersion: v1
 kind: Pod
 metadata:
-  name: {{ .Release.Name }}-test
+  name: panfs-tenant-operator-test
   namespace: {{ .Release.Namespace }}
   labels:
-    app: {{ .Release.Name }}
+    app: panfs-tenant-operator
     product: com.vdura.csi.panfs
+    {{- if .Values.labels }}
+    {{- toYaml .Values.labels | nindent 4 }}
+    {{- end }}
   annotations:
     "helm.sh/hook": test
     "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
 spec:
   restartPolicy: Never
-  serviceAccountName: {{ .Release.Name }}-test
+  serviceAccountName: panfs-tenant-operator-test
   {{- if .Values.imagePullSecrets }}
   imagePullSecrets:
     {{- range .Values.imagePullSecrets }}
@@ -138,13 +156,13 @@ spec:
   {{- end }}
   containers:
     - name: health-check
-      image: {{ .Values.image | replace "{{ .Chart.AppVersion }}" .Chart.AppVersion }}
-      imagePullPolicy: {{ .Values.pullPolicy }}
+      image: {{ .Values.tenantOperator.image | replace "{{ .Chart.AppVersion }}" .Chart.AppVersion }}
+      imagePullPolicy: {{ .Values.tenantOperator.pullPolicy }}
       args:
         - "--check"
         - "--namespace={{ .Release.Namespace }}"
-        - "--check-deployment={{ .Release.Name }}"
-        - "--check-timeout={{ .Values.test.timeout }}"
+        - "--check-deployment=panfs-tenant-operator"
+        - "--check-timeout={{ .Values.tenantOperator.test.timeout }}"
       securityContext:
         runAsNonRoot: true
         runAsUser: 65534

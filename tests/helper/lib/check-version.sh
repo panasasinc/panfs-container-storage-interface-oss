@@ -90,7 +90,6 @@ readonly version_re="${version//./\\.}"
 printf 'Checking that everything uses driver version %s\n' "$version"
 
 check_chart "$DRIVER_CHART"
-check_chart "charts/panfs-tenant-operator/Chart.yaml"
 check_chart "charts/panfs-storageclass/Chart.yaml"
 check_chart "charts/panfs-tenant/Chart.yaml"
 
@@ -98,7 +97,9 @@ for manifest in deploy/k8s/csi-driver/*.yaml examples/k8s/base/csi-panfs-driver.
     check_image_tags "$manifest"
 done
 
-check_image_tags "deploy/k8s/tenant-operator/panfs-tenant-operator.yaml" "$TENANT_OPERATOR_IMAGE_NAME"
+for manifest in deploy/k8s/csi-driver/*.yaml; do
+    check_image_tags "$manifest" "$TENANT_OPERATOR_IMAGE_NAME"
+done
 
 check_contains "Makefile" "^TENANT_OPERATOR_IMAGE[[:space:]]*\?=.*/${TENANT_OPERATOR_IMAGE_NAME}:${version_re}\$" \
     "the default TENANT_OPERATOR_IMAGE is not '${TENANT_OPERATOR_IMAGE_NAME}:${version}'"
@@ -106,7 +107,7 @@ check_contains "Makefile" "^TENANT_OPERATOR_IMAGE[[:space:]]*\?=.*/${TENANT_OPER
 check_contains "Makefile" "^CSI_IMAGE[[:space:]]*\?=.*/${IMAGE_NAME}:${version_re}\$" \
     "the default CSI_IMAGE is not '${IMAGE_NAME}:${version}'"
 
-for readme in charts/panfs-csi-driver/Readme.md charts/panfs-tenant-operator/Readme.md charts/panfs-storageclass/Readme.md charts/panfs-tenant/Readme.md; do
+for readme in charts/panfs-csi-driver/Readme.md charts/panfs-storageclass/Readme.md charts/panfs-tenant/Readme.md; do
     check_contains "$readme" "Version: ${version_re}\]" "no 'Version: ${version}' badge; run 'make manifests'"
     check_contains "$readme" "AppVersion: ${version_re}\]" "no 'AppVersion: ${version}' badge; run 'make manifests'"
 done

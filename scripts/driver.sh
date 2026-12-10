@@ -14,16 +14,19 @@
 # limitations under the License.
 
 # Purpose:
-# Deploy and remove the PanFS CSI driver (with the DFC kernel module) in the namespace csi-panfs.
+# Deploy and remove the PanFS CSI driver (with the DFC kernel module), the PanFS Tenant Operator and its two
+# resource definitions in the namespace csi-panfs.
 #
 # Usage:
 #   driver.sh info            print the settings and check them
 #   driver.sh check           check the settings only
 #   driver.sh deploy          deploy with Helm (USE_HELM=true or DFC_VERSION=stub) or the manifest, and wait
-#   driver.sh uninstall       remove it with Helm when it has a Helm release, and with the manifest otherwise
+#   driver.sh uninstall       delete every PanfsStorageClass and PanfsNetwork that is left, while the operator runs,
+#                             then remove the driver with Helm when it has a Helm release, and with the manifest
+#                             otherwise, then the CRDs
 #   driver.sh check-volumes   fail while PersistentVolumes of the driver exist
 #
-# Settings: USE_HELM, CSI_IMAGE, DFC_VERSION, DFC_REGISTRY, IMAGE_PULL_SECRET_NAME.
+# Settings: USE_HELM, CSI_IMAGE, TENANT_OPERATOR_IMAGE, DFC_VERSION, DFC_REGISTRY, IMAGE_PULL_SECRET_NAME.
 
 # shellcheck source=scripts/lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -32,9 +35,12 @@ readonly RELEASE="csi-panfs"
 readonly CHART="charts/panfs-csi-driver"
 readonly MANIFEST="deploy/k8s/csi-driver/template-csi-panfs.yaml"
 readonly DRIVER_NAME="com.vdura.csi.panfs"
+readonly OPERATOR="panfs-tenant-operator"
+# The order matters: a PanfsStorageClass uses the PanfsNetwork of its namespace, so it goes first.
+readonly CRDS=(panfsstorageclasses.panfs.vdura.com panfsnetworks.panfs.vdura.com)
 
 cmd_check() {
-    require CSI_IMAGE DFC_VERSION DFC_REGISTRY
+    require CSI_IMAGE TENANT_OPERATOR_IMAGE DFC_VERSION DFC_REGISTRY
 }
 
 cmd_info() {
@@ -42,6 +48,7 @@ cmd_info() {
     setting "USE_HELM" "${USE_HELM:-false}"
     show_variable IMAGE_PULL_SECRET_NAME
     show_variable CSI_IMAGE
+    show_variable TENANT_OPERATOR_IMAGE
     show_variable DFC_VERSION
     show_variable DFC_REGISTRY
     printf '\n'
@@ -54,6 +61,7 @@ deploy_with_helm() {
     args=(
         --namespace "${DRIVER_NAMESPACE}"
         --set csi.image="${CSI_IMAGE}"
+        --set tenantOperator.image="${TENANT_OPERATOR_IMAGE}"
         --set dfc.version="${DFC_VERSION}"
         --set dfc.privateRegistry="${DFC_REGISTRY}"
         --wait
@@ -63,6 +71,7 @@ deploy_with_helm() {
         args+=(
             --set csi.pullPolicy=IfNotPresent
             --set dfc.pullPolicy=IfNotPresent
+            --set tenantOperator.pullPolicy=IfNotPresent
             --set kmm.enabled=false
             --set seLinux=false
         )
@@ -79,6 +88,7 @@ deploy_with_manifest() {
         -e "s@<DFC_RELEASE_VERSION>@${DFC_VERSION}@g" \
         -e "s@<PANFS_DFC_KMM_PRIVATE_REGISTRY>@${DFC_REGISTRY}@g" \
         -e "s@[^ ]*panfs-csi-driver:.*@${CSI_IMAGE}@g" \
+        -e "s@[^ ]*panfs-tenant-operator:.*@${TENANT_OPERATOR_IMAGE}@g" \
         "${MANIFEST}" |
         kubectl apply --server-side -f - || exit 1
 }
@@ -97,16 +107,39 @@ cmd_deploy() {
 
     heading "Waiting for PanFS CSI Driver to be enrolled..."
     timeout 15m bash tests/helper/lib/wait.sh || die "PanFS CSI Driver is not ready"
+    kubectl -n "${DRIVER_NAMESPACE}" rollout status "deployment/${OPERATOR}" --timeout=5m || exit 1
     success "PanFS CSI Driver is deployed"
 }
 
+# delete_resources_left CRD - delete every resource of the CRD while the operator runs, which removes the finalizers.
+# Without the operator nobody removes them, and deleting the CRD would hang.
+delete_resources_left() {
+    local crd="$1" kind="${1%%.*}" left
+    crd_exists "${crd}" || return 0
+    left=$(kubectl get "${kind}" --all-namespaces --no-headers 2>/dev/null) || die "cannot list the ${kind}"
+    [[ -n "${left}" ]] || return 0
+    if ! kubectl -n "${DRIVER_NAMESPACE}" get deployment "${OPERATOR}" >/dev/null 2>&1; then
+        printf '%s\n' "${left}" >&2
+        die "these ${kind} are left, and the PanFS Tenant Operator that removes their finalizers does not run." \
+            "Deploy the driver again (make deploy-csi-driver), then uninstall again."
+    fi
+    heading "Deleting every ${kind} that is left:"
+    kubectl delete "${kind}" --all --all-namespaces --timeout="${UNINSTALL_TIMEOUT}" || exit 1
+}
+
 cmd_uninstall() {
+    local crd
     heading "Uninstalling PanFS CSI Driver..."
+    for crd in "${CRDS[@]}"; do
+        delete_resources_left "${crd}"
+    done
     if helm_release_exists "${RELEASE}" "${DRIVER_NAMESPACE}"; then
         helm uninstall "${RELEASE}" --namespace "${DRIVER_NAMESPACE}" --wait --timeout "${UNINSTALL_TIMEOUT}" || exit 1
     else
         kubectl delete -f "${MANIFEST}" --ignore-not-found --timeout="${UNINSTALL_TIMEOUT}" || exit 1
     fi
+    # Helm keeps the CRDs of a chart; the manifest has deleted them already.
+    kubectl delete crd "${CRDS[@]}" --ignore-not-found --timeout="${UNINSTALL_TIMEOUT}" || exit 1
     kubectl label node -l node-role.kubernetes.io/worker= node.kubernetes.io/csi-driver.panfs.ready- || exit 1
     success "PanFS CSI Driver is uninstalled"
 }

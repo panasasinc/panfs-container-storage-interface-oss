@@ -43,9 +43,9 @@ The operator then creates the DaemonSet of the node pods and its permissions in 
 
 ## Requirements
 
-- **The PanFS Tenant operator is installed** (chart [`panfs-tenant-operator`](../panfs-tenant-operator/Readme.md)).
-  The chart checks that the resource kind `PanfsNetwork` exists and stops otherwise. This proves that the operator
-  chart is installed, not that the operator pod runs.
+- **The PanFS Tenant operator is installed**: the [PanFS CSI driver chart](../panfs-csi-driver/Readme.md) is installed
+  with `tenantOperator.enabled=true` (the default). The chart checks that the resource kind `PanfsNetwork` exists
+  and stops otherwise. This proves that the CRDs are installed, not that the operator pod runs.
 - **One release per namespace.** The chart stops when the namespace has a `PanfsNetwork` of another release.
 - **With `existingSecret`, the Secret exists** and has the keys `api` and `token`. The chart checks this too.
 - The tenant network itself needs more: a privileged namespace, token permissions, and Calico pinned to the node

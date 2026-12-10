@@ -25,7 +25,7 @@ This is the reference of the chart. For concepts, a walk-through and troubleshoo
 
 ## What the chart creates
 
-The chart creates one `PanfsStorageClass` resource. The [PanFS Tenant operator](../panfs-tenant-operator/Readme.md)
+The chart creates one `PanfsStorageClass` resource. The [PanFS Tenant operator](../panfs-csi-driver/Readme.md)
 then builds the StorageClass of the PanFS CSI driver from it.
 
 - The name of the release is the name of the `PanfsStorageClass` and of the StorageClass.
@@ -40,9 +40,9 @@ then builds the StorageClass of the PanFS CSI driver from it.
 
 ## Requirements
 
-- **The PanFS Tenant operator is installed** (chart [`panfs-tenant-operator`](../panfs-tenant-operator/Readme.md)).
-  The chart checks that the kind `PanfsStorageClass` exists. This proves that the operator chart is installed,
-  not that the operator pod runs.
+- **The PanFS Tenant operator is installed**: the [PanFS CSI driver chart](../panfs-csi-driver/Readme.md) is installed
+  with `tenantOperator.enabled=true` (the default). The chart checks that the kind `PanfsStorageClass` exists.
+  This proves that the CRDs are installed, not that the operator pod runs.
 - **The namespace has a `PanfsNetwork` that is `Ready`**, for example from the [tenant chart](../panfs-tenant/Readme.md).
   For a realm without a tenant network, set `realmSecretName` instead;
   see [Realm without a tenant network](#realm-without-a-tenant-network).

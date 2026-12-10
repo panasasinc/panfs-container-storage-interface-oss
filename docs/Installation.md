@@ -142,21 +142,17 @@ Choose one way.
 
 #### 2.2.1 With Helm
 
+One chart installs the driver, the PanFS Tenant operator and the two resource definitions of the operator.
+
 ```bash
-# The CSI driver
 helm upgrade --install csi-panfs charts/panfs-csi-driver \
   --namespace csi-panfs --wait \
   --set dfc.version="${DFC_VERSION}" \
   --set dfc.privateRegistry="${DFC_REGISTRY}" \
   --set "imagePullSecrets[0]=${IMAGE_PULL_SECRET_NAME}"
-
-# The PanFS Tenant operator and its resource definitions
-helm upgrade --install panfs-tenant-operator charts/panfs-tenant-operator \
-  --namespace csi-panfs --wait
 ```
 
-The readme of each chart lists all its values: [driver](../charts/panfs-csi-driver/Readme.md),
-[operator](../charts/panfs-tenant-operator/Readme.md).
+The [readme of the chart](../charts/panfs-csi-driver/Readme.md) lists all its values, including `tenantOperator.*`.
 
 <details>
 <summary><b>2.2.2 With the Makefile</b></summary>
@@ -167,7 +163,7 @@ The Makefile reads the variables of 2.1, checks them, deploys each part and wait
 ```bash
 export USE_HELM=true                      # true uses the Helm charts, false the plain manifests
 
-make deploy-csi-driver deploy-tenant-operator
+make deploy-csi-driver
 ```
 
 </details>
@@ -178,16 +174,14 @@ make deploy-csi-driver deploy-tenant-operator
 The folder [deploy/k8s](../deploy/k8s/Readme.md) holds plain manifests, rendered from the charts.
 
 ```bash
-# The CSI driver (with KMM and SELinux support; deploy/k8s/Readme.md lists the other variants)
+# The CSI driver and the PanFS Tenant operator (with KMM and SELinux support;
+# deploy/k8s/Readme.md lists the other variants)
 sed -e "s|<PANFS_DFC_KMM_PRIVATE_REGISTRY>|${DFC_REGISTRY}|g" \
     -e "s|<DFC_RELEASE_VERSION>|${DFC_VERSION}|g" \
     -e "s|<IMAGE_PULL_SECRET_NAME>|${IMAGE_PULL_SECRET_NAME}|g" \
     deploy/k8s/csi-driver/template-csi-panfs.yaml > csi-panfs.yaml
 kubectl apply -f csi-panfs.yaml
 kubectl -n csi-panfs rollout status daemonset/csi-panfs-node
-
-# The PanFS Tenant operator and its resource definitions
-kubectl apply --server-side -f deploy/k8s/tenant-operator/panfs-tenant-operator.yaml
 kubectl -n csi-panfs rollout status deployment/panfs-tenant-operator
 ```
 
@@ -291,7 +285,7 @@ sed -e "s|<NAME>|${TENANT_NAMESPACE}|" \
     -e "s|<TENANT_NAMESPACE>|${TENANT_NAMESPACE}|" \
     -e "s|<SECRET_NAME>|${TENANT_NAMESPACE}-realm|" \
     -e "s|<LABEL_KEY>: <LABEL_VALUE>|panfs.vdura.com/tenant: ${TENANT_NAMESPACE}|" \
-    deploy/k8s/tenant-operator/template-panfsnetwork.yaml > "panfsnetwork-${TENANT_NAMESPACE}.yaml"
+    deploy/k8s/tenant/template-panfsnetwork.yaml > "panfsnetwork-${TENANT_NAMESPACE}.yaml"
 kubectl apply -f "panfsnetwork-${TENANT_NAMESPACE}.yaml"
 kubectl -n "${TENANT_NAMESPACE}" wait panfsnetwork/"${TENANT_NAMESPACE}" \
   --for=jsonpath='{.status.phase}'=Ready --timeout=5m
@@ -468,15 +462,14 @@ Do this after the last tenant is removed.
 
 ```bash
 # Installed with Helm: Helm does not delete the resource definitions of the operator
-helm uninstall panfs-tenant-operator --namespace csi-panfs --wait
-kubectl delete crd panfsnetworks.panfs.vdura.com panfsstorageclasses.panfs.vdura.com
 helm uninstall csi-panfs --namespace csi-panfs --wait
+kubectl delete crd panfsnetworks.panfs.vdura.com panfsstorageclasses.panfs.vdura.com
 
-# Installed with the Makefile: it stops while PersistentVolumes of the driver exist
-make uninstall-tenant-operator uninstall-csi-driver
+# Installed with the Makefile: it stops while PersistentVolumes of the driver exist.
+# It first deletes the PanfsStorageClass and PanfsNetwork objects that are left, then the driver, then the CRDs.
+make uninstall-csi-driver
 
-# Installed with kubectl
-kubectl delete -f deploy/k8s/tenant-operator/panfs-tenant-operator.yaml
+# Installed with kubectl: this deletes the operator and the resource definitions too
 kubectl delete -f csi-panfs.yaml
 
 # All ways: the node label that the driver sets, and the namespace

@@ -13,17 +13,7 @@
   # See the License for the specific language governing permissions and
   # limitations under the License.
 */}}
-{{- if eq .Release.Namespace "default" }}
-{{- fail "Installation into the 'default' namespace is not permitted. Use --namespace <namespace>." }}
-{{- end }}
-{{- /*
-  The operator serves the PanFS CSI driver, and its StorageClass part reads the namespace of the driver from the
-  CSIDriver object. Stop with a clear message when the driver is not installed. "helm template" and a client-side
-  dry run have no cluster: "lookup" finds nothing there, not even the namespace kube-system, and the check is skipped.
-*/}}
-{{- if and .Values.checkDriver (lookup "v1" "Namespace" "" "kube-system") (not (lookup "storage.k8s.io/v1" "CSIDriver" "" "com.vdura.csi.panfs")) }}
-{{- fail "The PanFS CSI driver is not installed in this cluster: the CSIDriver object com.vdura.csi.panfs does not exist. Install the chart panfs-csi-driver first. To skip this check, set checkDriver=false." }}
-{{- end }}
+{{- if .Values.tenantOperator.enabled }}
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2025 VDURA Inc.
 
@@ -31,11 +21,14 @@
 apiVersion: v1
 kind: ServiceAccount
 metadata:
-  name: {{ .Release.Name }}
+  name: panfs-tenant-operator
   namespace: {{ .Release.Namespace }}
   labels:
-    app: {{ .Release.Name }}
+    app: panfs-tenant-operator
     product: com.vdura.csi.panfs
+    {{- if .Values.labels }}
+    {{- toYaml .Values.labels | nindent 4 }}
+    {{- end }}
 ---
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2025 VDURA Inc.
@@ -45,10 +38,13 @@ metadata:
 kind: ClusterRole
 apiVersion: rbac.authorization.k8s.io/v1
 metadata:
-  name: {{ .Release.Namespace }}-{{ .Release.Name }}-node
+  name: {{ .Release.Namespace }}-tenant-operator-node
   labels:
-    app: {{ .Release.Name }}
+    app: panfs-tenant-operator
     product: com.vdura.csi.panfs
+    {{- if .Values.labels }}
+    {{- toYaml .Values.labels | nindent 4 }}
+    {{- end }}
 rules:
   - apiGroups: [""]
     resources: ["nodes"]
@@ -62,10 +58,13 @@ rules:
 kind: ClusterRole
 apiVersion: rbac.authorization.k8s.io/v1
 metadata:
-  name: {{ .Release.Namespace }}-{{ .Release.Name }}
+  name: {{ .Release.Namespace }}-tenant-operator
   labels:
-    app: {{ .Release.Name }}
+    app: panfs-tenant-operator
     product: com.vdura.csi.panfs
+    {{- if .Values.labels }}
+    {{- toYaml .Values.labels | nindent 4 }}
+    {{- end }}
 rules:
   # Read the PanfsNetworks, hold them with a finalizer, and report their status
   - apiGroups: ["panfs.vdura.com"]
@@ -139,7 +138,7 @@ rules:
   # Allow binding the ClusterRole of the node pods, and nothing else
   - apiGroups: ["rbac.authorization.k8s.io"]
     resources: ["clusterroles"]
-    resourceNames: ["{{ .Release.Namespace }}-{{ .Release.Name }}-node"]
+    resourceNames: ["{{ .Release.Namespace }}-tenant-operator-node"]
     verbs: ["bind"]
 ---
 # SPDX-License-Identifier: Apache-2.0
@@ -149,15 +148,19 @@ rules:
 kind: ClusterRoleBinding
 apiVersion: rbac.authorization.k8s.io/v1
 metadata:
-  name: {{ .Release.Namespace }}-{{ .Release.Name }}
+  name: {{ .Release.Namespace }}-tenant-operator
   labels:
-    app: {{ .Release.Name }}
+    app: panfs-tenant-operator
     product: com.vdura.csi.panfs
+    {{- if .Values.labels }}
+    {{- toYaml .Values.labels | nindent 4 }}
+    {{- end }}
 subjects:
   - kind: ServiceAccount
-    name: {{ .Release.Name }}
+    name: panfs-tenant-operator
     namespace: {{ .Release.Namespace }}
 roleRef:
   kind: ClusterRole
-  name: {{ .Release.Namespace }}-{{ .Release.Name }}
+  name: {{ .Release.Namespace }}-tenant-operator
   apiGroup: rbac.authorization.k8s.io
+{{- end }}

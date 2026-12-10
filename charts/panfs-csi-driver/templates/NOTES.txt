@@ -14,3 +14,12 @@ Verification steps:
 2. Check CSIDriver:
    kubectl get csidrivers.storage.k8s.io -l product=com.vdura.csi.panfs
 {{- end  }}
+{{- if .Values.tenantOperator.enabled }}
+
+The PanFS Tenant operator is installed too. It serves PanfsNetwork and PanfsStorageClass (panfs.vdura.com/v1alpha1).
+   kubectl -n {{ .Release.Namespace }} rollout status deployment/panfs-tenant-operator
+   helm test {{ .Release.Name }} -n {{ .Release.Namespace }} --logs
+
+Next: a tenant (chart panfs-tenant), then a StorageClass (chart panfs-storageclass).
+See docs/Installation.md for the full install.
+{{- end }}
