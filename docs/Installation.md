@@ -64,8 +64,8 @@ flowchart LR
 
 The driver talks to the realm through PanAPI over HTTPS (or HTTP, when the address starts with `http://`). Each
 tenant of the cluster needs a token of a PanAPI service account; the driver works inside the tenant of the token.
-Prepare the realm with `panctl`, signed in as the realm administrator (role `platform-admin`). Sign in with a
-password: a session that uses an API token cannot issue tokens.
+The commands below use `panctl`, signed in as the realm administrator (role `platform-admin`); see the PanFS
+documentation for `panctl` itself.
 
 ```bash
 panctl auth login <DIRECTOR>
@@ -82,8 +82,13 @@ Set the variables of the steps below:
 
 ```bash
 TENANT=platform        # single-tenant mode; for a tenant with a tenant network, its name, for example acmecsi
-SS_ID=1                # storage set of the volumes; panctl storagesets list shows the ids
-QUOTA=1TiB             # quota of the tenant in that storage set; GB is 10^9 bytes, GiB is 2^30
+SS_ID=1                # storage set of the volumes
+QUOTA=1TiB             # space that the volumes of the cluster may use in that storage set
+
+# Tenant with a tenant network only
+CIDR=192.168.0.0/16    # address range of the tenant network
+GATEWAY=192.168.0.1    # its gateway
+SEGMENT_ID=<SEGMENT_ID>  # VLAN id or VXLAN VNI of the tenant network
 ```
 
 ### Single-tenant mode
@@ -98,13 +103,9 @@ pan_rm_configdb_util -s uint32:tenant.platform.mount:1
 
 ### Tenant with a tenant network
 
-Give the tenant a subnet: the tenant network that its nodes join. The tenant becomes `active` once it has the subnet.
+Give the tenant a subnet: the tenant network that its nodes join.
 
 ```bash
-CIDR=192.168.0.0/16    # address range of the tenant network
-GATEWAY=192.168.0.1    # its gateway
-SEGMENT_ID=<SEGMENT_ID>  # VLAN id or VXLAN VNI, as panctl subnets segment-type get says; unique in the realm
-
 panctl subnets create \
   --tenant "${TENANT}" \
   --name "${TENANT}-net" \
@@ -113,15 +114,11 @@ panctl subnets create \
   --segment-id "${SEGMENT_ID}"
 ```
 
-The segment id must not be in use by another subnet of the realm, and it cannot change after creation. Subnets take
-`--tenant`, not `--as-tenant-admin`: no tenant role may manage subnets, so a command run as the tenant administrator
-is refused. The operator reads the subnet and the segment type of the realm and builds the tenant network on the
-nodes; see the [Tenant guide](./Tenant.md).
+The operator reads the subnet and builds the tenant network on the nodes; see the [Tenant guide](./Tenant.md).
 
 ### Storage set
 
-Both kinds of tenant need a storage set with a quota: the space that the volumes of the cluster may use in it. The
-command assigns the storage set, or changes its quota when it is already assigned:
+Both kinds of tenant need a storage set with a quota; the volumes of the cluster are created in it:
 
 ```bash
 panctl tenants assign-storagesets --tenant "${TENANT}" --storageset-id "${SS_ID}" --quota "${QUOTA}"
@@ -165,12 +162,12 @@ panctl service-accounts tokens create \
 
 ### Check the token
 
-`tokens create` prints the token once; keep the file private. A token lives 30, 90, 180 or 365 days; see
-[Token lifetime and rotation](./Overview.md#token-lifetime-and-rotation). `set-roles` replaces the roles of the
-account, so check the name before you run it. The answer of this call names the tenant and the role of the token:
+Keep the token file private; it is the credential of the driver. To renew the token before it expires, see
+[Token lifetime and rotation](./Overview.md#token-lifetime-and-rotation). The answer names the tenant and the role of
+the token:
 
 ```bash
-PANCTL_API_SERVER="<REALM_API>" PANCTL_API_TOKEN="$(cat <TOKEN_FILE>)" panctl api GET /api/v1/auth/me
+PANCTL_API_SERVER="<REALM_API>" PANCTL_API_TOKEN="$(cat "${TENANT}.token")" panctl api GET /api/v1/auth/me
 ```
 
 ## 1. Prepare the cluster
