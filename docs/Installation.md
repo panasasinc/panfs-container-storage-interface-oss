@@ -320,35 +320,48 @@ Then install the tenant in one of three ways. Each waits until the phase of the 
 #### 5.1.1 With Helm
 
 The chart creates the namespace of the tenant, a Secret with the address and the token of the realm, and the
-`PanfsTenant`:
+`PanfsTenant`.
 
-```bash
-# The name of the release is the name of the PanfsTenant
-helm upgrade --install "${TENANT_NAMESPACE}" charts/panfs-tenant \
-  --namespace "${TENANT_NAMESPACE}" --create-namespace \
-  --set realm.api="${REALM_API}" --set realm.insecureSkipTLSVerify=true \
-  --set realm.token="${REALM_TOKEN}" \
-  --set network.enabled=true \
-  --set tenant="${TENANT_NAMESPACE}" --wait
+##### 5.1.1.1 Platform tenant
 
-# Wait until the operator reports the tenant as Ready: its nodes are on the tenant network
-kubectl -n "${TENANT_NAMESPACE}" wait panfstenant/"${TENANT_NAMESPACE}" \
-  --for=jsonpath='{.status.phase}'=Ready --timeout=5m
-```
-
-For the platform tenant, install the tenant without `network.enabled`. Without `tenant`, the volumes mount on every
-node with the CSI node plugin; with `tenant=platform`, only on the nodes labelled `panfs.vdura.com/tenant=platform`:
+Install the tenant without `network.enabled`. In this example, the volumes mount on every node with the CSI node
+plugin:
 
 ```bash
 helm upgrade --install platform charts/panfs-tenant \
   --namespace csi-platform --create-namespace \
   --set realm.api="${REALM_API}" \
-  --set realm.token="$(cat platform.token)" --wait
+  --set realm.token="${REALM_TOKEN}" \
+  --wait
 ```
 
-Before you use this on a production realm, read [Options](#options): `realm.insecureSkipTLSVerify=true` is for
-test realms only, and Pod Security can block the tenant network. The [tenant chart readme](../charts/panfs-tenant/Readme.md)
-lists all its values.
+##### 5.1.1.2 Multi-tenant mode
+
+Install the tenant with `network.enabled=true`: the operator puts the nodes labelled above on the tenant network,
+and the volumes of the tenant mount only on them:
+
+```bash
+# The name of the release is the name of the PanfsTenant
+helm upgrade --install "${TENANT_NAMESPACE}" charts/panfs-tenant \
+  --namespace "${TENANT_NAMESPACE}" --create-namespace \
+  --set realm.api="${REALM_API}" \
+  --set realm.token="${REALM_TOKEN}" \
+  --set network.enabled=true \
+  --set tenant="${TENANT_NAMESPACE}" \
+  --wait
+```
+
+##### 5.1.1.3 Check the tenant
+
+```bash
+# Wait until the operator reports the tenant as Ready; in multi-tenant mode, its nodes are then on the tenant network.
+# For the platform tenant, the namespace is csi-platform and the PanfsTenant is platform.
+kubectl -n "${TENANT_NAMESPACE}" wait panfstenant/"${TENANT_NAMESPACE}" \
+  --for=jsonpath='{.status.phase}'=Ready --timeout=5m
+```
+
+For a realm with a self-signed certificate, and for Pod Security, read [Options](#options). The
+[tenant chart readme](../charts/panfs-tenant/Readme.md) lists all its values.
 
 <details>
 <summary><b>5.1.2 With the Makefile</b></summary>
