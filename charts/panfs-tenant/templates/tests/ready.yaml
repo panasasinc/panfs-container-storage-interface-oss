@@ -18,7 +18,7 @@
   The pod is a test hook, so the install does not start it. Its ServiceAccount and its permission are plain
   resources of the release: a hook resource is not removed by "helm uninstall", and these three must not stay behind.
 */}}
-{{- if and .Values.network.enabled .Values.test.enabled }}
+{{- if .Values.test.enabled }}
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2025 VDURA Inc.
 

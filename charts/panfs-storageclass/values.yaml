@@ -12,12 +12,12 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# Everything is optional. In the namespace of a tenant (chart panfs-tenant), the defaults give a working StorageClass.
+# Everything is optional. In the namespace of a PanfsTenant, the defaults give a working StorageClass.
 
-# -- Only in a namespace without a `PanfsTenant` (a realm that is reachable without a tenant network):
+# -- Only for a realm that is reachable without a tenant network, in a namespace without a `PanfsTenant`:
 # name of a Secret in the namespace of the release with the keys `api` and `token`,
-# and optionally `ca_cert` and `insecure_skip_tls_verify`. Leave it empty to use `panfs-realm`, the Secret of the
-# chart panfs-tenant. Leave it empty in the namespace of a `PanfsTenant`: the operator uses the Secret of the `PanfsTenant`.
+# and optionally `ca_cert` and `insecure_skip_tls_verify`.
+# Leave it empty in the namespace of a `PanfsTenant`: the operator uses the Secret of the `PanfsTenant`.
 realmSecretName: ""
 
 # -- PanFS parameters of new volumes, for example `panfs.csi.vdura.com/layout`. Without them the defaults of the driver apply.
@@ -33,8 +33,9 @@ reclaimPolicy: ""
 # -- (bool) Whether a volume can be expanded. Empty means the default of the operator: `true`.
 allowVolumeExpansion:
 
-# -- `Immediate` or `WaitForFirstConsumer`. Empty means the default of the operator: `Immediate` with a tenant network,
-# `WaitForFirstConsumer` without one. With a tenant network, `WaitForFirstConsumer` is refused.
+# -- `Immediate` or `WaitForFirstConsumer`. Empty means the default of the operator: `Immediate` when the tenant binds
+# its volumes to nodes (a tenant network or a node selector), `WaitForFirstConsumer` otherwise. `WaitForFirstConsumer`
+# is refused when the tenant binds its volumes to nodes.
 # It cannot change after the StorageClass was created.
 volumeBindingMode: ""
 
@@ -56,9 +57,8 @@ test:
   # -- How long the test waits for the phase `Ready`
   timeout: 120s
 
-# -- Before the install, check that the namespace has a Ready `PanfsTenant` or, without one, the Secret `panfs-realm`
-# (or `realmSecretName`), that the Secret has `api` and `token`, and that the StorageClass name is free.
-# Set it to `false` to skip the check.
+# -- Before the install, check that the namespace has a Ready `PanfsTenant` (or `realmSecretName` is set and there is none),
+# that the Secret has `api` and `token`, and that the StorageClass name is free. Set it to `false` to skip the check.
 checkNamespace: true
 
 # -- Check that the PanFS Tenant operator is installed before anything is created.

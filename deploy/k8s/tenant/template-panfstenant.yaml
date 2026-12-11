@@ -13,6 +13,11 @@ spec:
   # Secret in the same namespace with the keys api and token: PanAPI address and token of the tenant
   realmSecretName: <SECRET_NAME>
 
+  # The tenant network. Set enabled to false for a realm that the nodes reach over their own network
+  # (single-tenant mode): the operator then starts no pods.
+  network:
+    enabled: true
+
   # The nodes of the tenant. Remove nodeSelector to use all nodes of the cluster.
   nodeSelector:
     <LABEL_KEY>: <LABEL_VALUE>

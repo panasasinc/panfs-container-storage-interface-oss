@@ -86,7 +86,11 @@ type PanfsTenantSpec struct {
 	// RealmSecretName names a Secret in the namespace of the resource with the keys api, token and, optionally, ca_cert.
 	// The tenant is the one the token belongs to.
 	RealmSecretName string `json:"realmSecretName"`
+	// Network puts the nodes of the tenant on the network of the tenant. Without it, the nodes reach the realm
+	// over their own network, as in single-tenant mode: the operator starts no pods on them.
+	Network NetworkSpec `json:"network,omitempty"`
 	// NodeSelector selects the nodes of the tenant. Without it, they are all nodes of the cluster.
+	// Its labels are part of the topology of the tenant, with or without a tenant network.
 	NodeSelector map[string]string `json:"nodeSelector,omitempty"`
 	// VLANParentInterface names the interface of the nodes that carries the VLAN, when the subnet of the tenant
 	// is a VLAN segment. Without it, the interface with the underlay address of the node is used.
@@ -95,6 +99,11 @@ type PanfsTenantSpec struct {
 	Interval        string  `json:"interval,omitempty"`
 	FirewalldZone   *string `json:"firewalldZone,omitempty"`
 	DetachOnRemoval *bool   `json:"detachOnRemoval,omitempty"`
+}
+
+// NetworkSpec turns the tenant network on.
+type NetworkSpec struct {
+	Enabled bool `json:"enabled,omitempty"`
 }
 
 // Topology is a node label as a key and a value.
@@ -128,10 +137,11 @@ type PanfsTenantStatus struct {
 	DesiredNodes       int64  `json:"desiredNodes"`
 	ReadyNodes         int64  `json:"readyNodes"`
 	ObservedGeneration int64  `json:"observedGeneration,omitempty"`
-	// ManagedTopology is the node label that the pods set on a node where the network of the tenant works:
-	// the key panfs.vdura.com/tenant-network and, as its value, the namespace of the resource.
-	// A StorageClass uses it in allowedTopologies, and a workload in its node selector.
-	ManagedTopology *Topology `json:"managedTopology,omitempty"`
+	// Topology holds the node labels that a node of the tenant has, all of them: the labels of spec.nodeSelector
+	// and, with the tenant network, the label that the pods set where the network works (the key
+	// panfs.vdura.com/tenant-network and, as its value, the namespace of the resource). A StorageClass uses them
+	// as one term of allowedTopologies. Empty when the volumes of the tenant can be mounted on every node.
+	Topology []Topology `json:"topology,omitempty"`
 
 	// Interface is the name of the tenant interface on the nodes, once a node reported it.
 	Interface string `json:"interface,omitempty"`
@@ -166,8 +176,10 @@ type NodeOptions struct {
 
 // TenantResolver tells which tenant a token belongs to.
 type TenantResolver interface {
-	GetTenantNetwork(ctx context.Context, secrets map[string]string) (*panapi.TenantNetwork, error)
+	GetTenantName(ctx context.Context, secrets map[string]string) (string, error)
 }
+
+var _ TenantResolver = (*panapi.Client)(nil)
 
 // cachedTenant is the tenant name of one Secret version.
 type cachedTenant struct {
@@ -278,7 +290,7 @@ func (o *Operator) reconcile(ctx context.Context, item *unstructured.Unstructure
 			status.Tenant = last.Tenant
 		}
 		if status.DaemonSet == "" {
-			status.DaemonSet, status.ManagedTopology = last.DaemonSet, last.ManagedTopology
+			status.DaemonSet, status.Topology = last.DaemonSet, last.Topology
 		}
 		if status.Conditions == nil {
 			status.Conditions = last.Conditions
@@ -286,7 +298,7 @@ func (o *Operator) reconcile(ctx context.Context, item *unstructured.Unstructure
 		o.eventOnce(ctx, item, "state", EventTypeError, reasonOf(err), upperFirst(err.Error()))
 	} else {
 		message := status.Message
-		if status.Phase == PhaseReady {
+		if status.Phase == PhaseReady && status.DaemonSet != "" {
 			message = fmt.Sprintf("the tenant network works on every node of tenant %s (%d of %d)",
 				status.Tenant, status.ReadyNodes, status.DesiredNodes)
 		}
@@ -335,6 +347,14 @@ func (o *Operator) apply(ctx context.Context, item *unstructured.Unstructured, l
 		return status, withReason(ReasonInvalidSpec,
 			fmt.Errorf("the name %q in spec.firewalldZone is not a valid firewalld zone name", *spec.FirewalldZone))
 	}
+	// An empty selector selects every node.
+	if _, err := labels.ValidatedSelectorFromSet(spec.NodeSelector); err != nil {
+		return status, withReason(ReasonInvalidSpec, fmt.Errorf("the node selector in spec.nodeSelector is not valid: %w", err))
+	}
+	if _, set := spec.NodeSelector[ReadyLabelKey]; set {
+		return status, withReason(ReasonInvalidSpec, fmt.Errorf(
+			"spec.nodeSelector cannot use the label %s: the pods of the tenant network set it", ReadyLabelKey))
+	}
 
 	// The value of the ready label is the namespace, so one namespace holds the network of one tenant.
 	if owner, claimed := o.namespaces[namespace]; claimed && owner != name {
@@ -349,6 +369,11 @@ func (o *Operator) apply(ctx context.Context, item *unstructured.Unstructured, l
 	if err != nil {
 		return status, err
 	}
+	if !spec.Network.Enabled {
+		// No claim on the tenant or on the nodes: without pods, tenants do not get in the way of each other.
+		status.Tenant, status.Topology = tenant, topologyOf(spec, namespace)
+		return o.applyWithoutNetwork(ctx, item, spec, status, log)
+	}
 	// A node is on one tenant network through one DaemonSet: a second one would undo the work of the first
 	// when it is removed.
 	if owner, claimed := o.claims[tenant]; claimed && owner != namespace+"/"+name {
@@ -360,12 +385,7 @@ func (o *Operator) apply(ctx context.Context, item *unstructured.Unstructured, l
 	}
 	// Only now: a refused PanfsTenant must not report the tenant of another one as its own. The next pass
 	// reads the claim of a running PanfsTenant from its status, and would take the tenant over with it.
-	status.Tenant = tenant
-	status.ManagedTopology = &Topology{Key: ReadyLabelKey, Value: namespace}
-	// An empty selector selects every node.
-	if _, err := labels.ValidatedSelectorFromSet(spec.NodeSelector); err != nil {
-		return status, withReason(ReasonInvalidSpec, fmt.Errorf("the node selector in spec.nodeSelector is not valid: %w", err))
-	}
+	status.Tenant, status.Topology = tenant, topologyOf(spec, namespace)
 	selectorText := labels.SelectorFromSet(spec.NodeSelector).String()
 	nodesText := "all nodes"
 	if selectorText != "" {
@@ -433,7 +453,7 @@ func (o *Operator) apply(ctx context.Context, item *unstructured.Unstructured, l
 	if status.Nodes, status.Interface, err = o.nodeStatuses(ctx, selectorText, namespace); err != nil {
 		return status, err
 	}
-	o.checkDriver(ctx, item, &status)
+	o.checkDriver(ctx, item, &status, ReadyLabelKey+"="+namespace)
 	switch {
 	case status.DesiredNodes == 0 && len(status.Nodes) > 0:
 		// Nodes match the selector, but the DaemonSet has not counted them yet: it was created a moment ago.
@@ -453,32 +473,130 @@ func (o *Operator) apply(ctx context.Context, item *unstructured.Unstructured, l
 	return status, nil
 }
 
-// remove deletes the DaemonSet of a PanfsTenant that is being deleted, waits until its pods are gone,
-// and then lets the PanfsTenant go. A pod that sees its DaemonSet being deleted cleans up its node.
+// applyWithoutNetwork serves a tenant whose nodes reach the realm over their own network: it starts no pods.
+// A resource that had a tenant network stops it first. With a node selector, the status lists the selected
+// nodes, and the condition CSIDriverReady reports those without the PanFS CSI node plugin.
+func (o *Operator) applyWithoutNetwork(ctx context.Context, item *unstructured.Unstructured, spec PanfsTenantSpec,
+	status PanfsTenantStatus, log klog.Logger) (PanfsTenantStatus, error) {
+	if hasFinalizer(item) {
+		stopped, err := o.stopNetwork(ctx, item, log)
+		if err != nil {
+			return status, err
+		}
+		if !stopped {
+			status.Phase = PhasePending
+			status.Message = "stopping the tenant network: waiting for the pods to clean up their nodes"
+			return status, nil
+		}
+		if err := o.removeFinalizer(ctx, item); err != nil {
+			return status, err
+		}
+		log.Info("the tenant network was stopped")
+		o.events(item).Event(ctx, corev1.EventTypeNormal, ReasonNetworkStopped,
+			"Stopped the tenant network: the nodes reach the realm over their own network")
+	}
+	o.eventOnce(ctx, item, "secret", corev1.EventTypeNormal, ReasonSecretFound,
+		fmt.Sprintf("Using Secret %s; its token belongs to tenant %s", spec.RealmSecretName, status.Tenant))
+
+	if len(spec.NodeSelector) == 0 {
+		status.Phase = PhaseReady
+		status.Message = fmt.Sprintf("no tenant network and no node selector: the volumes of tenant %s "+
+			"can be mounted on every node with the PanFS CSI node plugin", status.Tenant)
+		return status, nil
+	}
+	selectorText := labels.SelectorFromSet(spec.NodeSelector).String()
+	nodes, err := o.listNodes(ctx, selectorText)
+	if err != nil {
+		return status, err
+	}
+	for i := range nodes.Items {
+		node := NodeStatus{State: NodeStateReady}
+		if nodes.Items[i].Labels[DriverReadyLabelKey] != "true" {
+			node.Message = noDriverMessage
+		}
+		if status.Nodes == nil {
+			status.Nodes = make(map[string]NodeStatus, len(nodes.Items))
+		}
+		status.Nodes[nodes.Items[i].Name] = node
+	}
+	status.DesiredNodes, status.ReadyNodes = int64(len(nodes.Items)), int64(len(nodes.Items))
+	o.checkDriver(ctx, item, &status, selectorText)
+	if len(nodes.Items) == 0 {
+		status.Phase = PhasePending
+		status.Message = "no node has the label " + selectorText + "; label the nodes of the tenant, or fix the selector"
+		return status, nil
+	}
+	status.Phase = PhaseReady
+	status.Message = fmt.Sprintf("no tenant network: the volumes of tenant %s can be mounted on the %s with the label %s",
+		status.Tenant, countNodes(len(nodes.Items)), selectorText)
+	return status, nil
+}
+
+// topologyOf returns the topology of a tenant: the labels of the node selector, sorted by key, and the ready
+// label of the tenant network when it is on. A node of the tenant has all of them.
+func topologyOf(spec PanfsTenantSpec, namespace string) []Topology {
+	keys := make([]string, 0, len(spec.NodeSelector))
+	for key := range spec.NodeSelector {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	var topology []Topology
+	for _, key := range keys {
+		topology = append(topology, Topology{Key: key, Value: spec.NodeSelector[key]})
+	}
+	if spec.Network.Enabled {
+		topology = append(topology, Topology{Key: ReadyLabelKey, Value: namespace})
+	}
+	return topology
+}
+
+// remove stops the tenant network of a PanfsTenant that is being deleted, and then lets the PanfsTenant go.
 func (o *Operator) remove(ctx context.Context, item *unstructured.Unstructured, log klog.Logger) error {
 	if !hasFinalizer(item) {
 		return nil
 	}
+	stopped, err := o.stopNetwork(ctx, item, log)
+	if err != nil {
+		return err
+	}
+	if !stopped {
+		status := statusOf(item)
+		status.Phase, status.Message = PhaseRemoving, "waiting for the pods to clean up their nodes"
+		o.eventOnce(ctx, item, "state", corev1.EventTypeNormal, ReasonRemoving,
+			"Deleting DaemonSet "+namePrefix+item.GetName()+"; waiting for the pods to clean up their nodes")
+		return o.writeStatus(ctx, item, status)
+	}
+	if err := o.removeFinalizer(ctx, item); err != nil {
+		return err
+	}
+	delete(o.tenants, item.GetNamespace()+"/"+item.GetName())
+	for _, kind := range []string{"state", "secret", "driver"} {
+		delete(o.reported, string(item.GetUID())+"/"+kind)
+	}
+	log.Info("the pods are gone; the PanfsTenant was released")
+	return nil
+}
+
+// stopNetwork deletes the DaemonSet of a PanfsTenant and reports false until its pods are gone; a pod that
+// sees its DaemonSet being deleted cleans up its node. Then it removes what the pods left behind, and the
+// ClusterRoleBinding, and reports true.
+func (o *Operator) stopNetwork(ctx context.Context, item *unstructured.Unstructured, log klog.Logger) (bool, error) {
 	namespace, objectName := item.GetNamespace(), namePrefix+item.GetName()
 
 	daemonSet, err := o.Kube.AppsV1().DaemonSets(namespace).Get(ctx, objectName, metav1.GetOptions{})
 	if err != nil && !apierrors.IsNotFound(err) {
-		return fmt.Errorf("read the DaemonSet: %w", err)
+		return false, fmt.Errorf("read the DaemonSet: %w", err)
 	}
 	if err == nil {
 		if daemonSet.DeletionTimestamp == nil {
 			foreground := metav1.DeletePropagationForeground
 			err := o.Kube.AppsV1().DaemonSets(namespace).Delete(ctx, objectName, metav1.DeleteOptions{PropagationPolicy: &foreground})
 			if err != nil && !apierrors.IsNotFound(err) {
-				return fmt.Errorf("delete the DaemonSet: %w", err)
+				return false, fmt.Errorf("delete the DaemonSet: %w", err)
 			}
 			log.Info("the DaemonSet is being deleted; waiting for its pods to clean up", "daemonSet", objectName)
 		}
-		status := statusOf(item)
-		status.Phase, status.Message = PhaseRemoving, "waiting for the pods to clean up their nodes"
-		o.eventOnce(ctx, item, "state", corev1.EventTypeNormal, ReasonRemoving,
-			"Deleting DaemonSet "+objectName+"; waiting for the pods to clean up their nodes")
-		return o.writeStatus(ctx, item, status)
+		return false, nil
 	}
 
 	// The pods are gone. A pod that lost its permissions before it stopped (the whole namespace was deleted)
@@ -491,12 +609,12 @@ func (o *Operator) remove(ctx context.Context, item *unstructured.Unstructured, 
 			LabelSelector: labels.SelectorFromSet(labels.Set{ReadyLabelKey: namespace}).String(),
 		})
 		if err != nil {
-			return fmt.Errorf("list the nodes with the label %s=%s: %w", ReadyLabelKey, namespace, err)
+			return false, fmt.Errorf("list the nodes with the label %s=%s: %w", ReadyLabelKey, namespace, err)
 		}
 	}
 	for i := range left.Items {
 		if err := o.cleanNode(ctx, &left.Items[i], true, true); err != nil {
-			return err
+			return false, err
 		}
 		// The log too: in a namespace that is being deleted, the event cannot be written.
 		log.Info("removed a label that the pod of the node left behind", "node", left.Items[i].Name,
@@ -508,9 +626,13 @@ func (o *Operator) remove(ctx context.Context, item *unstructured.Unstructured, 
 
 	err = o.Kube.RbacV1().ClusterRoleBindings().Delete(ctx, clusterBindingName(namespace, objectName), metav1.DeleteOptions{})
 	if err != nil && !apierrors.IsNotFound(err) {
-		return fmt.Errorf("delete the ClusterRoleBinding: %w", err)
+		return false, fmt.Errorf("delete the ClusterRoleBinding: %w", err)
 	}
+	return true, nil
+}
 
+// removeFinalizer removes the finalizer of the operator from the PanfsTenant.
+func (o *Operator) removeFinalizer(ctx context.Context, item *unstructured.Unstructured) error {
 	var finalizers []string
 	for _, finalizer := range item.GetFinalizers() {
 		if finalizer != Finalizer {
@@ -518,15 +640,14 @@ func (o *Operator) remove(ctx context.Context, item *unstructured.Unstructured, 
 		}
 	}
 	item.SetFinalizers(finalizers)
-	if _, err := o.Dynamic.Resource(PanfsTenantGVR).Namespace(namespace).Update(ctx, item, metav1.UpdateOptions{}); err != nil &&
-		!apierrors.IsNotFound(err) {
+	updated, err := o.Dynamic.Resource(PanfsTenantGVR).Namespace(item.GetNamespace()).Update(ctx, item, metav1.UpdateOptions{})
+	if apierrors.IsNotFound(err) {
+		return nil
+	}
+	if err != nil {
 		return fmt.Errorf("remove the finalizer: %w", err)
 	}
-	delete(o.tenants, namespace+"/"+item.GetName())
-	for _, kind := range []string{"state", "secret", "driver"} {
-		delete(o.reported, string(item.GetUID())+"/"+kind)
-	}
-	log.Info("the pods are gone; the PanfsTenant was released")
+	item.SetResourceVersion(updated.GetResourceVersion())
 	return nil
 }
 
@@ -574,19 +695,19 @@ func (o *Operator) resolveTenant(ctx context.Context, namespace, secretName stri
 	for name, value := range secret.Data {
 		secrets[name] = strings.TrimSpace(string(value))
 	}
-	network, err := o.API.GetTenantNetwork(ctx, secrets)
+	tenant, err := o.API.GetTenantName(ctx, secrets)
 	if err != nil {
 		return "", withReason(ReasonPanAPIError,
 			fmt.Errorf("read the tenant of the token in Secret %q from PanAPI: %w", secretName, err))
 	}
-	if network == nil || network.TenantName == "" {
+	if tenant == "" {
 		return "", withReason(ReasonPanAPIError, fmt.Errorf("PanAPI returned no tenant name for the token in Secret %q", secretName))
 	}
 	if o.tenants == nil {
 		o.tenants = make(map[string]cachedTenant)
 	}
-	o.tenants[key] = cachedTenant{secretVersion: secret.ResourceVersion, tenant: network.TenantName, at: time.Now()}
-	return network.TenantName, nil
+	o.tenants[key] = cachedTenant{secretVersion: secret.ResourceVersion, tenant: tenant, at: time.Now()}
+	return tenant, nil
 }
 
 // clusterBindingName returns the name of the ClusterRoleBinding of one PanfsTenant.
@@ -877,9 +998,10 @@ const noDriverMessage = "no PanFS CSI node plugin runs on the node (no label " +
 	"=true): pods of PanFS volumes are scheduled here, but their volumes cannot be mounted"
 
 // checkDriver sets the condition CSIDriverReady from the nodes in the status, and reports a Warning event when
-// a node with the ready label has no PanFS CSI node plugin. Such a node is outside kmm.selector of the driver
-// chart, or the node plugin does not start there. The status must hold the nodes already.
-func (o *Operator) checkDriver(ctx context.Context, item *unstructured.Unstructured, status *PanfsTenantStatus) {
+// a node of the tenant has no PanFS CSI node plugin. Such a node is outside kmm.selector of the driver
+// chart, or the node plugin does not start there. The status must hold the nodes already. label names the
+// labels that send pods to the nodes: the ready label with a tenant network, the node selector without one.
+func (o *Operator) checkDriver(ctx context.Context, item *unstructured.Unstructured, status *PanfsTenantStatus, label string) {
 	var missing []string
 	for name, node := range status.Nodes {
 		if node.State == NodeStateReady && node.Message == noDriverMessage {
@@ -887,7 +1009,6 @@ func (o *Operator) checkDriver(ctx context.Context, item *unstructured.Unstructu
 		}
 	}
 	sort.Strings(missing)
-	label := ReadyLabelKey + "=" + item.GetNamespace()
 
 	condition := metav1.Condition{
 		Type: ConditionCSIDriverReady, Status: metav1.ConditionTrue, Reason: ReasonCSIDriverFound,
@@ -902,8 +1023,8 @@ func (o *Operator) checkDriver(ctx context.Context, item *unstructured.Unstructu
 		}
 		condition.Message = fmt.Sprintf("%s %s %s the label %s but no PanFS CSI node plugin (no label %s=true): "+
 			"pods of PanFS volumes are scheduled there, but their volumes cannot be mounted. "+
-			"Add the nodes to kmm.selector of the driver chart, or remove the label %s from them",
-			countNodes(len(missing)), nameNodes(missing), verb, label, DriverReadyLabelKey, TenantLabelKey)
+			"Add the nodes to kmm.selector of the driver chart, or take them out of the tenant (spec.nodeSelector)",
+			countNodes(len(missing)), nameNodes(missing), verb, label, DriverReadyLabelKey)
 	}
 	// The conditions of the last status keep their transition time while they do not change.
 	status.Conditions = append([]metav1.Condition(nil), statusOf(item).Conditions...)

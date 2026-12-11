@@ -32,7 +32,7 @@
 {{- if .Capabilities.APIVersions.Has "panfs.vdura.com/v1alpha1/PanfsTenant" }}
   {{- range (lookup "panfs.vdura.com/v1alpha1" "PanfsTenant" $ns "").items | default list }}
     {{- if ne .metadata.name $.Release.Name }}
-    {{- fail (printf "Namespace %q has the PanfsTenant %q already. A namespace holds the network of one tenant, and the operator refuses a second one: use another namespace, or upgrade the release that owns %q. To skip this check, set checkNamespace=false." $ns .metadata.name .metadata.name) }}
+    {{- fail (printf "Namespace %q has the PanfsTenant %q already. A namespace holds one tenant, and the operator refuses a second one: use another namespace, or upgrade the release that owns %q. To skip this check, set checkNamespace=false." $ns .metadata.name .metadata.name) }}
     {{- end }}
   {{- end }}
 {{- end }}
@@ -48,16 +48,22 @@
   {{- end }}
 {{- end }}
 {{- end }}
-{{- if and (not .Values.network.enabled) .Values.nodeSelector }}
-{{- fail "nodeSelector is set, but network.enabled is false: the nodes are selected for the tenant network only. Set network.enabled=true, or remove nodeSelector." }}
+{{- if and .Values.tenant .Values.nodeSelector }}
+{{- fail "Set tenant or nodeSelector, not both: tenant is the short form of nodeSelector {panfs.vdura.com/tenant: <tenant>}." }}
 {{- end }}
-{{- if .Values.network.enabled }}
+{{- $nodeSelector := .Values.nodeSelector }}
+{{- if .Values.tenant }}
+{{- $nodeSelector = dict "panfs.vdura.com/tenant" (toString .Values.tenant) }}
+{{- end }}
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2025 VDURA Inc.
 
-# Ask the PanFS Tenant operator to put the nodes of the tenant on the tenant network.
-# The operator reads the tenant from the token in the Secret, and it runs a pod on every selected node.
-# A pod sets the label panfs.vdura.com/tenant-network={{ .Release.Namespace }} on its node when the network works.
+# The PanFS tenant of this namespace. The PanFS Tenant operator reads the tenant from the token in the Secret, and
+# reports the node labels of the tenant in the status; the StorageClasses of the namespace use them as their topology.
+{{- if .Values.network.enabled }}
+# With the tenant network, it runs a pod on every selected node. A pod sets the label
+# panfs.vdura.com/tenant-network={{ .Release.Namespace }} on its node when the network works.
+{{- end }}
 apiVersion: panfs.vdura.com/v1alpha1
 kind: PanfsTenant
 metadata:
@@ -68,16 +74,21 @@ metadata:
     product: com.vdura.csi.panfs
 spec:
   # Secret with the PanAPI address and the token of the tenant
-  realmSecretName: {{ .Values.existingSecret | default "panfs-realm" }}
-  {{- if .Values.nodeSelector }}
+  realmSecretName: {{ .Values.existingSecret | default .Release.Name }}
+
+  # The tenant network; without it, the nodes reach the realm over their own network
+  network:
+    enabled: {{ .Values.network.enabled }}
+  {{- if $nodeSelector }}
 
   # The nodes of the tenant
   nodeSelector:
-    {{- toYaml .Values.nodeSelector | nindent 4 }}
+    {{- toYaml $nodeSelector | nindent 4 }}
   {{- else }}
 
   # No nodeSelector: all nodes of the cluster
   {{- end }}
+  {{- if .Values.network.enabled }}
   {{- if .Values.vlanParentInterface }}
 
   # Interface of the nodes that carries the VLAN, on a VLAN segment
@@ -98,4 +109,4 @@ spec:
   # Whether a node that leaves the tenant is detached from the subnet
   detachOnRemoval: {{ .Values.detachOnRemoval }}
   {{- end }}
-{{- end }}
+  {{- end }}

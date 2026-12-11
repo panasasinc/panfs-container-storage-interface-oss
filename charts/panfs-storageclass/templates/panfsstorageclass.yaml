@@ -39,15 +39,11 @@
   {{- if $networks }}
   {{- fail (printf "Namespace %q has the PanfsTenant %q, so realmSecretName must not be set: the volumes would not be bound to the nodes of the tenant. Remove realmSecretName, or use a namespace without a PanfsTenant. To skip this check, set checkNamespace=false." $ns (first $networks).metadata.name) }}
   {{- end }}
-{{- else if not $networks }}
-  {{- /* No tenant network: the operator uses the Secret of the chart panfs-tenant. */}}
-  {{- $secretName = "panfs-realm" }}
-  {{- $secretOwner = "the chart panfs-tenant" }}
-  {{- if not (lookup "v1" "Secret" $ns $secretName) }}
-  {{- fail (printf "Namespace %q has no PanfsTenant and no Secret %q. Install the chart panfs-tenant in this namespace first, or pass --namespace with the namespace of the tenant. To use another Secret, set realmSecretName. To skip this check, set checkNamespace=false." $ns $secretName) }}
-  {{- end }}
 {{- else }}
-  {{- /* A namespace holds the network of one tenant. Among several, the one that is Ready is the one that is served. */}}
+  {{- if not $networks }}
+  {{- fail (printf "Namespace %q has no PanfsTenant. Install the chart panfs-tenant in this namespace first, or pass --namespace with the namespace of the tenant. For a realm that is reachable without a tenant network, set realmSecretName. To skip this check, set checkNamespace=false." $ns) }}
+  {{- end }}
+  {{- /* A namespace holds one tenant. Among several, the one that is Ready is the one that is served. */}}
   {{- $network := first $networks }}
   {{- range $networks }}
     {{- if eq (dig "status" "phase" "" .) "Ready" }}{{ $network = . }}{{ end }}

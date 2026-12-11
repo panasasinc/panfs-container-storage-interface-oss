@@ -41,8 +41,12 @@ const (
 	testObject    = namePrefix + "acme"
 )
 
-// newPanfsTenant returns a PanfsTenant named acme with the given spec.
+// newPanfsTenant returns a PanfsTenant named acme with the given spec. The tenant network is on unless the
+// spec sets spec.network.
 func newPanfsTenant(spec map[string]interface{}) *unstructured.Unstructured {
+	if _, set := spec["network"]; !set && spec != nil {
+		spec["network"] = map[string]interface{}{"enabled": true}
+	}
 	return &unstructured.Unstructured{Object: map[string]interface{}{
 		"apiVersion": PanfsTenantGVR.GroupVersion().String(),
 		"kind":       PanfsTenantKind,
@@ -141,7 +145,7 @@ func TestOperatorCreatesTheDaemonSetOfTheTenant(t *testing.T) {
 	status.Conditions = nil
 	assert.Equal(t, PanfsTenantStatus{
 		Phase: PhaseReady, Tenant: "acme", DaemonSet: testObject, DesiredNodes: 3, ReadyNodes: 3,
-		ManagedTopology: &Topology{Key: ReadyLabelKey, Value: testNamespace},
+		Topology: []Topology{{Key: ReadyLabelKey, Value: testNamespace}},
 	}, status)
 }
 
@@ -482,8 +486,8 @@ func TestOperatorKeepsTheClaimOfARunningPanfsTenantThroughAFailure(t *testing.T)
 // tokenAPI is a PanAPI that names the tenant by the token of the Secret.
 type tokenAPI map[string]string
 
-func (a tokenAPI) GetTenantNetwork(_ context.Context, secrets map[string]string) (*panapi.TenantNetwork, error) {
-	return &panapi.TenantNetwork{TenantName: a[secrets["token"]]}, nil
+func (a tokenAPI) GetTenantName(_ context.Context, secrets map[string]string) (string, error) {
+	return a[secrets["token"]], nil
 }
 
 func TestOperatorRefusesAPanfsTenantThatSelectsNodesOfAnother(t *testing.T) {
@@ -802,4 +806,135 @@ func countOf(values []string, value string) (n int) {
 		}
 	}
 	return n
+}
+
+func TestOperatorServesATenantWithoutNetworkOnEveryNode(t *testing.T) {
+	ctx := context.Background()
+	api := &fakeAPI{network: &panapi.TenantNetwork{TenantName: "platform"}}
+	o, kube := newTestOperator(newPanfsTenant(map[string]interface{}{
+		"realmSecretName": "realm", "network": map[string]interface{}{"enabled": false},
+	}), api)
+
+	o.ReconcileAll(ctx)
+
+	_, err := kube.AppsV1().DaemonSets(testNamespace).Get(ctx, testObject, metav1.GetOptions{})
+	assert.True(t, apierrors.IsNotFound(err), "no pods without a tenant network")
+	item, status := stored(t, o)
+	assert.Empty(t, item.GetFinalizers())
+	assert.Equal(t, PanfsTenantStatus{
+		Phase: PhaseReady, Tenant: "platform",
+		Message: "no tenant network and no node selector: the volumes of tenant platform " +
+			"can be mounted on every node with the PanFS CSI node plugin",
+	}, status)
+}
+
+func TestOperatorServesATenantWithoutNetworkOnTheSelectedNodes(t *testing.T) {
+	ctx := context.Background()
+	api := &fakeAPI{network: &panapi.TenantNetwork{TenantName: "acme"}}
+	o, kube := newTestOperator(newPanfsTenant(map[string]interface{}{
+		"realmSecretName": "realm", "network": map[string]interface{}{"enabled": false},
+		"nodeSelector": map[string]interface{}{TenantLabelKey: "acme"},
+	}), api)
+
+	// No node has the label yet.
+	o.ReconcileAll(ctx)
+	_, status := stored(t, o)
+	assert.Equal(t, PhasePending, status.Phase)
+	assert.Equal(t, "no node has the label "+TenantLabelKey+"=acme; label the nodes of the tenant, or fix the selector",
+		status.Message)
+	assert.Equal(t, []Topology{{Key: TenantLabelKey, Value: "acme"}}, status.Topology)
+
+	for name, nodeLabels := range map[string]map[string]string{
+		"node-a":     {TenantLabelKey: "acme", DriverReadyLabelKey: "true"},
+		"node-b":     {TenantLabelKey: "acme"},
+		"node-other": {DriverReadyLabelKey: "true"},
+	} {
+		_, err := kube.CoreV1().Nodes().Create(ctx, &corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: name, Labels: nodeLabels}},
+			metav1.CreateOptions{})
+		require.NoError(t, err)
+	}
+	o.ReconcileAll(ctx)
+
+	_, status = stored(t, o)
+	assert.Equal(t, PhaseReady, status.Phase)
+	assert.Equal(t, "no tenant network: the volumes of tenant acme can be mounted on the 2 nodes with the label "+
+		TenantLabelKey+"=acme", status.Message)
+	assert.Equal(t, int64(2), status.DesiredNodes)
+	assert.Equal(t, NodeStatus{State: NodeStateReady}, status.Nodes["node-a"])
+	assert.Equal(t, noDriverMessage, status.Nodes["node-b"].Message)
+	require.Len(t, status.Conditions, 1)
+	assert.Equal(t, metav1.ConditionFalse, status.Conditions[0].Status)
+	assert.Contains(t, status.Conditions[0].Message, "1 node (node-b) has the label "+TenantLabelKey+"=acme")
+	_, err := kube.AppsV1().DaemonSets(testNamespace).Get(ctx, testObject, metav1.GetOptions{})
+	assert.True(t, apierrors.IsNotFound(err))
+}
+
+func TestOperatorPutsTheNodeSelectorAndTheReadyLabelIntoTheTopology(t *testing.T) {
+	ctx := context.Background()
+	api := &fakeAPI{network: &panapi.TenantNetwork{TenantName: "acme"}}
+	o, _ := newTestOperator(newPanfsTenant(map[string]interface{}{
+		"realmSecretName": "realm", "nodeSelector": map[string]interface{}{TenantLabelKey: "acme", "pool": "storage"},
+	}), api)
+
+	o.ReconcileAll(ctx)
+
+	_, status := stored(t, o)
+	assert.Equal(t, []Topology{
+		{Key: TenantLabelKey, Value: "acme"}, {Key: "pool", Value: "storage"}, {Key: ReadyLabelKey, Value: testNamespace},
+	}, status.Topology)
+}
+
+func TestOperatorRefusesTheReadyLabelInTheNodeSelector(t *testing.T) {
+	ctx := context.Background()
+	api := &fakeAPI{network: &panapi.TenantNetwork{TenantName: "acme"}}
+	o, _ := newTestOperator(newPanfsTenant(map[string]interface{}{
+		"realmSecretName": "realm", "nodeSelector": map[string]interface{}{ReadyLabelKey: testNamespace},
+	}), api)
+
+	o.ReconcileAll(ctx)
+
+	_, status := stored(t, o)
+	assert.Equal(t, PhaseError, status.Phase)
+	assert.Contains(t, status.Message, "spec.nodeSelector cannot use the label "+ReadyLabelKey)
+}
+
+func TestOperatorStopsTheTenantNetworkWhenItIsTurnedOff(t *testing.T) {
+	ctx := context.Background()
+	api := &fakeAPI{network: &panapi.TenantNetwork{TenantName: "acme"}}
+	o, kube := newTestOperator(newPanfsTenant(map[string]interface{}{"realmSecretName": "realm"}), api)
+	o.ReconcileAll(ctx)
+	_, err := kube.AppsV1().DaemonSets(testNamespace).Get(ctx, testObject, metav1.GetOptions{})
+	require.NoError(t, err)
+	// A label that a pod could not remove: the operator removes it once the pods are gone.
+	_, err = kube.CoreV1().Nodes().Create(ctx, &corev1.Node{ObjectMeta: metav1.ObjectMeta{
+		Name: "node-left", Labels: map[string]string{ReadyLabelKey: testNamespace},
+	}}, metav1.CreateOptions{})
+	require.NoError(t, err)
+
+	item, _ := stored(t, o)
+	require.NoError(t, unstructured.SetNestedField(item.Object, false, "spec", "network", "enabled"))
+	_, err = o.Dynamic.Resource(PanfsTenantGVR).Namespace(testNamespace).Update(ctx, item, metav1.UpdateOptions{})
+	require.NoError(t, err)
+
+	// First pass: the DaemonSet is deleted, the tenant waits for its pods.
+	o.ReconcileAll(ctx)
+	_, err = kube.AppsV1().DaemonSets(testNamespace).Get(ctx, testObject, metav1.GetOptions{})
+	assert.True(t, apierrors.IsNotFound(err))
+	item, status := stored(t, o)
+	assert.Equal(t, []string{Finalizer}, item.GetFinalizers())
+	assert.Equal(t, PhasePending, status.Phase)
+	assert.Contains(t, status.Message, "stopping the tenant network")
+
+	// Second pass: the pods are gone; the leftovers go, and the tenant is served without a network.
+	o.ReconcileAll(ctx)
+	node, err := kube.CoreV1().Nodes().Get(ctx, "node-left", metav1.GetOptions{})
+	require.NoError(t, err)
+	assert.NotContains(t, node.Labels, ReadyLabelKey)
+	_, err = kube.RbacV1().ClusterRoleBindings().Get(ctx, testNamespace+"-"+testObject, metav1.GetOptions{})
+	assert.True(t, apierrors.IsNotFound(err))
+	item, status = stored(t, o)
+	assert.Empty(t, item.GetFinalizers())
+	assert.Equal(t, PhaseReady, status.Phase)
+	assert.Empty(t, status.DaemonSet)
+	assert.Empty(t, status.Topology)
 }

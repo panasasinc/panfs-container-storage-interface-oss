@@ -74,15 +74,26 @@ func secondNetwork() *unstructured.Unstructured {
 
 // readyNetwork returns the PanfsTenant acme with the Secret realm, in the given phase.
 func readyNetwork(phase string) *unstructured.Unstructured {
-	network := newPanfsTenant(map[string]interface{}{"realmSecretName": "realm"})
+	network := newPanfsTenant(map[string]interface{}{
+		"realmSecretName": "realm", "network": map[string]interface{}{"enabled": true},
+	})
 	network.Object["status"] = map[string]interface{}{
-		"phase":           phase,
-		"message":         "the tenant network works on 1 of 2 nodes",
-		"desiredNodes":    int64(2),
-		"readyNodes":      int64(1),
-		"managedTopology": map[string]interface{}{"key": tenantnet.ReadyLabelKey, "value": testNamespace},
+		"phase":        phase,
+		"message":      "the tenant network works on 1 of 2 nodes",
+		"tenant":       "acme",
+		"desiredNodes": int64(2),
+		"readyNodes":   int64(1),
+		"topology": []interface{}{
+			map[string]interface{}{"key": tenantnet.ReadyLabelKey, "value": testNamespace},
+		},
 	}
 	return network
+}
+
+// unserved removes the tenant from the status of a PanfsTenant, as the operator does for one that it refuses.
+func unserved(tenant *unstructured.Unstructured) *unstructured.Unstructured {
+	unstructured.RemoveNestedField(tenant.Object, "status", "tenant")
+	return tenant
 }
 
 // newClassOperator returns an operator over fake clients that hold the given custom resources, a realm Secret
@@ -90,7 +101,7 @@ func readyNetwork(phase string) *unstructured.Unstructured {
 func newClassOperator(items ...runtime.Object) (*Controller, *fake.Clientset) {
 	kinds := map[schema.GroupVersionResource]string{
 		tenantnet.PanfsTenantGVR: tenantnet.PanfsTenantKind + "List",
-		PanfsStorageClassGVR:      PanfsStorageClassKind + "List",
+		PanfsStorageClassGVR:     PanfsStorageClassKind + "List",
 	}
 	kube := fake.NewSimpleClientset(
 		&corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "realm", Namespace: testNamespace}},
@@ -214,22 +225,92 @@ func TestStorageClassWithoutAPanfsTenant(t *testing.T) {
 	assert.Equal(t, tenantnet.PhaseReady, status.Phase)
 }
 
-func TestStorageClassUsesTheTenantSecretWithoutAPanfsTenant(t *testing.T) {
+// tenantWithoutNetwork returns the Ready PanfsTenant acme without a tenant network, with the given node selector.
+func tenantWithoutNetwork(selector map[string]string) *unstructured.Unstructured {
+	spec := map[string]interface{}{"realmSecretName": "realm", "network": map[string]interface{}{"enabled": false}}
+	var topology []interface{}
+	if len(selector) > 0 {
+		nodeSelector := map[string]interface{}{}
+		for key, value := range selector {
+			nodeSelector[key] = value
+			topology = append(topology, map[string]interface{}{"key": key, "value": value})
+		}
+		spec["nodeSelector"] = nodeSelector
+	}
+	tenant := newPanfsTenant(spec)
+	tenant.Object["status"] = map[string]interface{}{"phase": tenantnet.PhaseReady, "tenant": "platform"}
+	if topology != nil {
+		tenant.Object["status"].(map[string]interface{})["topology"] = topology
+	}
+	return tenant
+}
+
+func TestStorageClassOfATenantWithoutNetworkOrSelector(t *testing.T) {
 	ctx := context.Background()
-	o, kube := newClassOperator(newClass(testNamespace, map[string]interface{}{}))
-	_, err := kube.CoreV1().Secrets(testNamespace).Create(ctx,
-		&corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: DefaultRealmSecretName, Namespace: testNamespace}}, metav1.CreateOptions{})
-	require.NoError(t, err)
+	o, kube := newClassOperator(tenantWithoutNetwork(nil), newClass(testNamespace, nil))
 
 	o.ReconcileAll(ctx)
 
 	class, err := kube.StorageV1().StorageClasses().Get(ctx, testClass, metav1.GetOptions{})
 	require.NoError(t, err)
 	assert.Empty(t, class.AllowedTopologies)
-	assert.Equal(t, DefaultRealmSecretName, class.Parameters["csi.storage.k8s.io/provisioner-secret-name"])
+	assert.Equal(t, storagev1.VolumeBindingWaitForFirstConsumer, *class.VolumeBindingMode)
+	assert.Equal(t, "realm", class.Parameters["csi.storage.k8s.io/provisioner-secret-name"])
 	_, status := storedClass(t, o, testNamespace)
 	assert.Equal(t, tenantnet.PhaseReady, status.Phase)
-	assert.Empty(t, status.PanfsTenant)
+	assert.Equal(t, "acme", status.PanfsTenant)
+}
+
+func TestStorageClassOfATenantWithoutNetworkUsesTheNodeSelector(t *testing.T) {
+	ctx := context.Background()
+	o, kube := newClassOperator(tenantWithoutNetwork(map[string]string{tenantnet.TenantLabelKey: "acme"}),
+		newClass(testNamespace, nil))
+
+	o.ReconcileAll(ctx)
+
+	class, err := kube.StorageV1().StorageClasses().Get(ctx, testClass, metav1.GetOptions{})
+	require.NoError(t, err)
+	assert.Equal(t, []corev1.TopologySelectorTerm{{MatchLabelExpressions: []corev1.TopologySelectorLabelRequirement{
+		{Key: tenantnet.TenantLabelKey, Values: []string{"acme"}},
+	}}}, class.AllowedTopologies)
+	// The provisioner cannot match the label of the tenant with WaitForFirstConsumer.
+	assert.Equal(t, storagev1.VolumeBindingImmediate, *class.VolumeBindingMode)
+}
+
+func TestStorageClassNeedsEveryLabelOfTheTenant(t *testing.T) {
+	ctx := context.Background()
+	tenant := readyNetwork(tenantnet.PhaseReady)
+	require.NoError(t, unstructured.SetNestedStringMap(tenant.Object, map[string]string{tenantnet.TenantLabelKey: "acme"},
+		"spec", "nodeSelector"))
+	require.NoError(t, unstructured.SetNestedSlice(tenant.Object, []interface{}{
+		map[string]interface{}{"key": tenantnet.TenantLabelKey, "value": "acme"},
+		map[string]interface{}{"key": tenantnet.ReadyLabelKey, "value": testNamespace},
+	}, "status", "topology"))
+	o, kube := newClassOperator(tenant, newClass(testNamespace, nil))
+
+	o.ReconcileAll(ctx)
+
+	class, err := kube.StorageV1().StorageClasses().Get(ctx, testClass, metav1.GetOptions{})
+	require.NoError(t, err)
+	// One term with two labels: a node must have both.
+	assert.Equal(t, []corev1.TopologySelectorTerm{{MatchLabelExpressions: []corev1.TopologySelectorLabelRequirement{
+		{Key: tenantnet.TenantLabelKey, Values: []string{"acme"}},
+		{Key: tenantnet.ReadyLabelKey, Values: []string{testNamespace}},
+	}}}, class.AllowedTopologies)
+}
+
+func TestStorageClassRefusesWaitForFirstConsumerWithATenantSelector(t *testing.T) {
+	ctx := context.Background()
+	o, kube := newClassOperator(tenantWithoutNetwork(map[string]string{tenantnet.TenantLabelKey: "acme"}),
+		newClass(testNamespace, map[string]interface{}{"volumeBindingMode": "WaitForFirstConsumer"}))
+
+	o.ReconcileAll(ctx)
+
+	_, err := kube.StorageV1().StorageClasses().Get(ctx, testClass, metav1.GetOptions{})
+	assert.True(t, apierrors.IsNotFound(err))
+	_, status := storedClass(t, o, testNamespace)
+	assert.Equal(t, tenantnet.PhaseError, status.Phase)
+	assert.Contains(t, status.Message, "WaitForFirstConsumer cannot be used")
 }
 
 func TestStorageClassIsNotCreatedWithoutItsSources(t *testing.T) {
@@ -244,14 +325,14 @@ func TestStorageClassIsNotCreatedWithoutItsSources(t *testing.T) {
 			name:  "the namespace has no PanfsTenant and the spec names no Secret",
 			spec:  map[string]interface{}{},
 			phase: tenantnet.PhaseError,
-			message: `namespace "tenant-ns" has no PanfsTenant and no Secret "panfs-realm"; ` +
-				`install the chart panfs-tenant in it, or set spec.realmSecretName`,
+			message: `namespace "tenant-ns" has no PanfsTenant; install the chart panfs-tenant in it, ` +
+				`or set spec.realmSecretName for a realm that is reachable without a tenant network`,
 		},
 		{
 			name:  "the resource has no spec at all",
 			phase: tenantnet.PhaseError,
-			message: `namespace "tenant-ns" has no PanfsTenant and no Secret "panfs-realm"; ` +
-				`install the chart panfs-tenant in it, or set spec.realmSecretName`,
+			message: `namespace "tenant-ns" has no PanfsTenant; install the chart panfs-tenant in it, ` +
+				`or set spec.realmSecretName for a realm that is reachable without a tenant network`,
 		},
 		{
 			name:    "the PanfsTenant is not ready",
@@ -276,19 +357,19 @@ func TestStorageClassIsNotCreatedWithoutItsSources(t *testing.T) {
 		},
 		{
 			name:    "the namespace has two PanfsTenants and none is served",
-			objects: []runtime.Object{readyNetwork(tenantnet.PhaseReady), secondNetwork()},
+			objects: []runtime.Object{unserved(readyNetwork(tenantnet.PhaseReady)), secondNetwork()},
 			spec:    map[string]interface{}{},
 			phase:   tenantnet.PhaseError,
 			message: `namespace "tenant-ns" has 2 PanfsTenants, and it is not clear which one is served; ` +
-				`a namespace holds the network of one tenant: delete the others`,
+				`a namespace holds one tenant: delete the others`,
 		},
 		{
 			name:    "the binding mode does not work with a tenant network",
 			objects: []runtime.Object{readyNetwork(tenantnet.PhaseReady)},
 			spec:    map[string]interface{}{"volumeBindingMode": "WaitForFirstConsumer"},
 			phase:   tenantnet.PhaseError,
-			message: "spec.volumeBindingMode WaitForFirstConsumer cannot be used in a namespace with a PanfsTenant; " +
-				"use Immediate, which is the default: the volume is bound to the nodes of the tenant network",
+			message: "spec.volumeBindingMode WaitForFirstConsumer cannot be used in a namespace whose PanfsTenant binds " +
+				"volumes to nodes (a tenant network or a node selector); use Immediate, which is the default",
 		},
 		{
 			name: "a parameter of the operator is set",
@@ -617,7 +698,6 @@ func TestStorageClassSecretReaderKeepsTheSecretOfOlderVolumes(t *testing.T) {
 func TestStorageClassUsesTheServedPanfsTenantOfTwo(t *testing.T) {
 	ctx := context.Background()
 	served := readyNetwork(tenantnet.PhaseReady)
-	require.NoError(t, unstructured.SetNestedField(served.Object, "panfs-tenant-network-acme", "status", "daemonSet"))
 	o, kube := newClassOperator(secondNetwork(), served, newClass(testNamespace, nil))
 
 	o.ReconcileAll(ctx)

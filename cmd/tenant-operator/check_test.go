@@ -78,7 +78,7 @@ func resource(gvr schema.GroupVersionResource, kind, namespace, name string, gen
 
 func newHealthCheck(deployment *appsv1.Deployment, items ...runtime.Object) (*HealthCheck, *bytes.Buffer) {
 	kinds := map[schema.GroupVersionResource]string{
-		tenantnet.PanfsTenantGVR:         tenantnet.PanfsTenantKind + "List",
+		tenantnet.PanfsTenantGVR:          tenantnet.PanfsTenantKind + "List",
 		storageclass.PanfsStorageClassGVR: storageclass.PanfsStorageClassKind + "List",
 		crdGVR:                            "CustomResourceDefinitionList",
 	}

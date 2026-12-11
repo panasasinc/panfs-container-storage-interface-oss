@@ -41,6 +41,7 @@ const (
 	ReasonReady            = "Ready"
 	ReasonPending          = "Pending"
 	ReasonRemoving         = "Removing"
+	ReasonNetworkStopped   = "NetworkStopped"
 	ReasonNodeLabelRemoved = "NodeLabelRemoved"
 	ReasonCSIDriverFound   = "CSIDriverFound"
 

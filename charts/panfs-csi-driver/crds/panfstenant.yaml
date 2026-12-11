@@ -15,7 +15,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2025 VDURA Inc.
 
-# PanfsTenant asks the PanFS Tenant operator to put the nodes of one PanFS tenant on the network of that tenant.
+# PanfsTenant describes one PanFS tenant in its namespace: the Secret of the realm, the nodes of the tenant and,
+# optionally, the tenant network. The PanFS Tenant operator reports the topology of its StorageClasses.
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
@@ -51,14 +52,9 @@ spec:
         - name: Phase
           type: string
           jsonPath: .status.phase
-        - name: Topology-Key
-          type: string
-          jsonPath: .status.managedTopology.key
-          priority: 1
-        - name: Topology-Value
-          type: string
-          jsonPath: .status.managedTopology.value
-          priority: 1
+        - name: Network
+          type: boolean
+          jsonPath: .spec.network.enabled
         - name: Message
           type: string
           jsonPath: .status.message
@@ -82,10 +78,22 @@ spec:
                     The tenant is the one the token belongs to.
                   type: string
                   minLength: 1
+                network:
+                  description: >-
+                    Optional. The tenant network. Without it, the nodes reach the realm over their own network, as in
+                    single-tenant mode, and the operator starts no pods.
+                  type: object
+                  properties:
+                    enabled:
+                      description: >-
+                        Put the nodes of the tenant on the network of the tenant (VLAN or VXLAN). A node must be on the
+                        network of one tenant only.
+                      type: boolean
+                      default: false
                 nodeSelector:
                   description: >-
                     Optional. Labels that select the nodes of the tenant. Without it, they are all nodes of the cluster.
-                    A node must match one PanfsTenant only.
+                    They are part of the topology of the tenant, with or without a tenant network.
                   type: object
                   additionalProperties:
                     type: string
@@ -122,19 +130,21 @@ spec:
                 tenant:
                   description: Name of the tenant the token belongs to.
                   type: string
-                managedTopology:
+                topology:
                   description: >-
-                    The node label that the pods set on a node where the network of the tenant works.
-                    Use it in allowedTopologies of a StorageClass and in the node selector of a workload.
-                  type: object
-                  required: ["key", "value"]
-                  properties:
-                    key:
-                      description: Key of the label; panfs.vdura.com/tenant-network.
-                      type: string
-                    value:
-                      description: Value of the label; the namespace of this resource.
-                      type: string
+                    The node labels that every node of the tenant has: those of spec.nodeSelector and, with the
+                    tenant network, panfs.vdura.com/tenant-network with the namespace of this resource as its value.
+                    The StorageClasses of the tenant use them as one term of allowedTopologies; a workload can use
+                    them in its node selector. Empty when the volumes can be mounted on every node.
+                  type: array
+                  items:
+                    type: object
+                    required: ["key", "value"]
+                    properties:
+                      key:
+                        type: string
+                      value:
+                        type: string
                 daemonSet:
                   description: Name of the DaemonSet the operator created in this namespace.
                   type: string
@@ -143,7 +153,9 @@ spec:
                   type: integer
                   format: int64
                 readyNodes:
-                  description: Number of nodes where the tenant network works.
+                  description: >-
+                    Number of nodes where the tenant network works; without a tenant network, the number of
+                    selected nodes.
                   type: integer
                   format: int64
                 observedGeneration:

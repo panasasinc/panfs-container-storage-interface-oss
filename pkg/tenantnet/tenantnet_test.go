@@ -289,6 +289,13 @@ func (f *fakeAPI) GetTenantNetwork(context.Context, map[string]string) (*panapi.
 	return f.network, f.err
 }
 
+func (f *fakeAPI) GetTenantName(context.Context, map[string]string) (string, error) {
+	if f.err != nil || f.network == nil {
+		return "", f.err
+	}
+	return f.network.TenantName, nil
+}
+
 func (f *fakeAPI) AttachHost(context.Context, string, string, string, map[string]string) (*panapi.Attachment, error) {
 	f.posts++
 	f.unattached, f.detached = false, nil
