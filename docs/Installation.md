@@ -19,31 +19,23 @@
 ## In short
 
 This guide goes from an empty cluster to a pod that writes to a PanFS volume of a new tenant. Each section stands on
-its own and ends with a check:
+its own and ends with a check. Sections 4 and 5 install in one of three ways: Helm, the Makefile, or kubectl with
+plain manifests. Helm is the main way. Run the commands of a section in one shell, from the root of this repository:
+later commands use the variables of earlier ones. Replace each `<PLACEHOLDER>`; the other values are examples.
+
+## Contents
 
 1. [Prerequisites](#1-prerequisites): what the cluster needs.
-2. [Prepare the realm](#2-prepare-the-realm): the storage set, the network and the token of each tenant.
+2. [Prepare the realm](#2-prepare-the-realm), for each tenant:
+   - [2.1 Storage set](#21-storage-set)
+   - [2.2 Network](#22-network)
+   - [2.3 Service account and token](#23-service-account-and-token)
 3. [Prepare the Kubernetes cluster](#3-prepare-the-kubernetes-cluster): cert-manager and the KMM engine. Once per
    cluster.
 4. [Install the CSI driver and the PanFS Tenant operator](#4-install-the-csi-driver-and-the-panfs-tenant-operator).
    Once per cluster.
-5. [Add a tenant and its StorageClasses](#5-add-a-tenant-and-its-storageclasses): the tenant (its nodes, its realm
-   Secret and its `PanfsTenant`) once per tenant, then one or more StorageClasses of the tenant.
-
-Sections 4 and 5 install in one of three ways: Helm, the Makefile, or kubectl with plain manifests. Helm is the main
-way. Run the commands of a section in one shell, from the root of this repository: later commands use the variables
-of earlier ones. Replace each `<PLACEHOLDER>`; the other values are examples.
-
-## Contents
-
-1. [Prerequisites](#1-prerequisites)
-2. [Prepare the realm](#2-prepare-the-realm)
-   - [2.1 Storage set](#21-storage-set)
-   - [2.2 Network](#22-network)
-   - [2.3 Service account and token](#23-service-account-and-token)
-3. [Prepare the Kubernetes cluster](#3-prepare-the-kubernetes-cluster)
-4. [Install the CSI driver and the PanFS Tenant operator](#4-install-the-csi-driver-and-the-panfs-tenant-operator)
-5. [Add a tenant and its StorageClasses](#5-add-a-tenant-and-its-storageclasses)
+5. [Add a tenant and its StorageClasses](#5-add-a-tenant-and-its-storageclasses): the tenant once, then one or more
+   StorageClasses of the tenant.
 6. [If a step fails](#6-if-a-step-fails)
 
 - [Options](#options): Pod Security, TLS, the token out of the Helm values, the platform tenant
