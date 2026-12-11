@@ -214,15 +214,15 @@ kubectl -n <NAMESPACE> get secret <SECRET_NAME> -o jsonpath='{.data}' | jq 'keys
 kubectl -n csi-panfs logs -l app=csi-panfs-controller -c csi-panfs-plugin | grep -i -E 'HTTP 40|x509|certificate'
 ```
 
-| Symptom                                                | Cause                                                             | Fix                                                                                                                                              |
-|--------------------------------------------------------|-------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------|
-| HTTP 401                                               | The token is wrong, expired or revoked                            | Put a valid service account token in the Secret                                                                                                  |
-| HTTP 403                                               | The service account lacks a permission                            | Grant the permissions of [Permissions per operation](./Overview.md#permissions-per-operation); for the platform tenant, the role `storage-admin` |
-| `invalid header field value for "Authorization"`       | The `token` key of the Secret ends with a newline                 | Install the tenant again with `--set realm.token="$(cat <TOKEN_FILE>)"`, not `--set-file`                                                        |
-| `x509: certificate signed by unknown authority`        | The realm certificate is signed by a private CA                   | Add the PEM certificate of the CA to the Secret key `ca_cert` (tenant chart: `realm.caCert`)                                                     |
-| A certificate error that names a host                  | The certificate does not name the address in `api`                | Use an address that the certificate names                                                                                                        |
-| `x509: certificate relies on legacy Common Name field` | The certificate has no subject alternative name                   | Get a certificate with a subject alternative name; `ca_cert` does not help                                                                       |
-| Timeout or `connection refused`                        | The controller does not reach PanAPI (HTTPS, port 443 by default) | Open the path from the controller nodes to PanAPI                                                                                                |
+| Symptom                                                | Cause                                                             | Fix                                                                                           |
+|--------------------------------------------------------|-------------------------------------------------------------------|-----------------------------------------------------------------------------------------------|
+| HTTP 401                                               | The token is wrong, expired or revoked                            | Put a valid service account token in the Secret                                               |
+| HTTP 403                                               | The service account lacks a permission                            | Grant the permissions of [Permissions per operation](./Overview.md#permissions-per-operation) |
+| `invalid header field value for "Authorization"`       | The `token` key of the Secret ends with a newline                 | Install the tenant again with `--set realm.token="$(cat <TOKEN_FILE>)"`, not `--set-file`     |
+| `x509: certificate signed by unknown authority`        | The realm certificate is signed by a private CA                   | Add the PEM certificate of the CA to the Secret key `ca_cert` (tenant chart: `realm.caCert`)  |
+| A certificate error that names a host                  | The certificate does not name the address in `api`                | Use an address that the certificate names                                                     |
+| `x509: certificate relies on legacy Common Name field` | The certificate has no subject alternative name                   | Get a certificate with a subject alternative name; `ca_cert` does not help                    |
+| Timeout or `connection refused`                        | The controller does not reach PanAPI (HTTPS, port 443 by default) | Open the path from the controller nodes to PanAPI                                             |
 
 For a test realm only, the Secret key `insecure_skip_tls_verify: "true"` turns the certificate check off.
 A host that poses as the realm can then read the token.

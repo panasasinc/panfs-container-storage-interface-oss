@@ -120,19 +120,14 @@ The operator reads the subnet and builds the tenant network on the nodes; see th
 
 ### 2.3 Service account and token
 
-Create the service account, give it its role, and issue its token. The commands below are for the platform tenant:
-the realm has no `csi-driver` role outside a tenant, so the account gets `storage-admin`, the smallest realm role
-that grants every request of the driver (see [Permissions per operation](./Overview.md#permissions-per-operation)).
-
-In multi-tenant mode, run the same commands with `--as-tenant-admin <TENANT>` and the tenant role
-`csi-driver`, as the comments show. This is the recommended setup whenever the realm has tenants: the account then
-lives in the tenant, and `csi-driver` grants only the requests of the driver, while `storage-admin` applies to the
-whole realm.
+Create the service account, give it the role `csi-driver`, and issue its token. The role grants only the requests
+of the driver (see [Permissions per operation](./Overview.md#permissions-per-operation)). The commands below are for
+the platform tenant; in multi-tenant mode, run them with `--as-tenant-admin <TENANT>`, so that the account lives in
+the tenant.
 
 ```bash
 # Platform tenant: run the commands as they are.
-# Multi-tenant mode: add --as-tenant-admin <TENANT> after "panctl" in each command,
-# and use --roles csi-driver.
+# Multi-tenant mode: add --as-tenant-admin <TENANT> after "panctl" in each command.
 
 # Create the service account
 panctl service-accounts create \
@@ -140,10 +135,10 @@ panctl service-accounts create \
   --display-name "CSI Driver" \
   --description "Kubernetes CSI driver"
 
-# Give it its role: storage-admin for the platform tenant, csi-driver in multi-tenant mode
+# Give it its role
 panctl service-accounts set-roles \
   --service-account csi-driver \
-  --roles storage-admin \
+  --roles csi-driver \
   --yes
 
 # Issue a token for one year
@@ -210,10 +205,11 @@ kubectl create namespace csi-panfs --dry-run=client -o yaml | kubectl apply -f -
 kubectl label namespace csi-panfs pod-security.kubernetes.io/enforce=privileged --overwrite
 
 kubectl create secret docker-registry "${IMAGE_PULL_SECRET_NAME}" \
+  --namespace=csi-panfs \
   --docker-server="${REGISTRY}" \
   --docker-username="${REGISTRY_USER}" \
   --docker-password="${REGISTRY_PASSWORD}" \
-  --namespace=csi-panfs --dry-run=client -o yaml | kubectl apply -f -
+  --dry-run=client -o yaml | kubectl apply -f -
 ```
 
 ### 4.2 Install the driver and the operator

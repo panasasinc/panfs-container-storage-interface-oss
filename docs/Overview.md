@@ -116,7 +116,6 @@ tenants, and it needs less setup than multi-tenant mode. The setup is in
 |:----------------------------------------------------|:---------------------------------------------------|
 | The nodes join the tenant network (VXLAN or VLAN)   | The nodes mount over their own network             |
 | The `panfs-tenant` chart with `network.enabled`     | The `panfs-tenant` chart without it: no pods       |
-| The tenant defines the role `csi-driver`            | The service account gets the role `storage-admin`  |
 | The tenant gets its storage sets when it is created | The realm administrator assigns a storage set once |
 
 Inside the realm, the volumes belong to the built-in tenant `platform`, with the id
@@ -278,8 +277,8 @@ PanFS parts and the pods of PanFS volumes run are listed in [Node labels](./Trou
 
 The driver authenticates to PanAPI with the token of a realm service account. The token belongs to one tenant,
 and all volumes of a StorageClass live in that tenant. The [installation](./Installation.md) creates the service
-account `csi-driver` in the tenant and gives it the realm role `csi-driver`. The platform tenant has no such role;
-see [Platform tenant](#platform-tenant).
+account `csi-driver` in the tenant and gives it the role `csi-driver`, for the platform tenant as for a tenant in
+multi-tenant mode.
 
 The token lives in a Kubernetes Secret, in the tenant namespace:
 
@@ -314,6 +313,9 @@ All permissions are for the tenant of the token.
 | Mount and unmount                  | CSI node           | None                                                   | None                                        |
 
 A volume ID that is a volume name (a static or a 1.x volume) is looked up with `GET /volumes` first.
+The role `csi-driver` of the platform tenant grants no subnet permissions. The platform tenant has no subnet, so the
+controller logs `failed to read the mount address; the nodes will mount from the PanAPI host` with HTTP 403 for each
+new volume, and the nodes mount from the PanAPI host, as intended.
 A refused request (HTTP 401 or 403) reaches Kubernetes as the gRPC code `Unauthenticated`, in the events of the claim.
 
 ### Token lifetime and rotation
