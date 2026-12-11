@@ -34,14 +34,6 @@ Sections 4 and 5 install in one of three ways: Helm, the Makefile, or kubectl wi
 way. Run the commands of a section in one shell, from the root of this repository: later commands use the variables
 of earlier ones. Replace each `<PLACEHOLDER>`; the other values are examples.
 
-```mermaid
-flowchart LR
-    R["2. Realm, each tenant:<br/>storage set, network,<br/>token"] --> C["3. Cluster, once:<br/>cert-manager, KMM"]
-    C --> D["4. Cluster, once:<br/>CSI driver,<br/>PanFS Tenant operator"]
-    D --> T["5.1 Each tenant:<br/>node labels, realm Secret,<br/>PanfsTenant"]
-    T --> S["5.2 Each StorageClass<br/>of the tenant"]
-```
-
 ## Contents
 
 1. [Prerequisites](#1-prerequisites)
