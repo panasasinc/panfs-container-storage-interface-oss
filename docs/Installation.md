@@ -30,8 +30,9 @@ later commands use the variables of earlier ones. Replace each `<PLACEHOLDER>`; 
    - [2.1 Storage set](#21-storage-set)
    - [2.2 Network](#22-network)
    - [2.3 Service account and token](#23-service-account-and-token)
-3. [Prepare the Kubernetes cluster](#3-prepare-the-kubernetes-cluster): cert-manager and the KMM engine. Once per
-   cluster.
+3. [Prepare the Kubernetes cluster](#3-prepare-the-kubernetes-cluster), once per cluster:
+   - [3.1 Install cert-manager and the KMM engine](#31-install-cert-manager-and-the-kmm-engine)
+   - [3.2 Label the nodes](#32-label-the-nodes)
 4. [Install the CSI driver and the PanFS Tenant operator](#4-install-the-csi-driver-and-the-panfs-tenant-operator).
    Once per cluster.
 5. [Add a tenant and its StorageClasses](#5-add-a-tenant-and-its-storageclasses): the tenant once, then one or more
@@ -134,31 +135,52 @@ panctl service-accounts tokens create \
 ## 3. Prepare the Kubernetes cluster
 
 Once per cluster. The PanFS kernel module of the DFC is loaded through KMM (Kernel Module Management), and KMM
-needs cert-manager. `make deploy-k8s-prereq` does the same as 3.1 and 3.2.
+needs cert-manager. `make deploy-k8s-prereq` does the same as 3.1.
 
-### 3.1 Install cert-manager
+### 3.1 Install cert-manager and the KMM engine
 
 ```bash
+# cert-manager
 helm repo add jetstack https://charts.jetstack.io --force-update
 helm upgrade --install cert-manager jetstack/cert-manager \
   --namespace cert-manager --create-namespace \
   --version v1.18.2 --set crds.enabled=true --wait
-```
 
-### 3.2 Install the KMM engine
-
-```bash
+# The KMM engine
 kubectl apply --server-side -k \
   "https://github.com/kubernetes-sigs/kernel-module-management/config/default?ref=v2.7.0"
 ```
 
-### 3.3 Check the cluster
+### 3.2 Label the nodes
 
-Both commands end with `condition met` for each Deployment.
+KMM loads the PanFS module, and the CSI node plugin runs, only on the nodes in `kmm.selector` of the driver chart:
+by default, the nodes with the label `node-role.kubernetes.io/worker`. Label the workers if the cluster does not:
 
 ```bash
+kubectl label nodes <NODE_1> <NODE_2> node-role.kubernetes.io/worker=
+```
+
+Then give each tenant its nodes with the label `panfs.vdura.com/tenant=<TENANT_NAMESPACE>`. In multi-tenant mode,
+the operator attaches these nodes to the tenant network, and only they can mount volumes of the tenant. The platform
+tenant needs no label: without one, its volumes mount on every node with the CSI node plugin. A node has one value
+of the label, so two tenants never share a node; see
+[Keep a tenant off the nodes of another tenant](./StorageClass.md#keep-a-tenant-off-the-nodes-of-another-tenant).
+
+```bash
+kubectl label nodes <NODE_1> <NODE_2> panfs.vdura.com/tenant=<TENANT_NAMESPACE>
+```
+
+[Node labels](./Troubleshooting.md#node-labels) lists every label that decides where the PanFS parts run.
+
+### 3.3 Check the cluster
+
+```bash
+# cert-manager and KMM are running: each Deployment reports condition met
 kubectl -n cert-manager wait deployment --all --for=condition=Available --timeout=5m
 kubectl -n kmm-operator-system wait deployment --all --for=condition=Available --timeout=5m
+
+# The workers, and the tenant of each node
+kubectl get nodes -l node-role.kubernetes.io/worker -L panfs.vdura.com/tenant
 ```
 
 ## 4. Install the CSI driver and the PanFS Tenant operator
@@ -293,19 +315,8 @@ export TENANT_NAMESPACE="<TENANT_NAMESPACE>"  # name of the realm tenant; also t
 export REALM_TOKEN="<REALM_TOKEN>"        # token of the service account
 ```
 
-Label the nodes of the tenant. The `PanfsTenant` selects its nodes with the label
-`panfs.vdura.com/tenant=<TENANT_NAMESPACE>`; the chart value `tenant=<TENANT_NAMESPACE>` is the short form of that
-selector. Put it only on nodes in `kmm.selector` of the driver chart
-(by default, nodes with `node-role.kubernetes.io/worker`), where KMM loads the PanFS module;
-see [Node labels](./Troubleshooting.md#node-labels).
-
-```bash
-NODES="<NODE_1> <NODE_2>"                 # worker nodes that mount volumes of this tenant
-
-# The operator attaches these nodes to the tenant network; only they can mount volumes of the tenant.
-# No quotes around ${NODES}: one argument per node.
-kubectl label nodes ${NODES} panfs.vdura.com/tenant="${TENANT_NAMESPACE}"
-```
+The nodes of the tenant carry the label `panfs.vdura.com/tenant=<TENANT_NAMESPACE>` from
+[3.2 Label the nodes](#32-label-the-nodes); the chart value `tenant=<TENANT_NAMESPACE>` selects them.
 
 Then install the tenant in one of three ways. Each waits until the phase of the `PanfsTenant` is `Ready`.
 
@@ -329,8 +340,8 @@ helm upgrade --install platform charts/panfs-tenant \
 
 ##### 5.1.1.2 Multi-tenant mode
 
-Install the tenant with `network.enabled=true`: the operator puts the nodes labelled above on the tenant network,
-and the volumes of the tenant mount only on them:
+Install the tenant with `network.enabled=true`: the operator puts the nodes labelled in [3.2](#32-label-the-nodes)
+on the tenant network, and the volumes of the tenant mount only on them:
 
 ```bash
 # The name of the release is the name of the PanfsTenant
