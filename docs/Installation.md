@@ -486,8 +486,31 @@ its volume. More workloads are in the [Usage guide](./Readme.md).
 
 ## 6. If a step fails
 
-If the phase of the `PanfsTenant` or the `PanfsStorageClass` does not become `Ready`, its status and its events say
-why:
+Find the section that failed, then read the status and the events of its parts. `make status` shows which parts are
+deployed and ready.
+
+**The driver (section 4).** A node pod that does not start, or a worker without a node pod, usually means that KMM
+did not load the PanFS kernel module on that node: the node pod runs only where the module is loaded.
+
+```bash
+# The driver pods, and the node each one runs on
+kubectl -n csi-panfs get pods -o wide
+
+# Why a pod does not start: image pull, Pod Security, scheduling
+kubectl -n csi-panfs describe pod <POD_NAME>
+
+# The KMM module: on which nodes it is loaded, and why it is not
+kubectl -n csi-panfs describe module panfs
+
+# The recent events of the driver namespace, KMM included
+kubectl -n csi-panfs get events --sort-by=.lastTimestamp
+```
+
+[Driver pods](./Troubleshooting.md#driver-pods) and [KMM module](./Troubleshooting.md#kmm-module) list the usual
+causes and fixes.
+
+**The tenant or the StorageClass (section 5).** If the phase of the `PanfsTenant` or the `PanfsStorageClass` does not
+become `Ready`, its status and its events say why:
 
 ```bash
 kubectl -n "${TENANT_NAMESPACE}" describe panfstenant,panfsstorageclass
@@ -495,8 +518,10 @@ kubectl -n "${TENANT_NAMESPACE}" get events --sort-by=.lastTimestamp
 ```
 
 The [Tenant guide](./Tenant.md) and the [StorageClass guide](./StorageClass.md) explain the checks and the usual
-failures. [Troubleshooting](./Troubleshooting.md) covers the driver and the mounts. `make status` shows which parts
-are deployed and ready.
+failures.
+
+**The claim or the pod (5.3).** See [Claim stays Pending](./Troubleshooting.md#claim-stays-pending) and
+[Pod mount fails](./Troubleshooting.md#pod-mount-fails).
 
 ## Options
 
