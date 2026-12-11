@@ -154,14 +154,6 @@ panctl service-accounts tokens create \
   -o 'jsonpath={.token}' > <TENANT>.token
 ```
 
-Then check the token. Keep the token file private; it is the credential of the driver. To renew the token before it expires, see
-[Token lifetime and rotation](./Overview.md#token-lifetime-and-rotation). The answer names the tenant and the role of
-the token:
-
-```bash
-PANCTL_API_SERVER="<REALM_API>" PANCTL_API_TOKEN="$(cat <TENANT>.token)" panctl api GET /api/v1/auth/me
-```
-
 ## 3. Prepare the Kubernetes cluster
 
 Once per cluster. The PanFS kernel module of the DFC is loaded through KMM (Kernel Module Management), and KMM
