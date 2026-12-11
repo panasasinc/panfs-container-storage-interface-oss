@@ -272,10 +272,19 @@ and the CSI node plugin runs there. The CSIDriver and the two resource definitio
 `make status` shows the same in one table.
 
 ```bash
+# The controller, the node pods and the operator are Running
 kubectl -n csi-panfs get pods -o wide
+
+# The nodes where KMM loaded the PanFS kernel module
 kubectl get nodes -l kmm.node.kubernetes.io/csi-panfs.panfs.ready
+
+# The nodes where the CSI node plugin is ready; the same list as above
 kubectl get nodes -l node.kubernetes.io/csi-driver.panfs.ready
+
+# The driver is registered with Kubernetes
 kubectl get csidriver com.vdura.csi.panfs
+
+# The operator's resource definitions are installed
 kubectl get crd panfstenants.panfs.vdura.com panfsstorageclasses.panfs.vdura.com
 ```
 
