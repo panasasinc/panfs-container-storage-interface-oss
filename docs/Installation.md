@@ -98,32 +98,44 @@ panctl tenants assign-storagesets --tenant platform --storageset-id 1 --quota 1T
 panctl tenants list-storagesets --tenant platform
 ```
 
-Create the service account, give it its role, and issue its token. The realm has no `csi-driver` role outside a
-tenant; `storage-admin` is the smallest realm role that grants every request of the driver (see
-[Permissions per operation](./Overview.md#permissions-per-operation)):
-
-```bash
-panctl service-accounts create --name csi-driver --display-name "CSI Driver" \
-  --description "Kubernetes CSI driver"
-panctl service-accounts set-roles --service-account csi-driver --roles storage-admin --yes
-panctl service-accounts tokens create --service-account csi-driver --name csi-driver \
-  --expires-in-days 365 -o 'jsonpath={.token}' > platform.token
-```
-
 ### Tenant with a tenant network
 
 The tenant needs at least one storage set and a subnet; the PanFS realm documentation describes how to create them.
-Create the service account in the tenant, with the tenant role `csi-driver`, and issue its token:
+
+### Service account and token
+
+Create the service account, give it its role, and issue its token. The commands below are for single-tenant mode:
+the realm has no `csi-driver` role outside a tenant, so the account gets `storage-admin`, the smallest realm role
+that grants every request of the driver (see [Permissions per operation](./Overview.md#permissions-per-operation)).
+
+For a tenant with a tenant network, run the same commands with `--as-tenant-admin "${TENANT}"` and the tenant role
+`csi-driver`, as the comments show. This is the recommended setup whenever the realm has tenants: the account then
+lives in the tenant, and `csi-driver` grants only the requests of the driver, while `storage-admin` applies to the
+whole realm.
 
 ```bash
-TENANT=<TENANT_NAME>                       # name of the realm tenant
+# Tenant with a tenant network: set TENANT, add --as-tenant-admin "${TENANT}" after "panctl" in each command,
+# use --roles csi-driver, and write the token to "${TENANT}.token".
+TENANT=<TENANT_NAME>                       # name of the realm tenant; not needed in single-tenant mode
 
-panctl --as-tenant-admin "${TENANT}" service-accounts create --name csi-driver --display-name "CSI Driver" \
+# Create the service account
+panctl service-accounts create \
+  --name csi-driver \
+  --display-name "CSI Driver" \
   --description "Kubernetes CSI driver"
-panctl --as-tenant-admin "${TENANT}" service-accounts set-roles --service-account csi-driver \
-  --roles csi-driver --yes
-panctl --as-tenant-admin "${TENANT}" service-accounts tokens create --service-account csi-driver \
-  --name csi-driver --expires-in-days 365 -o 'jsonpath={.token}' > "${TENANT}.token"
+
+# Give it its role: storage-admin in single-tenant mode, csi-driver in a tenant
+panctl service-accounts set-roles \
+  --service-account csi-driver \
+  --roles storage-admin \
+  --yes
+
+# Issue a token for one year
+panctl service-accounts tokens create \
+  --service-account csi-driver \
+  --name csi-driver-1y \
+  --expires-in-days 365 \
+  -o 'jsonpath={.token}' > platform.token
 ```
 
 ### Check the token
