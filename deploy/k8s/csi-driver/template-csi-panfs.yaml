@@ -1386,7 +1386,7 @@ spec:
             - "--v=2"
             - "--resync=15s"
             - "--node-image-pull-policy=IfNotPresent"
-            - "--node-image-pull-secrets=<IMAGE_PULL_SECRET_NAME>"
+            - "--node-image-pull-secrets="
             - "--node-cluster-role=csi-panfs-tenant-operator-node"
             - "--node-priority-class="
             - "--interval=30s"

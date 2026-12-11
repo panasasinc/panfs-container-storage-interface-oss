@@ -70,7 +70,7 @@ spec:
             - "--v={{ .Values.tenantOperator.logLevel }}"
             - "--resync={{ .Values.tenantOperator.resync }}"
             - "--node-image-pull-policy={{ .Values.tenantOperator.pullPolicy }}"
-            - "--node-image-pull-secrets={{ join "," .Values.imagePullSecrets }}"
+            - "--node-image-pull-secrets={{ join "," .Values.tenantOperator.nodeImagePullSecrets }}"
             - "--node-cluster-role={{ .Release.Namespace }}-tenant-operator-node"
             - "--node-priority-class={{ .Values.tenantOperator.nodePriorityClassName }}"
             - "--interval={{ .Values.tenantOperator.interval }}"

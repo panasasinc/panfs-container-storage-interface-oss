@@ -217,6 +217,7 @@ labels: {}
 
 # -- Names of image pull secrets in the release namespace, for the controller, the node pods and the operator.
 # The KMM Module takes one Secret: it uses the first name.
+# The tenant node pods do not use them: see `tenantOperator.nodeImagePullSecrets`.
 imagePullSecrets: []
 
 csi:
@@ -262,9 +263,11 @@ tenantOperator:
   image: ghcr.io/panasasinc/panfs-container-storage-interface-oss/panfs-tenant-operator:{{ .Chart.AppVersion }}
 
   # -- Image pull policy of the operator, of the node pods it creates, and of the test pod.
-  # The node pods are created in the namespace of each PanfsNetwork, so a Secret of `imagePullSecrets`
-  # must exist there too.
   pullPolicy: IfNotPresent
+
+  # -- Names of image pull secrets for the node pods that the operator creates, only when `tenantOperator.image` is
+  # in a private registry. The node pods run in the namespace of each PanfsNetwork, so each Secret must exist there.
+  nodeImagePullSecrets: []
 
   # -- Time between two passes of the operator over the PanfsNetwork and the PanfsStorageClass resources. At least `1s`.
   resync: 15s

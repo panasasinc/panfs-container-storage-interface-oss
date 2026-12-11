@@ -180,8 +180,8 @@ flowchart LR
     switch ACLs are yours.
   - **VLAN fabric.** On a VLAN segment, the switch ports of the nodes must carry the VLAN of the tenant, tagged, on
     the parent interface (see [Segment types](#segment-types)).
-- **The image pull secret**, for an image in a private registry, exists in the operator namespace *and* in every
-  tenant namespace, with the name given in `imagePullSecrets`. The node pods use the operator image.
+- **The image pull secret**, for an operator image in a private registry, exists in every tenant namespace, with
+  the name given in `tenantOperator.nodeImagePullSecrets`. The node pods use the operator image.
 - **One namespace, one `PanfsNetwork`; one tenant, one `PanfsNetwork`; one node, one tenant.** The operator refuses
   a second `PanfsNetwork` in a namespace, a second one for the same tenant, and two that select the same node.
 - **Calico is pinned to the node address.** With its default address detection, Calico can move a node to its new
@@ -283,10 +283,12 @@ helm upgrade --install csi-panfs charts/panfs-csi-driver \
     --wait
 ```
 
-The operator values are `tenantOperator.*`. For an image in a private registry, add
-`--set tenantOperator.image=<REGISTRY>/panfs-tenant-operator:<TAG>`; the `imagePullSecrets` of the driver chart apply
-to the operator too. To leave the operator out, set `tenantOperator.enabled=false`. All values are in the
-[driver chart readme](../charts/panfs-csi-driver/Readme.md).
+The operator values are `tenantOperator.*`.
+For an image in a private registry, add `--set tenantOperator.image=<REGISTRY>/panfs-tenant-operator:<TAG>`.
+The `imagePullSecrets` of the driver chart apply to the operator pod;
+the node pods in the tenant namespaces take `tenantOperator.nodeImagePullSecrets`.
+To leave the operator out, set `tenantOperator.enabled=false`.
+All values are in the [driver chart readme](../charts/panfs-csi-driver/Readme.md).
 
 Without Helm, every manifest in `deploy/k8s/csi-driver/` installs the operator with the driver; see
 [deploy/k8s](../deploy/k8s/Readme.md).

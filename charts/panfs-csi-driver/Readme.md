@@ -168,7 +168,7 @@ kubectl delete crd panfsstorageclasses.panfs.vdura.com panfsnetworks.panfs.vdura
 | dfc.privateRegistry | string | `"<PANFS_DFC_KMM_PRIVATE_REGISTRY>"` | Registry that holds the DFC images (`panfs-dfc` and `panfs-kmm`). It must be set. |
 | dfc.pullPolicy | string | `"Always"` | Image pull policy of the `panfs-dfc` image, which runs the node plugin. |
 | dfc.version | string | `"<DFC_RELEASE_VERSION>"` | DFC (PanFS client) release that matches the realm. It is the tag of `panfs-dfc` and the tag suffix of `panfs-kmm`. It must be set: the placeholder default gives an image that cannot be pulled. |
-| imagePullSecrets | list | `[]` | Names of image pull secrets in the release namespace, for the controller, the node pods and the operator. The KMM Module takes one Secret: it uses the first name. |
+| imagePullSecrets | list | `[]` | Names of image pull secrets in the release namespace, for the controller, the node pods and the operator. The KMM Module takes one Secret: it uses the first name. The tenant node pods do not use them: see `tenantOperator.nodeImagePullSecrets`. |
 | kmm.enabled | bool | `true` | Create the KMM Module that loads the PanFS kernel module. When `true`, the node pods run only on nodes with `kmm.nodeReadyLabel`, and `nodeServer.selector` is not used. |
 | kmm.encryptionSupport | bool | `false` | Also load the `libwolfssl` kernel module with the PanFS module. It does not make new volumes encrypted: the driver has no encryption setting. |
 | kmm.kernelMappings | list | `[...]` | DFC images per kernel version. KMM picks the entry whose `regexp` matches the node kernel. |
@@ -194,8 +194,9 @@ kubectl delete crd panfsstorageclasses.panfs.vdura.com panfsnetworks.panfs.vdura
 | tenantOperator.image | string | `...` | Image of the PanFS Tenant operator. The node pods it creates and the test pod use the same image. |
 | tenantOperator.interval | string | `"30s"` | Default time between two checks of the tenant network on a node. At least `1s`. |
 | tenantOperator.logLevel | int | `2` | Log verbosity (klog level) of the operator and of the node pods |
+| tenantOperator.nodeImagePullSecrets | list | `[]` | Names of image pull secrets for the node pods that the operator creates, only when `tenantOperator.image` is in a private registry. The node pods run in the namespace of each PanfsNetwork, so each Secret must exist there. |
 | tenantOperator.nodePriorityClassName | string | `""` | Priority class of the node pods |
-| tenantOperator.pullPolicy | string | `"IfNotPresent"` | Image pull policy of the operator, of the node pods it creates, and of the test pod. The node pods are created in the namespace of each PanfsNetwork, so a Secret of `imagePullSecrets` must exist there too. |
+| tenantOperator.pullPolicy | string | `"IfNotPresent"` | Image pull policy of the operator, of the node pods it creates, and of the test pod. |
 | tenantOperator.resources | object | `{}` | Resource requests and limits of the operator container |
 | tenantOperator.resync | string | `"15s"` | Time between two passes of the operator over the PanfsNetwork and the PanfsStorageClass resources. At least `1s`. |
 | tenantOperator.test.enabled | bool | `true` | Create the ServiceAccount and the read-only permissions of the test pod with the release. The pod runs the operator image with `--check`. With `false`, `helm test` has no test. |
