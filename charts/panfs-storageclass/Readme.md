@@ -43,21 +43,20 @@ then builds the StorageClass of the PanFS CSI driver from it.
 - **The PanFS Tenant operator is installed**: the [PanFS CSI driver chart](../panfs-csi-driver/Readme.md) is installed
   with `tenantOperator.enabled=true` (the default). The chart checks that the kind `PanfsStorageClass` exists.
   This proves that the CRDs are installed, not that the operator pod runs.
-- **The namespace has a `PanfsTenant` that is `Ready`**, for example from the [tenant chart](../panfs-tenant/Readme.md)
-  with `network.enabled=true`. For a realm without a tenant network, the namespace has none;
-  see [Realm without a tenant network](#realm-without-a-tenant-network).
-- **The Secret exists** with the keys `api` and `token`: the Secret of the `PanfsTenant`, or without one
-  `panfs-realm` (from the tenant chart without `network.enabled`), or `realmSecretName`.
+- **The namespace has a `PanfsTenant` that is `Ready`**, for example from the [tenant chart](../panfs-tenant/Readme.md),
+  with or without `network.enabled`. Only for a realm that the nodes reach without a tenant network, in a namespace
+  without a `PanfsTenant`, you name the Secret yourself; see [Namespace without a `PanfsTenant`](#namespace-without-a-panfstenant).
+- **The Secret exists** with the keys `api` and `token`: the Secret of the `PanfsTenant`, or, without one, `realmSecretName`.
 - **The name of the release is free.** A StorageClass has no namespace, so its name is unique in the cluster.
 
 The chart checks the namespace before it creates anything, and stops with a message when a rule fails:
 
-| The namespace has | `realmSecretName` | The install                                                        |
-|:------------------|:------------------|:-------------------------------------------------------------------|
-| a `PanfsTenant`  | not set           | goes on when the `PanfsTenant` is `Ready` and its Secret exists   |
-| a `PanfsTenant`  | set               | stops: the volumes would not be bound to the nodes of the tenant   |
-| no `PanfsTenant` | set               | goes on when that Secret exists                                    |
-| no `PanfsTenant` | not set           | goes on when the Secret `panfs-realm` exists                       |
+| The namespace has | `realmSecretName` | The install                                                      |
+|:------------------|:------------------|:-----------------------------------------------------------------|
+| a `PanfsTenant`   | not set           | goes on when the `PanfsTenant` is `Ready` and its Secret exists  |
+| a `PanfsTenant`   | set               | stops: the volumes would not be bound to the nodes of the tenant |
+| no `PanfsTenant`  | set               | goes on when that Secret exists                                  |
+| no `PanfsTenant`  | not set           | stops: there is no Secret to use                                 |
 
 The phase of the `PanfsTenant` counts only for a new release, so an upgrade does not stop while a node restarts.
 Helm reads these objects with your permissions. Set `checkNamespace=false` to skip the checks; the operator then
@@ -98,12 +97,12 @@ helm upgrade --install <TENANT_NAMESPACE>-storage ./ --namespace <TENANT_NAMESPA
 Some fields cannot change after the StorageClass exists;
 see [Change or delete a StorageClass](../../docs/StorageClass.md#change-or-delete-a-storageclass).
 
-### Realm without a tenant network
+### Namespace without a `PanfsTenant`
 
-When the nodes reach the realm without a tenant network, the namespace has no `PanfsTenant`. Install the
-[tenant chart](../panfs-tenant/Readme.md) without `network.enabled`: it creates only the Secret `panfs-realm`,
-and this chart needs no value. To use another Secret with the keys `api` and `token`, name it with `realmSecretName`;
-see [Without a tenant network](../../docs/StorageClass.md#without-a-tenant-network).
+In the namespace of a `PanfsTenant`, with or without a tenant network, the StorageClass needs no credentials.
+Only in a namespace without a `PanfsTenant` you must set `realmSecretName` to a Secret that you created,
+with the keys `api` and `token`. The volumes are then not bound to any node;
+see [Without a `PanfsTenant`](../../docs/StorageClass.md#without-a-panfstenant).
 
 ## Test
 

@@ -15,17 +15,17 @@ Install the chart once per cluster, in the namespace `csi-panfs`.
 
 ## What the chart creates
 
-| Object                                         | Name                                                               | Purpose                                                              |
-|------------------------------------------------|--------------------------------------------------------------------|----------------------------------------------------------------------|
-| Deployment                                     | `csi-panfs-controller`                                             | Creates, expands and deletes volumes through PanAPI                  |
-| PodDisruptionBudget                            | `csi-panfs-controller-pdb`                                         | Keeps one controller during node drains                              |
-| DaemonSet                                      | `csi-panfs-node`                                                   | Mounts volumes on each node with the DFC (PanFS kernel client)       |
-| CSIDriver                                      | `com.vdura.csi.panfs`                                              | Registers the driver with Kubernetes                                 |
-| Module (KMM), when `kmm.enabled`               | `panfs`                                                            | Loads the PanFS kernel module, see [KMM](../../docs/KMM.md)          |
-| ServiceAccounts, ClusterRoles, Roles, bindings | `csi-panfs-...`                                                    | Permissions of the controller and the node plugin                    |
+| Object                                         | Name                                                               | Purpose                                                             |
+|------------------------------------------------|--------------------------------------------------------------------|---------------------------------------------------------------------|
+| Deployment                                     | `csi-panfs-controller`                                             | Creates, expands and deletes volumes through PanAPI                 |
+| PodDisruptionBudget                            | `csi-panfs-controller-pdb`                                         | Keeps one controller during node drains                             |
+| DaemonSet                                      | `csi-panfs-node`                                                   | Mounts volumes on each node with the DFC (PanFS kernel client)      |
+| CSIDriver                                      | `com.vdura.csi.panfs`                                              | Registers the driver with Kubernetes                                |
+| Module (KMM), when `kmm.enabled`               | `panfs`                                                            | Loads the PanFS kernel module, see [KMM](../../docs/KMM.md)         |
+| ServiceAccounts, ClusterRoles, Roles, bindings | `csi-panfs-...`                                                    | Permissions of the controller and the node plugin                   |
 | Deployment, when `tenantOperator.enabled`      | `panfs-tenant-operator`                                            | PanFS Tenant operator: serves `PanfsTenant` and `PanfsStorageClass` |
-| CRDs, from `crds/`                             | `panfstenants`, `panfsstorageclasses`                             | Resource definitions of the operator, group `panfs.vdura.com`        |
-| ServiceAccount, ClusterRoles, bindings         | `panfs-tenant-operator`, `<namespace>-tenant-operator`, `...-node` | Permissions of the operator and its node pods                        |
+| CRDs, from `crds/`                             | `panfstenants`, `panfsstorageclasses`                              | Resource definitions of the operator, group `panfs.vdura.com`       |
+| ServiceAccount, ClusterRoles, bindings         | `panfs-tenant-operator`, `<namespace>-tenant-operator`, `...-node` | Permissions of the operator and its node pods                       |
 
 The chart creates no StorageClass and no Secret with realm credentials. The PanFS Tenant operator makes the
 StorageClasses, and the tenant chart makes the Secret.

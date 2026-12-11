@@ -29,8 +29,8 @@ the [compatibility matrix](README.md#compatibility) lists them, but this reposit
   creates the StorageClass, the Secret, the `Role` and the `RoleBinding` itself, and its values changed: the `realm.*`,
   `csiPanFSDriver.namespace`, `allowedTopologies`, `setAsDefaultStorageClass` and `volumeReclaimPolicy` values are gone.
   The Secret comes from the `PanfsTenant` of the namespace (chart `charts/panfs-tenant`) or, in a namespace without
-  one, from the Secret `panfs-realm` or, with `realmSecretName`, from a Secret that you create. A StorageClass of an earlier version keeps working; see
-  [Changes from 1.x (SSH)](docs/Overview.md#changes-from-1x-ssh).
+  one, from the Secret that you create and name with `realmSecretName`.
+  A StorageClass of an earlier version keeps working; see [Changes from 1.x (SSH)](docs/Overview.md#changes-from-1x-ssh).
 - **Breaking:** the `Makefile` variables `REALM_API`, `REALM_TOKEN`, `REALM_CA_CERT` and `STORAGESET`, and the inputs
   `realm_api`, `realm_token` and `storageset` of the deploy workflow, replace the SSH ones.
   `make deploy-storageclass` creates the realm Secret and a `PanfsStorageClass`,
@@ -64,9 +64,6 @@ the [compatibility matrix](README.md#compatibility) lists them, but this reposit
   Use a `PanfsStorageClass`, or `volumeBindingMode: Immediate`. A StorageClass without `allowedTopologies`,
   or with the label `node.kubernetes.io/csi-driver.panfs.ready`, works as before.
 - The manifest check in CI, and so `make manifests`, uses Helm v4.3.2 (was v3.22.1).
-- The tenant chart (`charts/panfs-tenant`) creates a `PanfsTenant` and its `helm test` only with `network.enabled=true`
-  (default `false`). Without it, the chart creates only the Secret. `make deploy-tenant` sets the value.
-- The Secret that the tenant chart creates is named `panfs-realm`, not after the release.
 
 ### Added
 
@@ -75,24 +72,39 @@ the [compatibility matrix](README.md#compatibility) lists them, but this reposit
   new resource definitions of the group `panfs.vdura.com/v1alpha1`. It is one workload that serves both resources.
   The chart values `tenantOperator.*` configure it, and `tenantOperator.enabled=false` leaves it out.
   See the [chart documentation](charts/panfs-csi-driver/Readme.md).
-  - `PanfsTenant` names the Secret of a tenant and selects its nodes; the operator reads the tenant of the token
-    from PanAPI and runs a pod on every selected node. A pod attaches its node to the subnet of the tenant through
-    PanAPI, builds the tenant interface, sets the firewalld zone, and sets the node label
+  - `PanfsTenant` (short name `ptenant`) describes one tenant in its namespace: it names the Secret, selects the
+    nodes and, with `spec.network.enabled`, asks for the tenant network. The operator reads the tenant of the token
+    from PanAPI. With the network, it runs a pod on every selected node. A pod attaches its node to the subnet of
+    the tenant through PanAPI, builds the tenant interface, sets the firewalld zone, and sets the node label
     `panfs.vdura.com/tenant-network=<namespace>` while a director of the realm answers. When a node no longer
     matches the selector, or the `PanfsTenant` is deleted, the pod removes the interface and detaches the node.
     A ready label that the pods could not remove, for example because the whole namespace was deleted, is removed
     by the operator. The pod builds a VXLAN or a VLAN interface, as the realm reports the segment type of the subnet.
-    The status of the resource lists the nodes, and the operator and the pods report changes as events on it.
+    Without the network, the operator starts no pods, and the nodes reach the realm over their own network
+    (single-tenant mode). With a node selector, the status then lists the selected nodes, and with no matching node
+    the phase is `Pending`. Turning the network off on an existing `PanfsTenant` stops it: the operator deletes
+    the DaemonSet, removes the labels that are left, and serves the tenant without a network.
+    The status lists the nodes and the topology, and the operator and the pods report changes as events on it.
+    The `kubectl get` columns are Tenant, Nodes, Ready, Phase, Network, Age and, with `-o wide`, Message.
     The template is `deploy/k8s/tenant/template-panfstenant.yaml`.
+  - The topology of a tenant, `status.topology`, is a list of node labels: those of `spec.nodeSelector`, sorted by key,
+    and, with the network, `panfs.vdura.com/tenant-network=<namespace>`. A StorageClass of the namespace has them as one
+    term of `allowedTopologies`, so a node needs all of them. With a network and a node label, a node needs both;
+    without a network, only the node label; without both, the StorageClass has no `allowedTopologies`, and volumes
+    mount on every node with the CSI node plugin. The KMM ready label and `node.kubernetes.io/csi-driver.panfs.ready`
+    are not part of it: the node affinity of a PersistentVolume cannot change, and those labels depend on the
+    driver install.
   - `PanfsStorageClass` asks for a StorageClass. From a name alone, in the namespace of a `PanfsTenant`,
     the operator creates the StorageClass: it finds the `PanfsTenant`, fills in the provisioner, the Secret
     references and `allowedTopologies`, and it lets the CSI controller read the Secret.
-    In a namespace without a `PanfsTenant`, `spec.realmSecretName` names the Secret; without it, the operator uses
-    the Secret `panfs-realm`. Such a cluster installs the same operator.
+    In a namespace without a `PanfsTenant`, `spec.realmSecretName` is required and names the Secret.
+    The default `volumeBindingMode` is `Immediate` when the tenant binds its volumes to nodes (a network or a node
+    selector) and `WaitForFirstConsumer` otherwise; `WaitForFirstConsumer` is refused when it does.
     The template is `deploy/k8s/storage-class/template-panfsstorageclass.yaml`.
 - The charts check the cluster before they create anything, and the install stops with a message otherwise:
-  - StorageClass chart: the `PanfsTenant` of the namespace is there and `Ready`, or the namespace has none and the
-    Secret `panfs-realm` (or `realmSecretName`) exists; the Secret has the keys `api` and `token`; no other StorageClass has the name of the release.
+  - StorageClass chart: the `PanfsTenant` of the namespace is there and `Ready`, or the namespace has none and
+    `realmSecretName` names an existing Secret; the Secret has the keys `api` and `token`;
+    no other StorageClass has the name of the release.
   - Tenant chart: the namespace has no `PanfsTenant` of another release; the Secret of `existingSecret` exists
     with the keys `api` and `token`.
 
@@ -104,16 +116,21 @@ the [compatibility matrix](README.md#compatibility) lists them, but this reposit
   whether the operator is available, its resource definitions are established and every resource is processed,
   and it lists the resources that are not ready. The operator program runs it with the new flag `--check`.
 - PersistentVolume node affinity: the controller returns the `allowedTopologies` of the StorageClass as the
-  topology of a new volume. Every pod of a volume of a tenant is placed on a node where the tenant network works,
-  without a node selector in the workload.
+  topology of a new volume. Every pod of a volume of a tenant is placed on a node with the labels of the topology of
+  the tenant, without a node selector in the workload.
 - Single-tenant mode: the driver works on a realm without multi-tenancy, with no tenant network; see the
   [Single-Tenant Mode Guide](./docs/SingleTenantMode.md).
 - PanFS Tenant chart (`charts/panfs-tenant`): one Helm release per tenant with the Secret of the realm connection
-  and, with `network.enabled=true`, the `PanfsTenant`. It checks that the PanFS Tenant operator is installed before it creates anything.
-- The value `network.enabled` of the tenant chart: with `true`, the chart also creates the `PanfsTenant`, and the
-  nodes join the tenant network. By default, it creates only the Secret, for a realm that the nodes reach directly.
-- A `PanfsStorageClass` in a namespace without a `PanfsTenant` uses the Secret `panfs-realm` of the namespace when
-  `spec.realmSecretName` is not set; the `panfs-storageclass` chart accepts an empty `realmSecretName` there.
+  (named after the release, unless `existingSecret`) and the `PanfsTenant`.
+  It checks that the PanFS Tenant operator is installed before it creates anything.
+- The value `network.enabled` of the tenant chart (default `false`): with `true`, the nodes of the tenant join the
+  tenant network. Without it, the operator starts no pods, for a realm that the nodes reach over their own network.
+  `make deploy-tenant` sets it to `true`.
+- The value `tenant` of the tenant chart: `tenant=<value>` is the short form of the `nodeSelector`
+  `panfs.vdura.com/tenant: <value>`. It is the value of the node label, not the name of the realm tenant.
+  Setting both `tenant` and `nodeSelector` stops the install. `nodeSelector` works with or without the network.
+- A `PanfsStorageClass` in the namespace of a `PanfsTenant` needs no credentials, with or without a tenant network:
+  the StorageClass chart takes the Secret from the `PanfsTenant`.
 - The `Makefile` target `build-tenant-operator-image` and the variable `TENANT_OPERATOR_IMAGE`.
   `make deploy-csi-driver` deploys the operator with the driver, and `make uninstall-csi-driver` deletes the
   `PanfsStorageClass` and `PanfsTenant` resources, the driver, and then the two resource definitions.

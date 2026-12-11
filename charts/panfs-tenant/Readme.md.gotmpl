@@ -23,12 +23,12 @@
 ## In short
 
 This chart holds what one PanFS tenant needs in a Kubernetes cluster, in one Helm release: a Secret with the
-PanAPI address and the token of the tenant, and, with `network.enabled=true`, a `PanfsTenant` that asks the
-PanFS Tenant operator to put the selected nodes on the network of the tenant. Install one release per tenant,
-each in its own namespace.
+PanAPI address and the token of the tenant, and a `PanfsTenant` that describes the tenant for the
+PanFS Tenant operator. Install one release per tenant, each in its own namespace.
 
-Without `network.enabled` (the default), the chart creates only the Secret. Use this for a realm that the nodes
-reach without a tenant network, as in [single-tenant mode](../../docs/SingleTenantMode.md).
+With `network.enabled=true`, the operator puts the nodes of the tenant on the network of the tenant.
+Without it (the default), the operator starts no pods, and the nodes reach the realm over their own network,
+as in [single-tenant mode](../../docs/SingleTenantMode.md).
 
 The concepts, the requirements of the tenant network and troubleshooting are in the
 [Tenant Guide](../../docs/Tenant.md). The fields and the status of `PanfsTenant` are in the
@@ -38,16 +38,25 @@ The concepts, the requirements of the tenant network and troubleshooting are in 
 
 ## Resources created by the chart
 
-- A `Secret` named `panfs-realm`, with the keys `api` and `token`, and optionally `ca_cert`.
+- A `Secret` named after the release, with the keys `api` and `token`, and optionally `ca_cert`.
   It is not created when you name your own Secret with `existingSecret`.
-
-Only with `network.enabled=true`:
-
-- A `PanfsTenant` named after the release, which names that Secret.
+- A `PanfsTenant` named after the release, which names that Secret, selects the nodes of the tenant
+  and, with `network.enabled=true`, asks for the tenant network.
 - A `ServiceAccount`, a `Role` and a `RoleBinding` named `<release>-test`, for the pod of `helm test`.
 
-The operator then creates the DaemonSet of the node pods and its permissions in the same namespace.
-A `nodeSelector` without `network.enabled=true` stops the install: the nodes are selected for the tenant network only.
+With `network.enabled=true`, the operator then creates the DaemonSet of the node pods and its permissions
+in the same namespace.
+
+## Select the nodes
+
+The value `tenant=<VALUE>` is the short form of the `nodeSelector` `panfs.vdura.com/tenant: <VALUE>`.
+It is the value of the node label, not the name of the tenant in the realm; the operator reads that name from the token.
+Use `nodeSelector` for nodes that carry other labels. Set `tenant` or `nodeSelector`, not both: the install stops.
+
+The selection works with or without the tenant network. Without `tenant` and `nodeSelector`, all nodes of the cluster
+are nodes of the tenant. The labels of the selection, and with the tenant network the label
+`panfs.vdura.com/tenant-network=<NAMESPACE>`, are the topology of the StorageClasses of the namespace;
+see [Topology](../../docs/Tenant.md#topology).
 
 ## Requirements
 
@@ -58,32 +67,34 @@ A `nodeSelector` without `network.enabled=true` stops the install: the nodes are
 - **With `existingSecret`, the Secret exists** and has the keys `api` and `token`. The chart checks this too.
 - The tenant network itself needs more: a privileged namespace, token permissions, and Calico pinned to the node
   address; see the requirements in the [Tenant Guide](../../docs/Tenant.md).
+  Without `network.enabled`, none of this is needed.
 
 Helm reads the `PanfsTenant` resources and the Secret with your permissions. Set `checkNamespace=false` to skip
 these checks and let the operator report the state in the status of the resource.
 
 ## Install
 
-Without a tenant network, the chart creates only the Secret:
+For a tenant with a network, label the nodes of the tenant, and give the chart the same label value:
 
 ```bash
-helm upgrade --install <TENANT> ./ \
-    --namespace <NAMESPACE> --create-namespace \
-    --set realm.api=<PANAPI_ADDRESS> \
-    --set realm.token=<TOKEN>
+kubectl label node <NODE_NAME> panfs.vdura.com/tenant=<TENANT>
+
+helm install <TENANT> ./ \
+    --namespace <TENANT> --create-namespace \
+    --set realm.api=<REALM_API> \
+    --set realm.token="$(cat <TOKEN_FILE>)" \
+    --set network.enabled=true \
+    --set tenant=<TENANT>
 ```
 
-For a tenant network, label the nodes of the tenant with a label of your choice, and give the chart the same label:
+For single-tenant mode, where the nodes reach the realm over their own network, leave out the network and the
+node selection. All nodes are nodes of the tenant:
 
 ```bash
-kubectl label node <NODE_NAME> panfs.vdura.com/tenant=<TENANT_NAMESPACE>
-
-helm upgrade --install <TENANT_NAMESPACE> ./ \
-    --namespace <TENANT_NAMESPACE> --create-namespace \
-    --set realm.api=<PANAPI_ADDRESS> \
-    --set realm.token=<TOKEN> \
-    --set network.enabled=true \
-    --set 'nodeSelector.panfs\.vdura\.com/tenant=<TENANT_NAMESPACE>'
+helm install platform ./ \
+    --namespace csi-platform --create-namespace \
+    --set realm.api=<REALM_API> \
+    --set realm.token="$(cat <TOKEN_FILE>)"
 ```
 
 [Deploy a tenant](../../docs/Tenant.md#deploy-a-tenant) explains the node selector, a Secret created by hand
@@ -94,21 +105,21 @@ helm upgrade --install <TENANT_NAMESPACE> ./ \
 
 ## Test
 
-Only with `network.enabled=true`. The install does not wait for the node pods. `helm test` runs a pod that waits until the `PanfsTenant` has the
+The install does not wait for the operator. `helm test` runs a pod that waits until the `PanfsTenant` has the
 phase `Ready`, and fails after `test.timeout` (300 seconds):
 
 ```bash
-helm test <TENANT_NAMESPACE> --namespace <TENANT_NAMESPACE>
-kubectl -n <TENANT_NAMESPACE> describe panfstenant <TENANT_NAMESPACE>   # why, when the test fails
+helm test <RELEASE> --namespace <NAMESPACE>
+kubectl -n <NAMESPACE> describe panfstenant <RELEASE>   # why, when the test fails
 ```
 
 The test pod uses `test.image`, which must have `kubectl`. Its `Role` may only read the `PanfsTenant` of the
 release. A failed test pod stays so that its log can be read; `helm uninstall` does not remove it:
-`kubectl -n <TENANT_NAMESPACE> delete pod <TENANT_NAMESPACE>-test`.
+`kubectl -n <NAMESPACE> delete pod <RELEASE>-test`.
 
-A ready node has the label `panfs.vdura.com/tenant-network=<TENANT_NAMESPACE>`.
+With the tenant network, a ready node has the label `panfs.vdura.com/tenant-network=<NAMESPACE>`.
 Then create the StorageClass of the tenant with the chart [`panfs-storageclass`](../panfs-storageclass/Readme.md)
-in the same namespace.
+in the same namespace. It needs no credentials: the operator takes the Secret from the `PanfsTenant`.
 
 ## Upgrade
 
@@ -123,7 +134,7 @@ Remove the StorageClasses and the workloads that use volumes of the tenant first
 helm uninstall <TENANT_NAMESPACE> --namespace <TENANT_NAMESPACE> --wait
 ```
 
-The operator then takes the nodes off the tenant network; see
+With the tenant network, the operator then takes the nodes off it; see
 [Change or remove a tenant](../../docs/Tenant.md#change-or-remove-a-tenant).
 
 {{ template "chart.valuesSection" . }}

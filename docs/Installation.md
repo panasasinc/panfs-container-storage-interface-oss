@@ -46,7 +46,7 @@ flowchart LR
 - [2. Install the CSI driver and the PanFS Tenant operator](#2-install-the-csi-driver-and-the-panfs-tenant-operator)
 - [3. Add a tenant and its StorageClasses](#3-add-a-tenant-and-its-storageclasses)
 - [If a step fails](#if-a-step-fails)
-- [Options](#options): Pod Security, TLS, the token out of the Helm values, a realm without a tenant network
+- [Options](#options): Pod Security, TLS, the token out of the Helm values, single-tenant mode
 - [Uninstall](#uninstall)
 
 ## Prerequisites
@@ -75,6 +75,7 @@ The driver talks to the realm through PanAPI over HTTPS (or HTTP, when the addre
 The realm administrator creates these with `panctl` or in the realm UI, as the PanFS realm documentation describes.
 
 A realm that does not use multi-tenancy needs no tenant network: follow the [Single-Tenant Mode Guide](./SingleTenantMode.md) instead.
+The steps below build a tenant with a tenant network.
 
 ## 1. Prepare the cluster
 
@@ -213,8 +214,9 @@ it one or more StorageClasses (3.2). Repeat this section for each further tenant
 ### 3.1 Install the tenant
 
 Once per tenant. The tenant gets a namespace of its name, a realm Secret with its token, and a `PanfsTenant` that
-attaches its nodes to the tenant network. The Helm way needs `network.enabled=true` for the `PanfsTenant`;
-without it, the chart creates only the Secret (single-tenant mode).
+attaches its nodes to the tenant network. The chart always creates the Secret and the `PanfsTenant`;
+`network.enabled=true` turns the tenant network on. Without it, the operator starts no pods, and the nodes reach the
+realm over their own network (single-tenant mode).
 
 The realm must provide what [PanFS realm requirements](#panfs-realm-requirements) lists: the tenant with a storage
 set and a subnet, and a token of a service account with the role `csi-driver` in that tenant.
@@ -227,7 +229,8 @@ export REALM_TOKEN="<REALM_TOKEN>"        # token of the service account
 ```
 
 Label the nodes of the tenant. The `PanfsTenant` selects its nodes with the label
-`panfs.vdura.com/tenant=<TENANT_NAMESPACE>`. Put it only on nodes in `kmm.selector` of the driver chart
+`panfs.vdura.com/tenant=<TENANT_NAMESPACE>`; the chart value `tenant=<TENANT_NAMESPACE>` is the short form of that
+selector. Put it only on nodes in `kmm.selector` of the driver chart
 (by default, nodes with `node-role.kubernetes.io/worker`), where KMM loads the PanFS module;
 see [Node labels](./Troubleshooting.md#node-labels).
 
@@ -250,7 +253,7 @@ helm upgrade --install "${TENANT_NAMESPACE}" charts/panfs-tenant \
   --set realm.api="${REALM_API}" --set realm.insecureSkipTLSVerify=true \
   --set realm.token="${REALM_TOKEN}" \
   --set network.enabled=true \
-  --set "nodeSelector.panfs\.vdura\.com/tenant=${TENANT_NAMESPACE}" --wait
+  --set tenant="${TENANT_NAMESPACE}" --wait
 kubectl -n "${TENANT_NAMESPACE}" wait panfstenant/"${TENANT_NAMESPACE}" \
   --for=jsonpath='{.status.phase}'=Ready --timeout=5m
 ```
@@ -270,8 +273,8 @@ export REALM_INSECURE_SKIP_TLS_VERIFY=true  # test realms only; see Options
 make deploy-tenant
 ```
 
-The Makefile names the `PanfsTenant` after the namespace and creates the namespace with the Pod Security level
-`privileged`. The [Tenant guide](./Tenant.md) describes `make deploy-tenant` in detail.
+The Makefile names the `PanfsTenant` after the namespace, turns the tenant network on, and creates the namespace
+with the Pod Security level `privileged`. The [Tenant guide](./Tenant.md) describes `make deploy-tenant` in detail.
 
 </details>
 
@@ -403,8 +406,9 @@ are deployed and ready.
 - **Token out of the Helm values:** Helm stores the values of a release in the cluster. To keep the token out of
   them, create a Secret such as `<TENANT_NAMESPACE>-realm` and name it with `existingSecret`;
   see [Deploy a tenant](./Tenant.md#2-install-the-tenant-chart).
-- **A realm without a tenant network:** install the tenant chart without `network.enabled`, so that it creates only
-  the Secret; see [Without a tenant network](./StorageClass.md#without-a-tenant-network).
+- **Single-tenant mode:** install the tenant chart without `network.enabled`: the nodes reach the realm over their
+  own network, and the operator starts no pods; see the [Single-Tenant Mode Guide](./SingleTenantMode.md).
+  A StorageClass chart in the same namespace needs no credentials, as with a tenant network.
 
 ## Uninstall
 
