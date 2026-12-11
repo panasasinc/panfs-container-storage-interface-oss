@@ -417,6 +417,10 @@ Install it in one of three ways. Each waits until the phase of the `PanfsStorage
 helm upgrade --install "${STORAGE_CLASS_NAME}" charts/panfs-storageclass \
   --namespace "${TENANT_NAMESPACE}" \
   --set default=false \
+  --set reclaimPolicy=Delete \
+  --set-string 'parameters.panfs\.csi\.vdura\.com/storageset=1' \
+  --set-string 'parameters.panfs\.csi\.vdura\.com/layout=raid6+' \
+  --set-string 'parameters.panfs\.csi\.vdura\.com/stripeunit=64k' \
   --wait
 
 # Wait until the operator reports the PanfsStorageClass as Ready: the StorageClass then exists
@@ -425,7 +429,9 @@ kubectl -n "${TENANT_NAMESPACE}" wait panfsstorageclass/"${STORAGE_CLASS_NAME}" 
   --timeout=5m
 ```
 
-The [StorageClass chart readme](../charts/panfs-storageclass/Readme.md) lists all its values.
+The `reclaimPolicy` and the `parameters` are examples, and they cannot change after the StorageClass was created.
+Escape the dots of a parameter name with `\` and use `--set-string`, so that a value such as `1` stays a string.
+The [StorageClass chart readme](../charts/panfs-storageclass/Readme.md) lists all its values and parameters.
 
 <details>
 <summary><b>5.2.2 With the Makefile</b></summary>
