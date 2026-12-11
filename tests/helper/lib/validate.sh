@@ -212,7 +212,7 @@ fi
 print "\n${BOLD}Tenant Operator health...${RESET}"
 print "\n  Checks:\n"
 if ! kubectl get deploy -n "${NS}" panfs-tenant-operator >/dev/null 2>&1; then
-    print "    ${YELLOW}⚠ Tenant Operator deployment not found. Skipping operator checks (it is needed for PanfsNetwork and PanfsStorageClass).${RESET}"
+    print "    ${YELLOW}⚠ Tenant Operator deployment not found. Skipping operator checks (it is needed for PanfsTenant and PanfsStorageClass).${RESET}"
 else
     operator_deployed="true"
     operator_ready=$(kubectl get deploy -n "${NS}" panfs-tenant-operator -o jsonpath='{.status.readyReplicas}' 2>/dev/null)
@@ -235,7 +235,7 @@ else
         errors=$((errors+1))
     fi
 
-    for crd in panfsnetworks.panfs.vdura.com panfsstorageclasses.panfs.vdura.com; do
+    for crd in panfstenants.panfs.vdura.com panfsstorageclasses.panfs.vdura.com; do
         if kubectl get crd "${crd}" >/dev/null 2>&1; then
             print "    ${GREEN}✔ Resource definition ${crd} is installed${RESET}"
         else
@@ -265,36 +265,36 @@ else
     fi
 fi
 
-## PanfsNetworks
+## PanfsTenants
 # Every tenant network must be Ready on all the nodes that it selects. The description shows the overlay address and
 # the state of each node, and the events of the operator and of the node pods.
-if [ -n "${operator_deployed}" ] && kubectl get crd panfsnetworks.panfs.vdura.com >/dev/null 2>&1; then
-    print "\n${BOLD}PanfsNetworks...${RESET}"
+if [ -n "${operator_deployed}" ] && kubectl get crd panfstenants.panfs.vdura.com >/dev/null 2>&1; then
+    print "\n${BOLD}PanfsTenants...${RESET}"
     print "\n  Checks:\n"
-    networks=$(kubectl get panfsnetworks --all-namespaces -o jsonpath='{range .items[*]}{.metadata.namespace} {.metadata.name} {.status.phase} {.status.readyNodes} {.status.desiredNodes}{"\n"}{end}' 2>/dev/null)
+    networks=$(kubectl get panfstenants --all-namespaces -o jsonpath='{range .items[*]}{.metadata.namespace} {.metadata.name} {.status.phase} {.status.readyNodes} {.status.desiredNodes}{"\n"}{end}' 2>/dev/null)
     if [ -z "${networks}" ]; then
-        print "    ${YELLOW}⚠ No PanfsNetwork found. Deploy one with make deploy-tenant when the realm has tenant networks.${RESET}"
+        print "    ${YELLOW}⚠ No PanfsTenant found. Deploy one with make deploy-tenant when the realm has tenant networks.${RESET}"
     else
         while read -r network_ns network_name phase ready_nodes desired_nodes; do
             if [ "${phase}" = "Ready" ] && [ "${ready_nodes:-0}" = "${desired_nodes:-0}" ]; then
-                print "    ${GREEN}✔ PanfsNetwork ${network_ns}/${network_name} is Ready on ${ready_nodes}/${desired_nodes} nodes${RESET}"
+                print "    ${GREEN}✔ PanfsTenant ${network_ns}/${network_name} is Ready on ${ready_nodes}/${desired_nodes} nodes${RESET}"
             else
-                print "    ${RED}✘ PanfsNetwork ${network_ns}/${network_name} is ${phase:-not ready} on ${ready_nodes:-0}/${desired_nodes:-0} nodes${RESET}"
+                print "    ${RED}✘ PanfsTenant ${network_ns}/${network_name} is ${phase:-not ready} on ${ready_nodes:-0}/${desired_nodes:-0} nodes${RESET}"
                 errors=$((errors+1))
             fi
         done <<<"${networks}"
 
         print "\n  Details:"
         while read -r network_ns network_name _; do
-            print "\n    PanfsNetwork ${network_ns}/${network_name}:"
-            kubectl describe panfsnetwork -n "${network_ns}" "${network_name}" 2>&1 | sed 's/^/      /'
+            print "\n    PanfsTenant ${network_ns}/${network_name}:"
+            kubectl describe panfstenant -n "${network_ns}" "${network_name}" 2>&1 | sed 's/^/      /'
         done <<<"${networks}"
     fi
 fi
 
 ## PanfsStorageClasses
 # Every PanfsStorageClass must be Ready, which means that the operator created its StorageClass. The description shows
-# the parameters, the PanfsNetwork it uses and the events of the operator.
+# the parameters, the PanfsTenant it uses and the events of the operator.
 if [ -n "${operator_deployed}" ] && kubectl get crd panfsstorageclasses.panfs.vdura.com >/dev/null 2>&1; then
     print "\n${BOLD}PanfsStorageClasses...${RESET}"
     print "\n  Checks:\n"

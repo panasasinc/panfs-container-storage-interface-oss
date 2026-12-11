@@ -35,7 +35,7 @@ flowchart TD
     A["Driver pods Running?"] -- no --> B["Driver pods"]
     A -- yes --> C["A csi-panfs-node pod on every worker?"]
     C -- no --> D["KMM module"]
-    C -- yes --> E["PanfsNetwork Ready?"]
+    C -- yes --> E["PanfsTenant Ready?"]
     E -- no --> F["Tenant network"]
     E -- yes --> G["PanfsStorageClass Ready?"]
     G -- no --> H["StorageClass"]
@@ -50,7 +50,7 @@ Check each step with these commands:
 ```bash
 kubectl -n csi-panfs get pods -o wide                              # driver pods
 kubectl get nodes -l kmm.node.kubernetes.io/csi-panfs.panfs.ready  # nodes with the PanFS module
-kubectl get panfsnetworks,panfsstorageclasses -A                   # tenant networks and StorageClasses
+kubectl get panfstenants,panfsstorageclasses -A                   # tenant networks and StorageClasses
 kubectl -n <NAMESPACE> get pvc,pod                                 # the workload
 ```
 
@@ -58,7 +58,7 @@ kubectl -n <NAMESPACE> get pvc,pod                                 # the workloa
 |----------------------------------------------------------------|---------------------------------------------------|
 | Driver pods do not start                                       | [Driver pods](#driver-pods)                       |
 | No node pod on a worker, the PanFS module is missing           | [KMM module](#kmm-module)                         |
-| `PanfsNetwork` is not `Ready`                                  | [Tenant network](#tenant-network)                 |
+| `PanfsTenant` is not `Ready`                                  | [Tenant network](#tenant-network)                 |
 | `PanfsStorageClass` is not `Ready`                             | [StorageClass](#storageclass)                     |
 | The claim stays `Pending`                                      | [Claim stays Pending](#claim-stays-pending)       |
 | The log shows HTTP 401, 403 or a certificate error             | [Auth and TLS to PanAPI](#auth-and-tls-to-panapi) |
@@ -74,7 +74,7 @@ The cluster administrator sets two of them; the other components set the rest.
 | `node-role.kubernetes.io/worker`               | Cluster administrator or the cluster installer                       | `""`                 | `kmm.selector` of the driver chart: the nodes on which KMM loads the PanFS kernel module. Without KMM, `nodeServer.selector` |
 | `kmm.node.kubernetes.io/csi-panfs.panfs.ready` | KMM, after it loads the module                                       | `""`                 | Node selector of the CSI node DaemonSet: the CSI node pods run only on these nodes                                           |
 | `node.kubernetes.io/csi-driver.panfs.ready`    | CSI node plugin: `true` at start, `""` at shutdown                   | `true`               | Topology that the node plugin reports. It does not decide where pods run                                                     |
-| `panfs.vdura.com/tenant`                       | Cluster administrator                                                | `<TENANT_NAMESPACE>` | `nodeSelector` of the `PanfsNetwork`: the tenant network pods run only on these nodes                                        |
+| `panfs.vdura.com/tenant`                       | Cluster administrator                                                | `<TENANT_NAMESPACE>` | `nodeSelector` of the `PanfsTenant`: the tenant network pods run only on these nodes                                        |
 | `panfs.vdura.com/tenant-network`               | Tenant network pod, while a director answers on the tenant interface | `<TENANT_NAMESPACE>` | `allowedTopologies` of the StorageClass: the node affinity of every volume of the tenant, and so of its pods                 |
 
 The labels form two independent chains:
@@ -87,7 +87,7 @@ The labels form two independent chains:
 The scheduler follows only the tenant chain. A node with `panfs.vdura.com/tenant` but without the KMM ready label
 joins the tenant network and gets the ready label, so pods of tenant volumes are scheduled on it, but no CSI node pod
 runs there and their mounts fail. So the `panfs.vdura.com/tenant` label belongs only on nodes in `kmm.selector`.
-The PanFS Tenant operator reports such a node: the condition `CSIDriverReady` of the `PanfsNetwork` turns `False`
+The PanFS Tenant operator reports such a node: the condition `CSIDriverReady` of the `PanfsTenant` turns `False`
 and a `CSIDriverMissing` warning names the node; see the [Tenant Guide](Tenant.md#phase-ready-but-mounts-fail-on-some-nodes).
 It does not stop the scheduling. Check both chains with:
 
@@ -103,7 +103,7 @@ Two keys look like node labels but are not:
 
 | Key                                                                         | Where                                                                                                            | Purpose                                |
 |:----------------------------------------------------------------------------|:-----------------------------------------------------------------------------------------------------------------|:---------------------------------------|
-| `panfs.vdura.com/tenant-network-name`                                       | Label on the objects that the operator creates for a `PanfsNetwork`, such as its DaemonSet; not on pods or nodes | Links them to the `PanfsNetwork`       |
+| `panfs.vdura.com/tenant-network-name`                                       | Label on the objects that the operator creates for a `PanfsTenant`, such as its DaemonSet; not on pods or nodes | Links them to the `PanfsTenant`       |
 | `panfs.vdura.com/tenant-network-overlay-ip`, `...-interface`, `...-message` | Annotations on the node                                                                                          | Information about the tenant interface |
 
 ## Known limitations
@@ -115,8 +115,8 @@ These behaviours are by design or come from Kubernetes. They are not faults, but
 | Pods of tenant volumes are still scheduled to a tenant node without a CSI node pod; the operator only reports it      | Put the tenant label only on nodes in `kmm.selector`; watch the condition `CSIDriverReady`                                | [Node labels](#node-labels)                          |
 | The KMM ready label has an empty value, so `kubectl get nodes -L <label>` shows a blank column                        | Filter with `-l <label>`                                                                                                  | [KMM](./KMM.md)                                      |
 | `ReadWriteOnce` does not stop a second node from mounting the volume: the driver has no attach step                   | Use `ReadWriteOncePod` when exactly one pod may use the volume                                                            | [Usage guide](./Readme.md#one-node-volume-rwo)       |
-| `WaitForFirstConsumer` cannot be used in the namespace of a `PanfsNetwork`                                            | Use the default `Immediate`                                                                                               | [StorageClass, Limits](./StorageClass.md#limits)     |
-| One `PanfsNetwork` per namespace; with more, the `PanfsStorageClass` shows `PanfsNetworkUnclear`                      | Use one namespace per tenant                                                                                              | [StorageClass, Limits](./StorageClass.md#limits)     |
+| `WaitForFirstConsumer` cannot be used in the namespace of a `PanfsTenant`                                            | Use the default `Immediate`                                                                                               | [StorageClass, Limits](./StorageClass.md#limits)     |
+| One `PanfsTenant` per namespace; with more, the `PanfsStorageClass` shows `PanfsTenantUnclear`                      | Use one namespace per tenant                                                                                              | [StorageClass, Limits](./StorageClass.md#limits)     |
 | A StorageClass name is unique in the cluster; a second `PanfsStorageClass` with the name shows `StorageClassConflict` | Give each `PanfsStorageClass` a name of its own                                                                           | [StorageClass, Limits](./StorageClass.md#limits)     |
 | A tenant with volumes cannot move to another namespace: the volumes keep their node affinity                          | Keep the namespace for the life of the volumes                                                                            | [StorageClass, Limits](./StorageClass.md#limits)     |
 | Operator failures are events of the type `Error`, not `Warning`; Kubernetes keeps events for about one hour           | List them with `--field-selector type=Error`; the status shows the current state                                          | [Tenant guide](./Tenant.md#troubleshooting)          |
@@ -163,12 +163,12 @@ kubectl get nodes -l kmm.node.kubernetes.io/csi-panfs.panfs.ready   # nodes with
 
 ## Tenant network
 
-A `PanfsNetwork` attaches the labelled nodes to the network of a tenant. The PanFS Tenant operator does this.
+A `PanfsTenant` attaches the labelled nodes to the network of a tenant. The PanFS Tenant operator does this.
 The causes and fixes are in the troubleshooting part of the [Tenant Guide](./Tenant.md).
 
 ```bash
-kubectl get panfsnetworks -A -o wide
-kubectl -n <TENANT_NAMESPACE> describe panfsnetwork <NAME>
+kubectl get panfstenants -A -o wide
+kubectl -n <TENANT_NAMESPACE> describe panfstenant <NAME>
 ```
 
 ## StorageClass
@@ -287,8 +287,8 @@ kubectl get nodemodulesconfigs -o yaml
 
 # Tenant operator, tenant networks, StorageClasses
 kubectl -n csi-panfs logs deployment/panfs-tenant-operator --tail=2000   # the operator is part of the driver chart
-kubectl get panfsnetworks,panfsstorageclasses -A -o wide
-kubectl -n <TENANT_NAMESPACE> describe panfsnetwork <NAME>
+kubectl get panfstenants,panfsstorageclasses -A -o wide
+kubectl -n <TENANT_NAMESPACE> describe panfstenant <NAME>
 kubectl -n <TENANT_NAMESPACE> logs -l app=panfs-tenant-network-<NAME> --prefix --tail=300
 kubectl -n <TENANT_NAMESPACE> get events --sort-by=.lastTimestamp
 kubectl get nodes -L panfs.vdura.com/tenant,panfs.vdura.com/tenant-network

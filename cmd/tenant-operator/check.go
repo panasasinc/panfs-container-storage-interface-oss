@@ -44,7 +44,7 @@ type served struct {
 }
 
 var servedKinds = []served{
-	{kind: tenantnet.PanfsNetworkKind, crd: "panfsnetworks.panfs.vdura.com", gvr: tenantnet.PanfsNetworkGVR},
+	{kind: tenantnet.PanfsTenantKind, crd: "panfstenants.panfs.vdura.com", gvr: tenantnet.PanfsTenantGVR},
 	{kind: storageclass.PanfsStorageClassKind, crd: "panfsstorageclasses.panfs.vdura.com", gvr: storageclass.PanfsStorageClassGVR},
 }
 

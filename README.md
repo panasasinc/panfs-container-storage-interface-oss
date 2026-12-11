@@ -45,7 +45,7 @@ New to the driver? Read the [Overview](./docs/Overview.md), then follow [Install
 
 ### Operate and fix
 
-- **[Tenant](./docs/Tenant.md)** covers the PanFS Tenant operator and the `PanfsNetwork`, which puts the nodes of a
+- **[Tenant](./docs/Tenant.md)** covers the PanFS Tenant operator and the `PanfsTenant`, which puts the nodes of a
   tenant on its network: the requirements, the Secret, the fields, the status, the events and the usual failures.
 - **[Single-tenant mode](./docs/SingleTenantMode.md)** sets up the driver on a realm without multi-tenancy: the realm
   setting for its mounts, the service account, its role, and a StorageClass without a tenant network.

@@ -46,7 +46,7 @@ is `<TENANT_NAMESPACE>`, in the namespace of the same name, and the CSI driver r
 flowchart LR
     PSC["PanfsStorageClass #lt;TENANT_NAMESPACE#gt;-storage<br/>(namespace #lt;TENANT_NAMESPACE#gt;)"]
     PSC --> OP(("PanFS Tenant operator"))
-    NET["PanfsNetwork #lt;TENANT_NAMESPACE#gt;"] -->|"Secret name, ready label"| OP
+    NET["PanfsTenant #lt;TENANT_NAMESPACE#gt;"] -->|"Secret name, ready label"| OP
     OP -->|creates| SC["StorageClass #lt;TENANT_NAMESPACE#gt;-storage<br/>(cluster-wide)"]
     OP -->|creates| RBAC["Role + RoleBinding<br/>panfs-storage-class-#lt;TENANT_NAMESPACE#gt;-storage"]
     SC -.->|"secret references"| SEC["Secret of the realm<br/>(keys api, token)"]
@@ -60,7 +60,7 @@ What the StorageClass gets:
 | Field of the StorageClass                                                                           | Comes from                                                                                                |
 |:----------------------------------------------------------------------------------------------------|:----------------------------------------------------------------------------------------------------------|
 | `provisioner`                                                                                       | always `com.vdura.csi.panfs`                                                                              |
-| `csi.storage.k8s.io/{provisioner,node-publish,controller-expand}-secret-{name,namespace}`           | the Secret of the `PanfsNetwork`, `spec.realmSecretName`, or `panfs-realm`; the namespace of the resource |
+| `csi.storage.k8s.io/{provisioner,node-publish,controller-expand}-secret-{name,namespace}`           | the Secret of the `PanfsTenant`, `spec.realmSecretName`, or `panfs-realm`; the namespace of the resource |
 | `allowedTopologies`                                                                                 | the ready label of the tenant network: `panfs.vdura.com/tenant-network=<NAMESPACE>`                       |
 | `volumeBindingMode`                                                                                 | `Immediate` with a tenant network, `WaitForFirstConsumer` without one                                     |
 | `reclaimPolicy`                                                                                     | `spec.reclaimPolicy`; default `Delete`                                                                    |
@@ -74,10 +74,10 @@ Where the Secret and the node label come from depends on the namespace of the re
 
 | The namespace has | `spec.realmSecretName` | Result                                                                         |
 |:------------------|:-----------------------|:-------------------------------------------------------------------------------|
-| a `PanfsNetwork`  | not set                | Secret and ready label of the `PanfsNetwork`; binding `Immediate`              |
-| a `PanfsNetwork`  | set                    | `Error`: the volumes would not be bound to the nodes of the tenant             |
-| no `PanfsNetwork` | set                    | that Secret; no `allowedTopologies`; binding `WaitForFirstConsumer` by default |
-| no `PanfsNetwork` | not set                | the Secret `panfs-realm`; no `allowedTopologies`; `Error` if it is absent      |
+| a `PanfsTenant`  | not set                | Secret and ready label of the `PanfsTenant`; binding `Immediate`              |
+| a `PanfsTenant`  | set                    | `Error`: the volumes would not be bound to the nodes of the tenant             |
+| no `PanfsTenant` | set                    | that Secret; no `allowedTopologies`; binding `WaitForFirstConsumer` by default |
+| no `PanfsTenant` | not set                | the Secret `panfs-realm`; no `allowedTopologies`; `Error` if it is absent      |
 
 ## From a claim to a mounted volume
 
@@ -93,7 +93,7 @@ Kubernetes places every pod of the volume on a node where the tenant network wor
 - The PanFS CSI driver is installed. See [Installation](Installation.md).
 - The PanFS Tenant operator is installed with the driver (`tenantOperator.enabled=true`, the default).
   See the [Tenant Guide](Tenant.md).
-- With a tenant network: the `PanfsNetwork` of the tenant exists and is `Ready`. See the [Tenant Guide](Tenant.md).
+- With a tenant network: the `PanfsTenant` of the tenant exists and is `Ready`. See the [Tenant Guide](Tenant.md).
 - Without a tenant network: the Secret `panfs-realm` exists in the namespace of the release, for example from the
   `panfs-tenant` chart without `network.enabled`. Or another Secret with the keys `api` and `token` exists,
   and you name it with `realmSecretName`.
@@ -127,7 +127,7 @@ All PanFS volume parameters and chart values are in the
 
 ### Without a tenant network
 
-Use this when the nodes reach the realm directly. The namespace then has no `PanfsNetwork`, and the chart does not
+Use this when the nodes reach the realm directly. The namespace then has no `PanfsTenant`, and the chart does not
 create the Secret. Install the `panfs-tenant` chart without `network.enabled` first: it creates only the Secret
 `panfs-realm`. Then install the StorageClass, with no credentials:
 
@@ -156,7 +156,7 @@ See the [manifests readme](../deploy/k8s/Readme.md).
 `make deploy-storageclass` creates a `PanfsStorageClass` named `STORAGE_CLASS_NAME` and waits until it is `Ready`.
 It uses the chart when `USE_HELM=true`, and the template otherwise.
 
-- With `TENANT_NAMESPACE`, it goes into the namespace of that tenant and uses the Secret of its `PanfsNetwork`.
+- With `TENANT_NAMESPACE`, it goes into the namespace of that tenant and uses the Secret of its `PanfsTenant`.
   Deploy the tenant first (`make deploy-tenant`).
 - Without `TENANT_NAMESPACE`, for a realm that needs no tenant network, it creates a namespace and a Secret named
   `STORAGE_CLASS_NAME` from `REALM_API` and `REALM_TOKEN`.
@@ -166,7 +166,7 @@ has a Helm release) and, without `TENANT_NAMESPACE`, its namespace and Secret.
 
 ### What the chart checks before the install
 
-The chart stops and creates nothing when a rule fails, for example when the `PanfsNetwork` is not `Ready`.
+The chart stops and creates nothing when a rule fails, for example when the `PanfsTenant` is not `Ready`.
 The [StorageClass chart readme](../charts/panfs-storageclass/Readme.md#requirements) lists the checks.
 Set `checkNamespace=false` to skip them. The operator then reports the problem in the status of the resource.
 
@@ -181,7 +181,7 @@ kubectl get storageclass <TENANT_NAMESPACE>-storage
 `helm test` passes when the resource reaches the phase `Ready`. A healthy resource looks like this:
 
 ```text
-NAME                         STORAGECLASS                 PANFSNETWORK         PHASE   AGE
+NAME                         STORAGECLASS                 PANFSTENANT         PHASE   AGE
 <TENANT_NAMESPACE>-storage   <TENANT_NAMESPACE>-storage   <TENANT_NAMESPACE>   Ready   1m
 ```
 
@@ -192,11 +192,11 @@ The phases of a `PanfsStorageClass`:
 | Phase     | Meaning                                                                                        |
 |:----------|:-----------------------------------------------------------------------------------------------|
 | `Ready`   | the StorageClass is in place                                                                   |
-| `Pending` | the `PanfsNetwork` is not ready yet; the operator creates the StorageClass when it is ready    |
+| `Pending` | the `PanfsTenant` is not ready yet; the operator creates the StorageClass when it is ready    |
 | `Error`   | the message says what is wrong; no new StorageClass is created, an existing one stays as it is |
 
-`status.storageClass` names the StorageClass, and `status.panfsNetwork` the `PanfsNetwork` that the operator found.
-A StorageClass that exists stays when its `PanfsNetwork` is not ready for a while.
+`status.storageClass` names the StorageClass, and `status.panfsTenant` the `PanfsTenant` that the operator found.
+A StorageClass that exists stays when its `PanfsTenant` is not ready for a while.
 
 ## Change or delete a StorageClass
 
@@ -228,11 +228,11 @@ kubectl -n <TENANT_NAMESPACE> delete role,rolebinding panfs-storage-class-<TENAN
   two namespaces have one name, the first one gets the StorageClass and the second one shows `StorageClassConflict`.
 - **No `WaitForFirstConsumer` with a tenant network.** With that mode, the provisioner compares `allowedTopologies`
   with the labels that the CSI node plugin reports, and the ready label is not one of them. No volume would be
-  created, so the operator refuses this mode in the namespace of a `PanfsNetwork`.
+  created, so the operator refuses this mode in the namespace of a `PanfsTenant`.
   Generic ephemeral volumes work with the `Immediate` StorageClass of the tenant.
 - **A volume keeps its node affinity.** Do not move a tenant with volumes to another namespace:
   the ready label would change, and the pods of the old volumes could not be scheduled.
-- **One `PanfsNetwork` per namespace.** With several, the resource shows `PanfsNetworkUnclear`.
+- **One `PanfsTenant` per namespace.** With several, the resource shows `PanfsTenantUnclear`.
 
 ## PanfsStorageClass reference
 
@@ -248,7 +248,7 @@ Every field is optional, and `spec` itself can be left out.
 
 | Field                       | Default                                                   | Changeable | Meaning                                                                   |
 |:----------------------------|:----------------------------------------------------------|:-----------|:--------------------------------------------------------------------------|
-| `spec.realmSecretName`      | `panfs-realm`, without a `PanfsNetwork`                   | no         | Secret in the same namespace, for a realm without a tenant network        |
+| `spec.realmSecretName`      | `panfs-realm`, without a `PanfsTenant`                   | no         | Secret in the same namespace, for a realm without a tenant network        |
 | `spec.parameters`           | none                                                      | no         | PanFS parameters of new volumes, for example `panfs.csi.vdura.com/layout` |
 | `spec.reclaimPolicy`        | `Delete`                                                  | no         | `Delete` or `Retain`                                                      |
 | `spec.volumeBindingMode`    | see [What the operator builds](#what-the-operator-builds) | no         | `Immediate` or `WaitForFirstConsumer`                                     |
@@ -280,9 +280,9 @@ Start with the object that fails:
 | Message of the chart                                                                 | Cause                                   | Fix                                                          |
 |:-------------------------------------------------------------------------------------|:----------------------------------------|:-------------------------------------------------------------|
 | `The PanFS Tenant operator is not installed in this cluster`                         | the kind `PanfsStorageClass` is unknown | install the driver chart, with `tenantOperator.enabled=true` |
-| `Namespace "<NS>" has no PanfsNetwork and no Secret "panfs-realm"`                   | wrong namespace, or no Secret           | install the chart `panfs-tenant`, or set `realmSecretName`   |
-| `Namespace "<NS>" has the PanfsNetwork "<NAME>", so realmSecretName must not be set` | `realmSecretName` in a tenant namespace | remove `realmSecretName`                                     |
-| `The PanfsNetwork "<NAME>" in namespace "<NS>" is not ready`                         | the tenant network is still being built | wait until it is `Ready`; see the [Tenant Guide](Tenant.md)  |
+| `Namespace "<NS>" has no PanfsTenant and no Secret "panfs-realm"`                   | wrong namespace, or no Secret           | install the chart `panfs-tenant`, or set `realmSecretName`   |
+| `Namespace "<NS>" has the PanfsTenant "<NAME>", so realmSecretName must not be set` | `realmSecretName` in a tenant namespace | remove `realmSecretName`                                     |
+| `The PanfsTenant "<NAME>" in namespace "<NS>" is not ready`                         | the tenant network is still being built | wait until it is `Ready`; see the [Tenant Guide](Tenant.md)  |
 | `The Secret "<NAME>" ... does not exist`, or `... has no key "api"`                  | missing or incomplete Secret            | create or fix the Secret                                     |
 | `A StorageClass with the name "<NAME>" exists already`                               | the name is taken                       | choose another release name                                  |
 
@@ -295,9 +295,9 @@ kubectl -n <NAMESPACE> get events --field-selector involvedObject.kind=PanfsStor
 
 | Event reason           | Phase     | Cause                                                                                  | Fix                                                        |
 |:-----------------------|:----------|:---------------------------------------------------------------------------------------|:-----------------------------------------------------------|
-| `PanfsNetworkNotReady` | `Pending` | the `PanfsNetwork` of the namespace is not ready yet                                   | wait, or fix the tenant network                            |
-| `PanfsNetworkNotFound` | `Error`   | no `PanfsNetwork` in the namespace and no Secret `panfs-realm`                         | install the chart `panfs-tenant`, or set `realmSecretName` |
-| `PanfsNetworkUnclear`  | `Error`   | the namespace has several `PanfsNetwork` resources                                     | keep one per namespace                                     |
+| `PanfsTenantNotReady` | `Pending` | the `PanfsTenant` of the namespace is not ready yet                                   | wait, or fix the tenant network                            |
+| `PanfsTenantNotFound` | `Error`   | no `PanfsTenant` in the namespace and no Secret `panfs-realm`                         | install the chart `panfs-tenant`, or set `realmSecretName` |
+| `PanfsTenantUnclear`  | `Error`   | the namespace has several `PanfsTenant` resources                                     | keep one per namespace                                     |
 | `SecretNotFound`       | `Error`   | the Secret is missing                                                                  | create it with the keys `api` and `token`                  |
 | `StorageClassConflict` | `Error`   | the name belongs to another resource, or to a StorageClass the operator did not create | choose another name                                        |
 | `ImmutableField`       | `Error`   | a field that a StorageClass cannot change was changed                                  | undo the change, or delete and create again                |
@@ -324,6 +324,6 @@ kubectl -n <APP_NAMESPACE> describe pvc <CLAIM>
 
 | Symptom                                                | Cause                                     | Fix                                                           |
 |:-------------------------------------------------------|:------------------------------------------|:--------------------------------------------------------------|
-| `Pending`, `node(s) had volume node affinity conflict` | no node has the ready label of the tenant | check the `PanfsNetwork`; the pod starts when a node is ready |
+| `Pending`, `node(s) had volume node affinity conflict` | no node has the ready label of the tenant | check the `PanfsTenant`; the pod starts when a node is ready |
 
 Mount errors and `Permission denied` are in [Pod mount fails](./Troubleshooting.md#pod-mount-fails).

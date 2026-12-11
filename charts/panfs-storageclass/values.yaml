@@ -14,10 +14,10 @@
 
 # Everything is optional. In the namespace of a tenant (chart panfs-tenant), the defaults give a working StorageClass.
 
-# -- Only in a namespace without a `PanfsNetwork` (a realm that is reachable without a tenant network):
+# -- Only in a namespace without a `PanfsTenant` (a realm that is reachable without a tenant network):
 # name of a Secret in the namespace of the release with the keys `api` and `token`,
 # and optionally `ca_cert` and `insecure_skip_tls_verify`. Leave it empty to use `panfs-realm`, the Secret of the
-# chart panfs-tenant. Leave it empty in the namespace of a `PanfsNetwork`: the operator uses the Secret of the `PanfsNetwork`.
+# chart panfs-tenant. Leave it empty in the namespace of a `PanfsTenant`: the operator uses the Secret of the `PanfsTenant`.
 realmSecretName: ""
 
 # -- PanFS parameters of new volumes, for example `panfs.csi.vdura.com/layout`. Without them the defaults of the driver apply.
@@ -56,7 +56,7 @@ test:
   # -- How long the test waits for the phase `Ready`
   timeout: 120s
 
-# -- Before the install, check that the namespace has a Ready `PanfsNetwork` or, without one, the Secret `panfs-realm`
+# -- Before the install, check that the namespace has a Ready `PanfsTenant` or, without one, the Secret `panfs-realm`
 # (or `realmSecretName`), that the Secret has `api` and `token`, and that the StorageClass name is free.
 # Set it to `false` to skip the check.
 checkNamespace: true

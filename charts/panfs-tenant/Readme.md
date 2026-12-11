@@ -23,7 +23,7 @@ PanFS Tenant Chart
 ## In short
 
 This chart holds what one PanFS tenant needs in a Kubernetes cluster, in one Helm release: a Secret with the
-PanAPI address and the token of the tenant, and, with `network.enabled=true`, a `PanfsNetwork` that asks the
+PanAPI address and the token of the tenant, and, with `network.enabled=true`, a `PanfsTenant` that asks the
 PanFS Tenant operator to put the selected nodes on the network of the tenant. Install one release per tenant,
 each in its own namespace.
 
@@ -31,8 +31,8 @@ Without `network.enabled` (the default), the chart creates only the Secret. Use 
 reach without a tenant network, as in [single-tenant mode](../../docs/SingleTenantMode.md).
 
 The concepts, the requirements of the tenant network and troubleshooting are in the
-[Tenant Guide](../../docs/Tenant.md). The fields and the status of `PanfsNetwork` are in the
-[PanfsNetwork reference](../../docs/Tenant.md#panfsnetwork-reference).
+[Tenant Guide](../../docs/Tenant.md). The fields and the status of `PanfsTenant` are in the
+[PanfsTenant reference](../../docs/Tenant.md#panfstenant-reference).
 
 > **Note:** Installation into the `default` namespace is not permitted. Pass `--namespace <namespace>`.
 
@@ -43,7 +43,7 @@ The concepts, the requirements of the tenant network and troubleshooting are in 
 
 Only with `network.enabled=true`:
 
-- A `PanfsNetwork` named after the release, which names that Secret.
+- A `PanfsTenant` named after the release, which names that Secret.
 - A `ServiceAccount`, a `Role` and a `RoleBinding` named `<release>-test`, for the pod of `helm test`.
 
 The operator then creates the DaemonSet of the node pods and its permissions in the same namespace.
@@ -52,14 +52,14 @@ A `nodeSelector` without `network.enabled=true` stops the install: the nodes are
 ## Requirements
 
 - **The PanFS Tenant operator is installed**: the [PanFS CSI driver chart](../panfs-csi-driver/Readme.md) is installed
-  with `tenantOperator.enabled=true` (the default). The chart checks that the resource kind `PanfsNetwork` exists
+  with `tenantOperator.enabled=true` (the default). The chart checks that the resource kind `PanfsTenant` exists
   and stops otherwise. This proves that the CRDs are installed, not that the operator pod runs.
-- **One release per namespace.** The chart stops when the namespace has a `PanfsNetwork` of another release.
+- **One release per namespace.** The chart stops when the namespace has a `PanfsTenant` of another release.
 - **With `existingSecret`, the Secret exists** and has the keys `api` and `token`. The chart checks this too.
 - The tenant network itself needs more: a privileged namespace, token permissions, and Calico pinned to the node
   address; see the requirements in the [Tenant Guide](../../docs/Tenant.md).
 
-Helm reads the `PanfsNetwork` resources and the Secret with your permissions. Set `checkNamespace=false` to skip
+Helm reads the `PanfsTenant` resources and the Secret with your permissions. Set `checkNamespace=false` to skip
 these checks and let the operator report the state in the status of the resource.
 
 ## Install
@@ -90,19 +90,19 @@ helm upgrade --install <TENANT_NAMESPACE> ./ \
 (`existingSecret`) and the TLS values `realm.caCert` and `realm.insecureSkipTLSVerify`.
 
 `helm template` has no cluster to ask, so the operator check fails there. Pass
-`--api-versions panfs.vdura.com/v1alpha1/PanfsNetwork`, or, for `helm lint`, `--set checkOperator=false`.
+`--api-versions panfs.vdura.com/v1alpha1/PanfsTenant`, or, for `helm lint`, `--set checkOperator=false`.
 
 ## Test
 
-Only with `network.enabled=true`. The install does not wait for the node pods. `helm test` runs a pod that waits until the `PanfsNetwork` has the
+Only with `network.enabled=true`. The install does not wait for the node pods. `helm test` runs a pod that waits until the `PanfsTenant` has the
 phase `Ready`, and fails after `test.timeout` (300 seconds):
 
 ```bash
 helm test <TENANT_NAMESPACE> --namespace <TENANT_NAMESPACE>
-kubectl -n <TENANT_NAMESPACE> describe panfsnetwork <TENANT_NAMESPACE>   # why, when the test fails
+kubectl -n <TENANT_NAMESPACE> describe panfstenant <TENANT_NAMESPACE>   # why, when the test fails
 ```
 
-The test pod uses `test.image`, which must have `kubectl`. Its `Role` may only read the `PanfsNetwork` of the
+The test pod uses `test.image`, which must have `kubectl`. Its `Role` may only read the `PanfsTenant` of the
 release. A failed test pod stays so that its log can be read; `helm uninstall` does not remove it:
 `kubectl -n <TENANT_NAMESPACE> delete pod <TENANT_NAMESPACE>-test`.
 
@@ -130,19 +130,19 @@ The operator then takes the nodes off the tenant network; see
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| checkNamespace | bool | `true` | Check the namespace before anything is created: it has no other `PanfsNetwork`, and the Secret that `existingSecret` names exists with the keys `api` and `token`. The install stops with a message otherwise. Helm reads these objects with the permissions of the user who runs it. Set it to `false` to install first and let the operator report the state in the status of the resource. |
-| checkOperator | bool | `true` | Stop the install when the PanFS Tenant operator is not installed in the cluster. Set it to `false` for tools that render the chart without a cluster and cannot pass `--api-versions panfs.vdura.com/v1alpha1/PanfsNetwork`, for example `helm lint`. |
+| checkNamespace | bool | `true` | Check the namespace before anything is created: it has no other `PanfsTenant`, and the Secret that `existingSecret` names exists with the keys `api` and `token`. The install stops with a message otherwise. Helm reads these objects with the permissions of the user who runs it. Set it to `false` to install first and let the operator report the state in the status of the resource. |
+| checkOperator | bool | `true` | Stop the install when the PanFS Tenant operator is not installed in the cluster. Set it to `false` for tools that render the chart without a cluster and cannot pass `--api-versions panfs.vdura.com/v1alpha1/PanfsTenant`, for example `helm lint`. |
 | detachOnRemoval | string | `null` | Whether a pod removes the tenant interface and detaches its node from the subnet when the node leaves the tenant. Leave it unset (`null`) to use the default of the operator. |
 | existingSecret | string | `""` | Name of an existing Secret in the release namespace with the keys `api` and `token`, and optionally `ca_cert` and `insecure_skip_tls_verify`. When it is set, the chart creates no Secret and `realm` is not used. Use it to keep the token out of the Helm values. Without it, the chart creates the Secret `panfs-realm`. Without a tenant network, a StorageClass of the namespace uses `panfs-realm` unless it names another Secret (value `realmSecretName` of the chart panfs-storageclass). |
 | firewalldZone | string | `null` | firewalld zone of the tenant interface on nodes that run firewalld; an empty string leaves firewalld alone. Leave it unset (`null`) to use the default of the operator. |
 | interval | string | `""` | Time between two checks of the tenant network on a node, for example `30s`. Leave it empty to use the default of the operator. |
-| network.enabled | bool | `false` | Put the nodes of the tenant on the tenant network (VLAN or VXLAN): the chart creates a `PanfsNetwork`, and every volume of the tenant is bound to the nodes where the network works. Leave it `false` for a realm that the nodes reach without a tenant network, for example the platform tenant in single-tenant mode: the chart then creates only the Secret, and the `network.*` and other network values are not used. |
+| network.enabled | bool | `false` | Put the nodes of the tenant on the tenant network (VLAN or VXLAN): the chart creates a `PanfsTenant`, and every volume of the tenant is bound to the nodes where the network works. Leave it `false` for a realm that the nodes reach without a tenant network, for example the platform tenant in single-tenant mode: the chart then creates only the Secret, and the `network.*` and other network values are not used. |
 | nodeSelector | object | `{}` | Only with `network.enabled`: labels that select the nodes of the tenant. Without them, all nodes of the cluster are put on the tenant network. |
 | realm.api | string | `""` | PanAPI address of the PanFS realm: a host name or IP address (HTTPS is used), or a full `https://` or `http://` URL. Required unless `existingSecret` is set. |
 | realm.caCert | string | `""` | Optional PEM certificate of the CA that signed the realm certificate. Leave empty to use the system trust store. |
 | realm.insecureSkipTLSVerify | bool | `false` | Do not verify the realm certificate. Use it for a realm whose certificate cannot be verified, for example because it has no subject alternative name. The connection stays encrypted, but the identity of the realm is not checked: a host that poses as the realm can read the token. Prefer `realm.caCert` where it works. |
 | realm.token | string | `""` | PanAPI service account token of the tenant. Required unless `existingSecret` is set. |
-| test.enabled | bool | `true` | Create the ServiceAccount, the Role and the RoleBinding of the test pod with the release. The Role allows reading the PanfsNetwork of the release only. With `false`, `helm test` has no test. |
+| test.enabled | bool | `true` | Create the ServiceAccount, the Role and the RoleBinding of the test pod with the release. The Role allows reading the PanfsTenant of the release only. With `false`, `helm test` has no test. |
 | test.image | string | `"registry.k8s.io/kubectl:v1.33.1"` | Image of the test pod. It must have `kubectl` |
 | test.imagePullSecrets | list | `[]` | List of image pull secrets of the test pod, for an image in a private registry |
 | test.timeout | string | `"300s"` | How long the test waits for the phase `Ready`. The node pods must start and reach the realm first |

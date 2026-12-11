@@ -81,28 +81,28 @@ const (
 	ReasonStorageClassUpdated = "StorageClassUpdated"
 	ReasonStorageClassDeleted = "StorageClassDeleted"
 	ReasonSecretReaderKept    = "SecretReaderKept"
-	ReasonPanfsNetworkPending = "PanfsNetworkNotReady"
+	ReasonPanfsTenantPending = "PanfsTenantNotReady"
 
 	ReasonInvalidSpec          = "InvalidSpec"
 	ReasonSecretNotFound       = "SecretNotFound"
 	ReasonReconcileFailed      = "ReconcileFailed"
-	ReasonPanfsNetworkNotFound = "PanfsNetworkNotFound"
-	ReasonPanfsNetworkUnclear  = "PanfsNetworkUnclear"
+	ReasonPanfsTenantNotFound = "PanfsTenantNotFound"
+	ReasonPanfsTenantUnclear  = "PanfsTenantUnclear"
 	ReasonStorageClassConflict = "StorageClassConflict"
 	ReasonImmutableField       = "ImmutableField"
 	ReasonDriverNotFound       = "DriverNotFound"
 )
 
 // DefaultRealmSecretName is the Secret that the chart panfs-tenant creates. A PanfsStorageClass in a namespace
-// without a PanfsNetwork and without spec.realmSecretName uses it.
+// without a PanfsTenant and without spec.realmSecretName uses it.
 const DefaultRealmSecretName = "panfs-realm"
 
 // PanfsStorageClassSpec is the spec of a PanfsStorageClass. No field is required in a namespace that has a
-// PanfsNetwork: a namespace holds the network of one tenant, so the operator finds it. The StorageClass then
-// uses the Secret of that PanfsNetwork, and its volumes are bound to the nodes where the network of the tenant works.
+// PanfsTenant: a namespace holds the network of one tenant, so the operator finds it. The StorageClass then
+// uses the Secret of that PanfsTenant, and its volumes are bound to the nodes where the network of the tenant works.
 type PanfsStorageClassSpec struct {
 	// RealmSecretName names a Secret in the namespace of the resource with the keys api and token, for a realm
-	// that is reachable without a tenant network. In a namespace without a PanfsNetwork it defaults to
+	// that is reachable without a tenant network. In a namespace without a PanfsTenant it defaults to
 	// DefaultRealmSecretName, the Secret of the chart panfs-tenant; in a namespace that has one, it is refused.
 	RealmSecretName string `json:"realmSecretName,omitempty"`
 	// Parameters are the PanFS parameters of new volumes. They reach the StorageClass unchanged.
@@ -126,8 +126,8 @@ type PanfsStorageClassStatus struct {
 	Message string `json:"message,omitempty"`
 	// StorageClass is the name of the StorageClass that the operator created for the resource.
 	StorageClass string `json:"storageClass,omitempty"`
-	// PanfsNetwork is the name of the PanfsNetwork of the namespace, which the StorageClass uses; empty without one.
-	PanfsNetwork       string `json:"panfsNetwork,omitempty"`
+	// PanfsTenant is the name of the PanfsTenant of the namespace, which the StorageClass uses; empty without one.
+	PanfsTenant       string `json:"panfsTenant,omitempty"`
 	ObservedGeneration int64  `json:"observedGeneration,omitempty"`
 }
 
@@ -233,7 +233,7 @@ func (c *Controller) reconcileStorageClass(ctx context.Context, item *unstructur
 	} else {
 		reason := status.Phase
 		if status.Phase == tenantnet.PhasePending {
-			reason = ReasonPanfsNetworkPending
+			reason = ReasonPanfsTenantPending
 		}
 		c.classEventOnce(ctx, item, corev1.EventTypeNormal, reason, upperFirst(status.Message))
 	}
@@ -244,9 +244,9 @@ func (c *Controller) reconcileStorageClass(ctx context.Context, item *unstructur
 	return err
 }
 
-// classSource is what a PanfsStorageClass takes from the PanfsNetwork of its namespace, or from its own spec without one.
+// classSource is what a PanfsStorageClass takes from the PanfsTenant of its namespace, or from its own spec without one.
 type classSource struct {
-	// network is the name of the PanfsNetwork of the namespace; empty without one.
+	// network is the name of the PanfsTenant of the namespace; empty without one.
 	network    string
 	secretName string
 	// defaulted is true when secretName is DefaultRealmSecretName because the spec names no Secret.
@@ -273,7 +273,7 @@ func (c *Controller) applyStorageClass(ctx context.Context, item *unstructured.U
 	if err != nil {
 		return status, err
 	}
-	status.PanfsNetwork = source.network
+	status.PanfsTenant = source.network
 	if err := setBindingMode(&spec, source); err != nil {
 		return status, err
 	}
@@ -281,8 +281,8 @@ func (c *Controller) applyStorageClass(ctx context.Context, item *unstructured.U
 
 	if _, err := c.Kube.CoreV1().Secrets(namespace).Get(ctx, source.secretName, metav1.GetOptions{}); apierrors.IsNotFound(err) {
 		if source.defaulted {
-			return status, withReason(ReasonPanfsNetworkNotFound, fmt.Errorf(
-				"namespace %q has no PanfsNetwork and no Secret %q; install the chart panfs-tenant in it, "+
+			return status, withReason(ReasonPanfsTenantNotFound, fmt.Errorf(
+				"namespace %q has no PanfsTenant and no Secret %q; install the chart panfs-tenant in it, "+
 					"or set spec.realmSecretName", namespace, source.secretName))
 		}
 		return status, withReason(ReasonSecretNotFound,
@@ -310,7 +310,7 @@ func (c *Controller) applyStorageClass(ctx context.Context, item *unstructured.U
 		}
 		status.StorageClass = name
 		if source.topology == nil && source.network != "" {
-			// The PanfsNetwork does not report its topology at the moment: keep what the StorageClass has.
+			// The PanfsTenant does not report its topology at the moment: keep what the StorageClass has.
 			wanted.AllowedTopologies = current.AllowedTopologies
 		}
 		if changed := immutableChanges(current, wanted); len(changed) > 0 {
@@ -420,24 +420,24 @@ func setBindingMode(spec *PanfsStorageClassSpec, source classSource) error {
 			// node is already selected. The label of the tenant network is not one of them, so no volume
 			// would be created.
 			return withReason(ReasonInvalidSpec, fmt.Errorf(
-				"spec.volumeBindingMode WaitForFirstConsumer cannot be used in a namespace with a PanfsNetwork; "+
+				"spec.volumeBindingMode WaitForFirstConsumer cannot be used in a namespace with a PanfsTenant; "+
 					"use Immediate, which is the default: the volume is bound to the nodes of the tenant network"))
 		}
 	}
 	return nil
 }
 
-// panfsNetworkOf returns the PanfsNetwork of a namespace, or nil when the namespace has none. A namespace holds
-// the network of one tenant: when it has several PanfsNetworks, the operator serves one of them
+// panfsTenantOf returns the PanfsTenant of a namespace, or nil when the namespace has none. A namespace holds
+// the network of one tenant: when it has several PanfsTenants, the operator serves one of them
 // and refuses the others, and the one with a DaemonSet is the one that is served.
-func (c *Controller) panfsNetworkOf(ctx context.Context, namespace string) (*unstructured.Unstructured, error) {
-	list, err := c.Dynamic.Resource(tenantnet.PanfsNetworkGVR).Namespace(namespace).List(ctx, metav1.ListOptions{})
+func (c *Controller) panfsTenantOf(ctx context.Context, namespace string) (*unstructured.Unstructured, error) {
+	list, err := c.Dynamic.Resource(tenantnet.PanfsTenantGVR).Namespace(namespace).List(ctx, metav1.ListOptions{})
 	if apierrors.IsNotFound(err) {
-		// The resource definition of the PanfsNetwork is not installed, so the cluster has no such resource.
+		// The resource definition of the PanfsTenant is not installed, so the cluster has no such resource.
 		return nil, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("list the PanfsNetworks of namespace %q: %w", namespace, err)
+		return nil, fmt.Errorf("list the PanfsTenants of namespace %q: %w", namespace, err)
 	}
 	switch len(list.Items) {
 	case 0:
@@ -452,8 +452,8 @@ func (c *Controller) panfsNetworkOf(ctx context.Context, namespace string) (*uns
 		}
 	}
 	if len(served) != 1 {
-		return nil, withReason(ReasonPanfsNetworkUnclear, fmt.Errorf(
-			"namespace %q has %d PanfsNetworks, and it is not clear which one is served; "+
+		return nil, withReason(ReasonPanfsTenantUnclear, fmt.Errorf(
+			"namespace %q has %d PanfsTenants, and it is not clear which one is served; "+
 				"a namespace holds the network of one tenant: delete the others", namespace, len(list.Items)))
 	}
 	return served[0], nil
@@ -461,7 +461,7 @@ func (c *Controller) panfsNetworkOf(ctx context.Context, namespace string) (*uns
 
 // classSource returns the Secret and the topology of a PanfsStorageClass.
 func (c *Controller) classSource(ctx context.Context, namespace string, spec PanfsStorageClassSpec) (classSource, error) {
-	network, err := c.panfsNetworkOf(ctx, namespace)
+	network, err := c.panfsTenantOf(ctx, namespace)
 	if err != nil {
 		return classSource{}, err
 	}
@@ -477,16 +477,16 @@ func (c *Controller) classSource(ctx context.Context, namespace string, spec Pan
 	if spec.RealmSecretName != "" {
 		// A StorageClass without the topology of the tenant network would give volumes without node affinity.
 		return source, withReason(ReasonInvalidSpec, fmt.Errorf(
-			"spec.realmSecretName cannot be used in namespace %q, which has the PanfsNetwork %q; "+
-				"remove it: the StorageClass uses the Secret and the nodes of the PanfsNetwork", namespace, source.network))
+			"spec.realmSecretName cannot be used in namespace %q, which has the PanfsTenant %q; "+
+				"remove it: the StorageClass uses the Secret and the nodes of the PanfsTenant", namespace, source.network))
 	}
 	source.secretName, _, _ = unstructured.NestedString(network.Object, "spec", "realmSecretName")
 	if source.secretName == "" {
 		return source, withReason(ReasonInvalidSpec,
-			fmt.Errorf("the PanfsNetwork %q names no Secret in spec.realmSecretName", source.network))
+			fmt.Errorf("the PanfsTenant %q names no Secret in spec.realmSecretName", source.network))
 	}
 
-	var networkStatus tenantnet.PanfsNetworkStatus
+	var networkStatus tenantnet.PanfsTenantStatus
 	if raw, ok := network.Object["status"].(map[string]interface{}); ok {
 		_ = runtime.DefaultUnstructuredConverter.FromUnstructured(raw, &networkStatus)
 	}
@@ -501,8 +501,8 @@ func (c *Controller) classSource(ctx context.Context, namespace string, spec Pan
 		if networkStatus.Message != "" {
 			state += ": " + networkStatus.Message
 		}
-		source.waiting = fmt.Sprintf("waiting for the PanfsNetwork %q to be ready (%s)", source.network, state)
-		source.note = fmt.Sprintf("the PanfsNetwork %q is not ready (%s)", source.network, state)
+		source.waiting = fmt.Sprintf("waiting for the PanfsTenant %q to be ready (%s)", source.network, state)
+		source.note = fmt.Sprintf("the PanfsTenant %q is not ready (%s)", source.network, state)
 	}
 	return source, nil
 }
@@ -557,7 +557,7 @@ func immutableChanges(current, wanted *storagev1.StorageClass) []string {
 		// The Secret is part of the parameters.
 		secretKey := reservedParameterPrefix + "provisioner-secret-name"
 		if current.Parameters[secretKey] != wanted.Parameters[secretKey] {
-			changed = append(changed, "the Secret (of the PanfsNetwork, or spec.realmSecretName)")
+			changed = append(changed, "the Secret (of the PanfsTenant, or spec.realmSecretName)")
 		} else {
 			changed = append(changed, "spec.parameters")
 		}

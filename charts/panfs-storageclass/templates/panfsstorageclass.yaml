@@ -21,7 +21,7 @@
 {{- fail "The PanFS Tenant operator is not installed in this cluster: the resource kind PanfsStorageClass (panfs.vdura.com/v1alpha1) is unknown. Install the chart panfs-csi-driver, with tenantOperator.enabled=true, first. To render the chart without a cluster, pass --api-versions panfs.vdura.com/v1alpha1/PanfsStorageClass or set checkOperator=false." }}
 {{- end }}
 {{- /*
-  Check the namespace before anything is created: the PanfsNetwork and the Secret that the StorageClass needs.
+  Check the namespace before anything is created: the PanfsTenant and the Secret that the StorageClass needs.
   Without this check the install succeeds and only the operator reports the problem, in the status of the resource.
   The rules are the rules of the operator. Helm reads the cluster with the permissions of the user who installs.
   "helm template" and a client-side dry run have no cluster: "lookup" finds nothing there, not even the
@@ -30,21 +30,21 @@
 {{- if and .Values.checkNamespace (lookup "v1" "Namespace" "" "kube-system") }}
 {{- $ns := .Release.Namespace }}
 {{- $networks := list }}
-{{- if .Capabilities.APIVersions.Has "panfs.vdura.com/v1alpha1/PanfsNetwork" }}
-{{- $networks = (lookup "panfs.vdura.com/v1alpha1" "PanfsNetwork" $ns "").items | default list }}
+{{- if .Capabilities.APIVersions.Has "panfs.vdura.com/v1alpha1/PanfsTenant" }}
+{{- $networks = (lookup "panfs.vdura.com/v1alpha1" "PanfsTenant" $ns "").items | default list }}
 {{- end }}
 {{- $secretName := .Values.realmSecretName }}
 {{- $secretOwner := "the value realmSecretName" }}
 {{- if .Values.realmSecretName }}
   {{- if $networks }}
-  {{- fail (printf "Namespace %q has the PanfsNetwork %q, so realmSecretName must not be set: the volumes would not be bound to the nodes of the tenant. Remove realmSecretName, or use a namespace without a PanfsNetwork. To skip this check, set checkNamespace=false." $ns (first $networks).metadata.name) }}
+  {{- fail (printf "Namespace %q has the PanfsTenant %q, so realmSecretName must not be set: the volumes would not be bound to the nodes of the tenant. Remove realmSecretName, or use a namespace without a PanfsTenant. To skip this check, set checkNamespace=false." $ns (first $networks).metadata.name) }}
   {{- end }}
 {{- else if not $networks }}
   {{- /* No tenant network: the operator uses the Secret of the chart panfs-tenant. */}}
   {{- $secretName = "panfs-realm" }}
   {{- $secretOwner = "the chart panfs-tenant" }}
   {{- if not (lookup "v1" "Secret" $ns $secretName) }}
-  {{- fail (printf "Namespace %q has no PanfsNetwork and no Secret %q. Install the chart panfs-tenant in this namespace first, or pass --namespace with the namespace of the tenant. To use another Secret, set realmSecretName. To skip this check, set checkNamespace=false." $ns $secretName) }}
+  {{- fail (printf "Namespace %q has no PanfsTenant and no Secret %q. Install the chart panfs-tenant in this namespace first, or pass --namespace with the namespace of the tenant. To use another Secret, set realmSecretName. To skip this check, set checkNamespace=false." $ns $secretName) }}
   {{- end }}
 {{- else }}
   {{- /* A namespace holds the network of one tenant. Among several, the one that is Ready is the one that is served. */}}
@@ -55,10 +55,10 @@
   {{- $phase := dig "status" "phase" "" $network }}
   {{- /* The state of the network counts only for a new release: an upgrade must not fail while a node restarts. */}}
   {{- if and $.Release.IsInstall (ne $phase "Ready") }}
-  {{- fail (printf "The PanfsNetwork %q in namespace %q is not ready: phase %q, message %q. Wait until it is Ready (kubectl -n %s get panfsnetwork %s), then install again. To skip this check, set checkNamespace=false." $network.metadata.name $ns ($phase | default "none") (dig "status" "message" "" $network) $ns $network.metadata.name) }}
+  {{- fail (printf "The PanfsTenant %q in namespace %q is not ready: phase %q, message %q. Wait until it is Ready (kubectl -n %s get panfstenant %s), then install again. To skip this check, set checkNamespace=false." $network.metadata.name $ns ($phase | default "none") (dig "status" "message" "" $network) $ns $network.metadata.name) }}
   {{- end }}
   {{- $secretName = dig "spec" "realmSecretName" "" $network }}
-  {{- $secretOwner = printf "the PanfsNetwork %q" $network.metadata.name }}
+  {{- $secretOwner = printf "the PanfsTenant %q" $network.metadata.name }}
 {{- end }}
 {{- $secret := lookup "v1" "Secret" $ns $secretName }}
 {{- if not $secret }}
@@ -85,7 +85,7 @@
 # Copyright 2025 VDURA Inc.
 
 # Ask the PanFS Tenant operator for a StorageClass with the name {{ .Release.Name }}.
-# In the namespace of a PanfsNetwork, the operator takes the Secret and the nodes of the tenant from that PanfsNetwork.
+# In the namespace of a PanfsTenant, the operator takes the Secret and the nodes of the tenant from that PanfsTenant.
 apiVersion: panfs.vdura.com/v1alpha1
 kind: PanfsStorageClass
 metadata:

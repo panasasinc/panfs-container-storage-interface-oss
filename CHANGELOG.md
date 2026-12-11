@@ -28,7 +28,7 @@ the [compatibility matrix](README.md#compatibility) lists them, but this reposit
   a `PanfsStorageClass` resource, and the PanFS Tenant operator creates the StorageClass from it. The chart no longer
   creates the StorageClass, the Secret, the `Role` and the `RoleBinding` itself, and its values changed: the `realm.*`,
   `csiPanFSDriver.namespace`, `allowedTopologies`, `setAsDefaultStorageClass` and `volumeReclaimPolicy` values are gone.
-  The Secret comes from the `PanfsNetwork` of the namespace (chart `charts/panfs-tenant`) or, in a namespace without
+  The Secret comes from the `PanfsTenant` of the namespace (chart `charts/panfs-tenant`) or, in a namespace without
   one, from the Secret `panfs-realm` or, with `realmSecretName`, from a Secret that you create. A StorageClass of an earlier version keeps working; see
   [Changes from 1.x (SSH)](docs/Overview.md#changes-from-1x-ssh).
 - **Breaking:** the `Makefile` variables `REALM_API`, `REALM_TOKEN`, `REALM_CA_CERT` and `STORAGESET`, and the inputs
@@ -42,12 +42,12 @@ the [compatibility matrix](README.md#compatibility) lists them, but this reposit
 - `make verify` no longer needs `DFC_VERSION` and `DFC_REGISTRY`. It checks the health of the driver and of the PanFS
   Tenant operator (its pods and its two resource definitions), and compares the images only when `CSI_IMAGE`,
   `TENANT_OPERATOR_IMAGE`, `DFC_REGISTRY` and `DFC_VERSION` are set. A missing operator is a warning, not an error.
-  Every `PanfsNetwork` must be Ready on all its nodes; `make verify` prints the description of each one, with the
+  Every `PanfsTenant` must be Ready on all its nodes; `make verify` prints the description of each one, with the
   overlay address and state of every node and the events of the operator and the node pods. Every `PanfsStorageClass`
   must be Ready, and its StorageClass must exist and use the driver; `make verify` lists the StorageClasses of the
-  driver and prints the description of each `PanfsStorageClass`, with its parameters and its `PanfsNetwork`.
+  driver and prints the description of each `PanfsStorageClass`, with its parameters and its `PanfsTenant`.
 - `make status` shows what is deployed in the cluster: cert-manager, the KMM engine, the driver, the DFC kernel
-  module, the PanFS Tenant operator, every `PanfsNetwork` and `PanfsStorageClass`, and the volumes of the driver.
+  module, the PanFS Tenant operator, every `PanfsTenant` and `PanfsStorageClass`, and the volumes of the driver.
 - The `Makefile` targets `deploy-k8s-prereq` (Certificate Manager, then the KMM engine) and `uninstall-k8s-prereq`
   (in the reverse order).
 - `make uninstall-csi-driver` uses `helm uninstall` when the driver has a Helm release. It no longer deletes every Helm
@@ -64,7 +64,7 @@ the [compatibility matrix](README.md#compatibility) lists them, but this reposit
   Use a `PanfsStorageClass`, or `volumeBindingMode: Immediate`. A StorageClass without `allowedTopologies`,
   or with the label `node.kubernetes.io/csi-driver.panfs.ready`, works as before.
 - The manifest check in CI, and so `make manifests`, uses Helm v4.3.2 (was v3.22.1).
-- The tenant chart (`charts/panfs-tenant`) creates a `PanfsNetwork` and its `helm test` only with `network.enabled=true`
+- The tenant chart (`charts/panfs-tenant`) creates a `PanfsTenant` and its `helm test` only with `network.enabled=true`
   (default `false`). Without it, the chart creates only the Secret. `make deploy-tenant` sets the value.
 - The Secret that the tenant chart creates is named `panfs-realm`, not after the release.
 
@@ -75,30 +75,30 @@ the [compatibility matrix](README.md#compatibility) lists them, but this reposit
   new resource definitions of the group `panfs.vdura.com/v1alpha1`. It is one workload that serves both resources.
   The chart values `tenantOperator.*` configure it, and `tenantOperator.enabled=false` leaves it out.
   See the [chart documentation](charts/panfs-csi-driver/Readme.md).
-  - `PanfsNetwork` names the Secret of a tenant and selects its nodes; the operator reads the tenant of the token
+  - `PanfsTenant` names the Secret of a tenant and selects its nodes; the operator reads the tenant of the token
     from PanAPI and runs a pod on every selected node. A pod attaches its node to the subnet of the tenant through
     PanAPI, builds the tenant interface, sets the firewalld zone, and sets the node label
     `panfs.vdura.com/tenant-network=<namespace>` while a director of the realm answers. When a node no longer
-    matches the selector, or the `PanfsNetwork` is deleted, the pod removes the interface and detaches the node.
+    matches the selector, or the `PanfsTenant` is deleted, the pod removes the interface and detaches the node.
     A ready label that the pods could not remove, for example because the whole namespace was deleted, is removed
     by the operator. The pod builds a VXLAN or a VLAN interface, as the realm reports the segment type of the subnet.
     The status of the resource lists the nodes, and the operator and the pods report changes as events on it.
-    The template is `deploy/k8s/tenant/template-panfsnetwork.yaml`.
-  - `PanfsStorageClass` asks for a StorageClass. From a name alone, in the namespace of a `PanfsNetwork`,
-    the operator creates the StorageClass: it finds the `PanfsNetwork`, fills in the provisioner, the Secret
+    The template is `deploy/k8s/tenant/template-panfstenant.yaml`.
+  - `PanfsStorageClass` asks for a StorageClass. From a name alone, in the namespace of a `PanfsTenant`,
+    the operator creates the StorageClass: it finds the `PanfsTenant`, fills in the provisioner, the Secret
     references and `allowedTopologies`, and it lets the CSI controller read the Secret.
-    In a namespace without a `PanfsNetwork`, `spec.realmSecretName` names the Secret; without it, the operator uses
+    In a namespace without a `PanfsTenant`, `spec.realmSecretName` names the Secret; without it, the operator uses
     the Secret `panfs-realm`. Such a cluster installs the same operator.
     The template is `deploy/k8s/storage-class/template-panfsstorageclass.yaml`.
 - The charts check the cluster before they create anything, and the install stops with a message otherwise:
-  - StorageClass chart: the `PanfsNetwork` of the namespace is there and `Ready`, or the namespace has none and the
+  - StorageClass chart: the `PanfsTenant` of the namespace is there and `Ready`, or the namespace has none and the
     Secret `panfs-realm` (or `realmSecretName`) exists; the Secret has the keys `api` and `token`; no other StorageClass has the name of the release.
-  - Tenant chart: the namespace has no `PanfsNetwork` of another release; the Secret of `existingSecret` exists
+  - Tenant chart: the namespace has no `PanfsTenant` of another release; the Secret of `existingSecret` exists
     with the keys `api` and `token`.
 
   The chart value `checkNamespace=false` switches the checks off.
 - `helm test <release>` for the StorageClass chart and the tenant chart: a test pod waits until the
-  `PanfsStorageClass` or the `PanfsNetwork` of the release is `Ready`, and the command fails when it is not.
+  `PanfsStorageClass` or the `PanfsTenant` of the release is `Ready`, and the command fails when it is not.
   The chart values `test.*` set the image and the timeout.
 - `helm test <release> --logs` for the driver chart: an operator health check that can run at any time. It reports
   whether the operator is available, its resource definitions are established and every resource is processed,
@@ -109,21 +109,21 @@ the [compatibility matrix](README.md#compatibility) lists them, but this reposit
 - Single-tenant mode: the driver works on a realm without multi-tenancy, with no tenant network; see the
   [Single-Tenant Mode Guide](./docs/SingleTenantMode.md).
 - PanFS Tenant chart (`charts/panfs-tenant`): one Helm release per tenant with the Secret of the realm connection
-  and, with `network.enabled=true`, the `PanfsNetwork`. It checks that the PanFS Tenant operator is installed before it creates anything.
-- The value `network.enabled` of the tenant chart: with `true`, the chart also creates the `PanfsNetwork`, and the
+  and, with `network.enabled=true`, the `PanfsTenant`. It checks that the PanFS Tenant operator is installed before it creates anything.
+- The value `network.enabled` of the tenant chart: with `true`, the chart also creates the `PanfsTenant`, and the
   nodes join the tenant network. By default, it creates only the Secret, for a realm that the nodes reach directly.
-- A `PanfsStorageClass` in a namespace without a `PanfsNetwork` uses the Secret `panfs-realm` of the namespace when
+- A `PanfsStorageClass` in a namespace without a `PanfsTenant` uses the Secret `panfs-realm` of the namespace when
   `spec.realmSecretName` is not set; the `panfs-storageclass` chart accepts an empty `realmSecretName` there.
 - The `Makefile` target `build-tenant-operator-image` and the variable `TENANT_OPERATOR_IMAGE`.
   `make deploy-csi-driver` deploys the operator with the driver, and `make uninstall-csi-driver` deletes the
-  `PanfsStorageClass` and `PanfsNetwork` resources, the driver, and then the two resource definitions.
+  `PanfsStorageClass` and `PanfsTenant` resources, the driver, and then the two resource definitions.
 - The `Makefile` targets `deploy-tenant` and `uninstall-tenant`, and the variables `TENANT_NAMESPACE` and
-  `TENANT_NODE_SELECTOR`: a namespace, a realm Secret and a `PanfsNetwork` for one tenant. With `TENANT_NAMESPACE`,
+  `TENANT_NODE_SELECTOR`: a namespace, a realm Secret and a `PanfsTenant` for one tenant. With `TENANT_NAMESPACE`,
   `make deploy-storageclass` puts the `PanfsStorageClass` into the namespace of the tenant.
 - `make deploy-csi-all` deploys the driver with the operator, the tenant and the StorageClass, in this order,
   and waits for each one. `make uninstall-csi-all` removes them in the reverse order.
   The uninstall targets use `helm uninstall` for a part that has a Helm release,
-  delete the `PanfsStorageClass` and `PanfsNetwork` resources while the operator still runs, and succeed when a part is already absent.
+  delete the `PanfsStorageClass` and `PanfsTenant` resources while the operator still runs, and succeed when a part is already absent.
 - The deploy and uninstall logic of the `Makefile` is in the scripts `scripts/driver.sh`, `scripts/tenant.sh`
   and `scripts/storageclass.sh`, with the commands `info`, `check`, `deploy` and `uninstall`.
   Every deploy target prints and checks its settings before it changes the cluster.

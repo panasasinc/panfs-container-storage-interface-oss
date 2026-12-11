@@ -43,9 +43,9 @@ spec:
         - name: StorageClass
           type: string
           jsonPath: .status.storageClass
-        - name: PanfsNetwork
+        - name: PanfsTenant
           type: string
-          jsonPath: .status.panfsNetwork
+          jsonPath: .status.panfsTenant
         - name: Phase
           type: string
           jsonPath: .status.phase
@@ -62,7 +62,7 @@ spec:
           properties:
             spec:
               description: >-
-                Optional. In a namespace with a PanfsNetwork no field is needed: the operator finds the PanfsNetwork
+                Optional. In a namespace with a PanfsTenant no field is needed: the operator finds the PanfsTenant
                 of the namespace, the StorageClass uses its Secret, and the volumes are bound to the nodes where
                 the network of the tenant works.
               type: object
@@ -71,7 +71,7 @@ spec:
                   description: >-
                     Only for a realm that is reachable without a tenant network: name of a Secret in the namespace of
                     this resource with the keys api (PanAPI address of the realm), token (PanAPI service account token)
-                    and, optionally, ca_cert. It is required in a namespace without a PanfsNetwork,
+                    and, optionally, ca_cert. It is required in a namespace without a PanfsTenant,
                     and refused in a namespace that has one.
                   type: string
                   minLength: 1
@@ -112,7 +112,7 @@ spec:
               properties:
                 phase:
                   description: >-
-                    Ready: the StorageClass is in place. Pending: the operator waits for the PanfsNetwork.
+                    Ready: the StorageClass is in place. Pending: the operator waits for the PanfsTenant.
                     Error: the message says what is wrong.
                   type: string
                 message:
@@ -120,8 +120,8 @@ spec:
                 storageClass:
                   description: Name of the StorageClass that the operator created for this resource. It is the name of the resource.
                   type: string
-                panfsNetwork:
-                  description: Name of the PanfsNetwork of the namespace, which the StorageClass uses. Empty without a tenant network.
+                panfsTenant:
+                  description: Name of the PanfsTenant of the namespace, which the StorageClass uses. Empty without a tenant network.
                   type: string
                 observedGeneration:
                   type: integer

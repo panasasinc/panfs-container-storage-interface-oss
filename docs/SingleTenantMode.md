@@ -25,7 +25,7 @@ tenants, and it needs less setup than a tenant:
 | With a tenant ([Tenant Guide](Tenant.md))           | In single-tenant mode                              |
 |:----------------------------------------------------|:---------------------------------------------------|
 | The nodes join the tenant network (VXLAN or VLAN)   | The nodes mount over their own network             |
-| The `panfs-tenant` chart and a `PanfsNetwork`       | The `panfs-tenant` chart creates only the Secret   |
+| The `panfs-tenant` chart and a `PanfsTenant`       | The `panfs-tenant` chart creates only the Secret   |
 | The tenant defines the role `csi-driver`            | The service account gets the role `storage-admin`  |
 | The tenant gets its storage sets when it is created | The realm administrator assigns a storage set once |
 
@@ -121,14 +121,14 @@ Follow [section 1](./Installation.md#1-prepare-the-cluster) and
 [section 2](./Installation.md#2-install-the-csi-driver-and-the-panfs-tenant-operator) of the installation.
 The operator is needed: it builds the StorageClass from the `PanfsStorageClass`.
 Do not follow [3.1 Install the tenant](./Installation.md#31-install-the-tenant) with a tenant network:
-single-tenant mode has no tenant network, so no node labels and no `PanfsNetwork` are needed.
+single-tenant mode has no tenant network, so no node labels and no `PanfsTenant` are needed.
 Step 3 uses the same `panfs-tenant` chart, but only for the Secret.
 
 ## 3. Install the Secret and the StorageClass
 
 The `panfs-tenant` chart without `network.enabled` creates only the Secret `panfs-realm` with the key of step 1.
 The `panfs-storageclass` chart then creates the StorageClass in the same namespace, without credentials:
-a namespace without a `PanfsNetwork` uses the Secret `panfs-realm`.
+a namespace without a `PanfsTenant` uses the Secret `panfs-realm`.
 
 ```bash
 export REALM_API="<REALM_API>"        # PanAPI address: a host name, or a full https:// or http:// URL
@@ -144,7 +144,7 @@ helm upgrade --install panfs-storage charts/panfs-storageclass \
     --namespace "${NAMESPACE}"
 ```
 
-The namespace must not hold a `PanfsNetwork`.
+The namespace must not hold a `PanfsTenant`.
 Add `--set-file realm.caCert=<CA_CERT_FILE>` for a realm certificate that a private CA signed; see
 [TLS to PanAPI](./Overview.md#tls-to-panapi).
 To keep the key out of the Helm values, create the Secret yourself and name it with `existingSecret`,

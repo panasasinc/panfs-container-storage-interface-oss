@@ -21,7 +21,7 @@
 #   driver.sh info            print the settings and check them
 #   driver.sh check           check the settings only
 #   driver.sh deploy          deploy with Helm (USE_HELM=true or DFC_VERSION=stub) or the manifest, and wait
-#   driver.sh uninstall       delete every PanfsStorageClass and PanfsNetwork that is left, while the operator runs,
+#   driver.sh uninstall       delete every PanfsStorageClass and PanfsTenant that is left, while the operator runs,
 #                             then remove the driver with Helm when it has a Helm release, and with the manifest
 #                             otherwise, then the CRDs
 #   driver.sh check-volumes   fail while PersistentVolumes of the driver exist
@@ -36,8 +36,8 @@ readonly CHART="charts/panfs-csi-driver"
 readonly MANIFEST="deploy/k8s/csi-driver/template-csi-panfs.yaml"
 readonly DRIVER_NAME="com.vdura.csi.panfs"
 readonly OPERATOR="panfs-tenant-operator"
-# The order matters: a PanfsStorageClass uses the PanfsNetwork of its namespace, so it goes first.
-readonly CRDS=(panfsstorageclasses.panfs.vdura.com panfsnetworks.panfs.vdura.com)
+# The order matters: a PanfsStorageClass uses the PanfsTenant of its namespace, so it goes first.
+readonly CRDS=(panfsstorageclasses.panfs.vdura.com panfstenants.panfs.vdura.com)
 
 cmd_check() {
     require CSI_IMAGE TENANT_OPERATOR_IMAGE DFC_VERSION DFC_REGISTRY

@@ -15,7 +15,7 @@
 
 # Purpose:
 # Deploy and remove a PanfsStorageClass; the PanFS Tenant Operator creates the StorageClass from it.
-# With TENANT_NAMESPACE, it goes into the namespace of that tenant and uses the Secret of its PanfsNetwork.
+# With TENANT_NAMESPACE, it goes into the namespace of that tenant and uses the Secret of its PanfsTenant.
 # Without it, for a realm that needs no tenant network, it gets a namespace and a realm Secret of its own,
 # both named STORAGE_CLASS_NAME.
 #
@@ -53,7 +53,7 @@ cmd_info() {
     setting "Namespace" "${NAMESPACE}"
     setting "STORAGESET" "${STORAGESET:-(the first storageset of the tenant)}"
     if [[ -n "${TENANT}" ]]; then
-        setting "Realm Secret" "the Secret of the PanfsNetwork in '${TENANT}'"
+        setting "Realm Secret" "the Secret of the PanfsTenant in '${TENANT}'"
     else
         show_variable REALM_API
         show_secret REALM_TOKEN

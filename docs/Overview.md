@@ -49,7 +49,7 @@ flowchart LR
             KO["DFC: mount.panfs and panfs.ko (loaded by KMM)"]
         end
         OP["PanFS Tenant operator"]
-        PN["PanfsNetwork"]
+        PN["PanfsTenant"]
         NETPOD["Tenant network pods (one per node)"]
         PSC["PanfsStorageClass"]
         SC["StorageClass and Secret (api, token)"]
@@ -77,8 +77,8 @@ flowchart LR
 | CSI node                | DaemonSet              | Every worker node            | Mounts and unmounts volumes; it never calls PanAPI                   |
 | DFC (DirectFlow Client) | Container image        | In the CSI node pod, and KMM | The PanFS kernel client: `mount.panfs` and the kernel module         |
 | KMM Module `panfs`      | `Module` resource      | Worker nodes                 | Loads `panfs.ko` that matches the kernel of each node                |
-| PanFS Tenant operator   | Deployment             | Namespace of the driver      | Serves `PanfsNetwork` and `PanfsStorageClass`                        |
-| `PanfsNetwork`          | Custom resource        | One per tenant namespace     | Names the realm Secret and selects the nodes of a tenant             |
+| PanFS Tenant operator   | Deployment             | Namespace of the driver      | Serves `PanfsTenant` and `PanfsStorageClass`                        |
+| `PanfsTenant`          | Custom resource        | One per tenant namespace     | Names the realm Secret and selects the nodes of a tenant             |
 | Tenant network pods     | DaemonSet              | The selected nodes           | Attach the node to the tenant subnet and set the ready label         |
 | `PanfsStorageClass`     | Custom resource        | Tenant namespace             | Asks the operator for a StorageClass                                 |
 | PanAPI                  | REST API               | PanFS realm                  | Manages volumes, tenants, subnets and attachments                    |
@@ -96,7 +96,7 @@ Terms used on this page:
 
 Three Helm charts install the driver, in this order: `panfs-csi-driver` once per cluster (it installs the operator
 too), `panfs-tenant` once per tenant, and `panfs-storageclass` once per StorageClass.
-For a `PanfsNetwork`, the operator then creates the tenant network DaemonSet. For a `PanfsStorageClass`, it creates
+For a `PanfsTenant`, the operator then creates the tenant network DaemonSet. For a `PanfsStorageClass`, it creates
 the StorageClass and the permission of the CSI controller to read the realm Secret.
 The [charts readme](../charts/Readme.md) lists what each chart creates and checks.
 A realm without a tenant network uses the `panfs-tenant` chart for the Secret only (the default, `network.enabled=false`);
@@ -213,7 +213,7 @@ flowchart LR
     NODE["Worker node: panfs.ko"] -->|"PanFS data path to the host of api"| REALM["Realm directors and storage nodes"]
 ```
 
-The tenant has no subnet, or the namespace of the StorageClass has no `PanfsNetwork`.
+The tenant has no subnet, or the namespace of the StorageClass has no `PanfsTenant`.
 The node mounts from the host of the `api` address, over the normal network of the node.
 
 ### With a tenant subnet
@@ -272,7 +272,7 @@ All permissions are for the tenant of the token.
 | ControllerExpandVolume             | CSI controller     | `GET /volumes/{id}`, `PATCH /volumes/{id}`             | Read and update volumes                     |
 | DeleteVolume                       | CSI controller     | `DELETE /volumes/{id}`                                 | Delete volumes                              |
 | ValidateVolumeCapabilities         | CSI controller     | `GET /volumes/{id}`                                    | Read volumes                                |
-| Find the tenant of a PanfsNetwork  | Operator, node pod | `GET /auth/me`, `GET /tenants/{id}`, subnets as above  | Read the tenant, subnets as above           |
+| Find the tenant of a PanfsTenant  | Operator, node pod | `GET /auth/me`, `GET /tenants/{id}`, subnets as above  | Read the tenant, subnets as above           |
 | Attach and detach a node           | Tenant network pod | `GET`, `POST`, `DELETE` on `/subnets/{id}/attachments` | List, create and delete attachments         |
 | Mount and unmount                  | CSI node           | None                                                   | None                                        |
 
@@ -323,7 +323,7 @@ Versions up to 1.2.6 sent `pancli` commands to the realm over SSH. Version 2.0.0
 | Credentials              | Realm user with a password or a private key                                | Token of a realm service account, in one tenant                |
 | Secret keys              | `realm_ip`, `user`, `password`, `private_key`, `kmip_config_data` and more | `api`, `token`, optional `ca_cert`, `insecure_skip_tls_verify` |
 | StorageClass creation    | The chart `csi-panfs-storageclass` created it, with the Secret             | The operator creates it from a `PanfsStorageClass`             |
-| Tenant network           | Not handled by the driver                                                  | The operator attaches the nodes (`PanfsNetwork`)               |
+| Tenant network           | Not handled by the driver                                                  | The operator attaches the nodes (`PanfsTenant`)               |
 | Topology                 | Not reported                                                               | Reported; each new PV gets node affinity                       |
 | Volume ID of new volumes | The volume name                                                            | The PanAPI volume id                                           |
 | Encryption               | `panfs.csi.vdura.com/encryption` with a KMIP configuration                 | Not supported; `kmm.encryptionSupport` defaults to `false`     |

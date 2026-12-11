@@ -251,7 +251,7 @@ csi:
   seLinuxMount: true
 
 
-# The PanFS Tenant operator. It serves the resources PanfsNetwork and PanfsStorageClass (panfs.vdura.com/v1alpha1):
+# The PanFS Tenant operator. It serves the resources PanfsTenant and PanfsStorageClass (panfs.vdura.com/v1alpha1):
 # it starts the tenant network on the nodes, and it makes a StorageClass from each PanfsStorageClass.
 # Every install needs it, with a tenant network or without one. The chart always installs both CRDs from `crds/`.
 tenantOperator:
@@ -266,10 +266,10 @@ tenantOperator:
   pullPolicy: IfNotPresent
 
   # -- Names of image pull secrets for the node pods that the operator creates, only when `tenantOperator.image` is
-  # in a private registry. The node pods run in the namespace of each PanfsNetwork, so each Secret must exist there.
+  # in a private registry. The node pods run in the namespace of each PanfsTenant, so each Secret must exist there.
   nodeImagePullSecrets: []
 
-  # -- Time between two passes of the operator over the PanfsNetwork and the PanfsStorageClass resources. At least `1s`.
+  # -- Time between two passes of the operator over the PanfsTenant and the PanfsStorageClass resources. At least `1s`.
   resync: 15s
 
   # -- Default time between two checks of the tenant network on a node. At least `1s`.
@@ -284,8 +284,8 @@ tenantOperator:
   # that carries the VLAN. An empty value means the interface with the underlay address of the node.
   vlanParentInterface: ""
 
-  # -- Default for what a node pod does when its node leaves the tenant: the node no longer matches the PanfsNetwork
-  # `nodeSelector`, or the node or the PanfsNetwork is deleted. With `true`, the pod removes the tenant interface
+  # -- Default for what a node pod does when its node leaves the tenant: the node no longer matches the PanfsTenant
+  # `nodeSelector`, or the node or the PanfsTenant is deleted. With `true`, the pod removes the tenant interface
   # and detaches the node from the subnet; with `false`, both stay. A restart or an upgrade never detaches a node.
   detachOnRemoval: true
 

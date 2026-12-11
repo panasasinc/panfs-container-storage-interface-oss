@@ -43,18 +43,18 @@ import (
 	"k8s.io/klog/v2"
 )
 
-// PanfsNetworkGVR names the PanfsNetwork custom resource.
-var PanfsNetworkGVR = schema.GroupVersionResource{Group: "panfs.vdura.com", Version: "v1alpha1", Resource: "panfsnetworks"}
+// PanfsTenantGVR names the PanfsTenant custom resource.
+var PanfsTenantGVR = schema.GroupVersionResource{Group: "panfs.vdura.com", Version: "v1alpha1", Resource: "panfstenants"}
 
 const (
-	// PanfsNetworkKind is the kind of the PanfsNetwork custom resource.
-	PanfsNetworkKind = "PanfsNetwork"
-	// Finalizer keeps a PanfsNetwork until the pods of its DaemonSet cleaned up their nodes.
+	// PanfsTenantKind is the kind of the PanfsTenant custom resource.
+	PanfsTenantKind = "PanfsTenant"
+	// Finalizer keeps a PanfsTenant until the pods of its DaemonSet cleaned up their nodes.
 	Finalizer = "panfs.vdura.com/tenant-network"
 
 	// specHashAnnotation holds the hash of the DaemonSet the operator wants; a different hash means an update.
 	specHashAnnotation = "panfs.vdura.com/spec-hash"
-	// ownerLabelKey marks the objects the operator creates for a PanfsNetwork.
+	// ownerLabelKey marks the objects the operator creates for a PanfsTenant.
 	ownerLabelKey = "panfs.vdura.com/tenant-network-name"
 	// namePrefix starts the name of every object the operator creates.
 	namePrefix = "panfs-tenant-network-"
@@ -73,7 +73,7 @@ const (
 	maxNamedNodes = 10
 )
 
-// Phases of a PanfsNetwork.
+// Phases of a PanfsTenant.
 const (
 	PhaseReady    = "Ready"
 	PhasePending  = "Pending"
@@ -81,8 +81,8 @@ const (
 	PhaseRemoving = "Removing"
 )
 
-// PanfsNetworkSpec is the spec of a PanfsNetwork. Only the Secret name is required.
-type PanfsNetworkSpec struct {
+// PanfsTenantSpec is the spec of a PanfsTenant. Only the Secret name is required.
+type PanfsTenantSpec struct {
 	// RealmSecretName names a Secret in the namespace of the resource with the keys api, token and, optionally, ca_cert.
 	// The tenant is the one the token belongs to.
 	RealmSecretName string `json:"realmSecretName"`
@@ -113,14 +113,14 @@ type NodeStatus struct {
 	Message string `json:"message,omitempty"`
 }
 
-// States of a node in the status of a PanfsNetwork.
+// States of a node in the status of a PanfsTenant.
 const (
 	NodeStateReady    = "Ready"
 	NodeStateNotReady = "NotReady"
 )
 
-// PanfsNetworkStatus is the status of a PanfsNetwork.
-type PanfsNetworkStatus struct {
+// PanfsTenantStatus is the status of a PanfsTenant.
+type PanfsTenantStatus struct {
 	Phase              string `json:"phase"`
 	Message            string `json:"message,omitempty"`
 	Tenant             string `json:"tenant,omitempty"`
@@ -176,30 +176,30 @@ type cachedTenant struct {
 	at            time.Time
 }
 
-// Operator creates one DaemonSet of the node program for every PanfsNetwork.
+// Operator creates one DaemonSet of the node program for every PanfsTenant.
 type Operator struct {
 	Kube    kubernetes.Interface
 	Dynamic dynamic.Interface
 	API     TenantResolver
 	Options NodeOptions
-	// Resync is the time between two passes over all PanfsNetworks.
+	// Resync is the time between two passes over all PanfsTenants.
 	Resync time.Duration
 	// TenantTTL is how long the tenant name of an unchanged Secret is trusted.
 	TenantTTL time.Duration
 	Log       klog.Logger
 
 	tenants map[string]cachedTenant
-	// claims maps a tenant, and a namespace, to the PanfsNetwork that serves it in the current pass.
+	// claims maps a tenant, and a namespace, to the PanfsTenant that serves it in the current pass.
 	claims, namespaces map[string]string
-	// nodeOwners maps a node to the PanfsNetwork that selects it in the current pass, and nodeLists holds
+	// nodeOwners maps a node to the PanfsTenant that selects it in the current pass, and nodeLists holds
 	// the nodes of each selector that was listed in the current pass.
 	nodeOwners map[string]string
 	nodeLists  map[string]*corev1.NodeList
-	// reported holds the last event of each kind per PanfsNetwork, so an unchanged state is reported once.
+	// reported holds the last event of each kind per PanfsTenant, so an unchanged state is reported once.
 	reported map[string]string
 }
 
-// Run reconciles all PanfsNetworks until the context is done.
+// Run reconciles all PanfsTenants until the context is done.
 func (o *Operator) Run(ctx context.Context) {
 	ticker := time.NewTicker(o.Resync)
 	defer ticker.Stop()
@@ -213,21 +213,21 @@ func (o *Operator) Run(ctx context.Context) {
 	}
 }
 
-// ReconcileAll runs one pass over the PanfsNetworks of all namespaces.
+// ReconcileAll runs one pass over the PanfsTenants of all namespaces.
 func (o *Operator) ReconcileAll(ctx context.Context) {
-	list, err := o.Dynamic.Resource(PanfsNetworkGVR).Namespace(metav1.NamespaceAll).List(ctx, metav1.ListOptions{})
+	list, err := o.Dynamic.Resource(PanfsTenantGVR).Namespace(metav1.NamespaceAll).List(ctx, metav1.ListOptions{})
 	if err != nil {
-		o.Log.Error(err, "cannot list the PanfsNetworks")
+		o.Log.Error(err, "cannot list the PanfsTenants")
 		return
 	}
-	// The oldest PanfsNetwork of a tenant serves it; see apply.
+	// The oldest PanfsTenant of a tenant serves it; see apply.
 	sort.SliceStable(list.Items, func(i, j int) bool {
 		a, b := list.Items[i].GetCreationTimestamp(), list.Items[j].GetCreationTimestamp()
 		return a.Before(&b)
 	})
 	o.claims, o.namespaces = make(map[string]string), make(map[string]string)
 	o.nodeOwners, o.nodeLists = make(map[string]string), make(map[string]*corev1.NodeList)
-	// A PanfsNetwork that already runs a DaemonSet keeps its tenant and its namespace, whatever happens to it
+	// A PanfsTenant that already runs a DaemonSet keeps its tenant and its namespace, whatever happens to it
 	// in this pass. Without this, a short failure of the oldest one (PanAPI is down, its Secret is missing)
 	// would let a newer one start a second DaemonSet on the same nodes; removing either of the two later
 	// would detach the nodes under the other.
@@ -243,7 +243,7 @@ func (o *Operator) ReconcileAll(ctx context.Context) {
 		if _, claimed := o.namespaces[item.GetNamespace()]; !claimed {
 			o.namespaces[item.GetNamespace()] = item.GetName()
 		}
-		// Its nodes too: a running PanfsNetwork keeps the nodes it selects.
+		// Its nodes too: a running PanfsTenant keeps the nodes it selects.
 		selector, _, _ := unstructured.NestedStringMap(item.Object, "spec", "nodeSelector")
 		if _, err := labels.ValidatedSelectorFromSet(selector); err != nil {
 			continue // apply reports the invalid selector
@@ -254,7 +254,7 @@ func (o *Operator) ReconcileAll(ctx context.Context) {
 	}
 	for i := range list.Items {
 		item := &list.Items[i]
-		log := o.Log.WithValues("panfsNetwork", item.GetNamespace()+"/"+item.GetName())
+		log := o.Log.WithValues("panfsTenant", item.GetNamespace()+"/"+item.GetName())
 		if err := o.reconcile(ctx, item, log); err != nil {
 			log.Error(err, "cannot reconcile")
 		}
@@ -262,7 +262,7 @@ func (o *Operator) ReconcileAll(ctx context.Context) {
 	o.cleanNodes(ctx, list.Items)
 }
 
-// reconcile brings the objects of one PanfsNetwork to the wanted state and reports the result in its status.
+// reconcile brings the objects of one PanfsTenant to the wanted state and reports the result in its status.
 func (o *Operator) reconcile(ctx context.Context, item *unstructured.Unstructured, log klog.Logger) error {
 	if item.GetDeletionTimestamp() != nil {
 		return o.remove(ctx, item, log)
@@ -272,7 +272,7 @@ func (o *Operator) reconcile(ctx context.Context, item *unstructured.Unstructure
 	if err != nil {
 		status.Phase, status.Message = PhaseError, err.Error()
 		// Keep what was known before the failure: the DaemonSet may still run, and the next pass uses the
-		// tenant and the DaemonSet of the status to keep the claim of this PanfsNetwork.
+		// tenant and the DaemonSet of the status to keep the claim of this PanfsTenant.
 		last := statusOf(item)
 		if status.Tenant == "" && last.DaemonSet != "" {
 			status.Tenant = last.Tenant
@@ -299,12 +299,12 @@ func (o *Operator) reconcile(ctx context.Context, item *unstructured.Unstructure
 	return err
 }
 
-// apply creates or updates the objects of a PanfsNetwork. The returned status is valid with an error too.
-func (o *Operator) apply(ctx context.Context, item *unstructured.Unstructured, log klog.Logger) (PanfsNetworkStatus, error) {
-	var status PanfsNetworkStatus
+// apply creates or updates the objects of a PanfsTenant. The returned status is valid with an error too.
+func (o *Operator) apply(ctx context.Context, item *unstructured.Unstructured, log klog.Logger) (PanfsTenantStatus, error) {
+	var status PanfsTenantStatus
 	namespace, name := item.GetNamespace(), item.GetName()
 
-	var spec PanfsNetworkSpec
+	var spec PanfsTenantSpec
 	if raw, ok := item.Object["spec"].(map[string]interface{}); ok {
 		if err := runtime.DefaultUnstructuredConverter.FromUnstructured(raw, &spec); err != nil {
 			return status, withReason(ReasonInvalidSpec, fmt.Errorf("the spec is not valid: %w", err))
@@ -339,7 +339,7 @@ func (o *Operator) apply(ctx context.Context, item *unstructured.Unstructured, l
 	// The value of the ready label is the namespace, so one namespace holds the network of one tenant.
 	if owner, claimed := o.namespaces[namespace]; claimed && owner != name {
 		return status, withReason(ReasonTenantAlreadyServed,
-			fmt.Errorf("namespace %q already has PanfsNetwork %s; a namespace holds the network of one tenant", namespace, owner))
+			fmt.Errorf("namespace %q already has PanfsTenant %s; a namespace holds the network of one tenant", namespace, owner))
 	}
 	if o.namespaces != nil {
 		o.namespaces[namespace] = name
@@ -353,13 +353,13 @@ func (o *Operator) apply(ctx context.Context, item *unstructured.Unstructured, l
 	// when it is removed.
 	if owner, claimed := o.claims[tenant]; claimed && owner != namespace+"/"+name {
 		return status, withReason(ReasonTenantAlreadyServed,
-			fmt.Errorf("tenant %q is already served by PanfsNetwork %s", tenant, owner))
+			fmt.Errorf("tenant %q is already served by PanfsTenant %s", tenant, owner))
 	}
 	if o.claims != nil {
 		o.claims[tenant] = namespace + "/" + name
 	}
-	// Only now: a refused PanfsNetwork must not report the tenant of another one as its own. The next pass
-	// reads the claim of a running PanfsNetwork from its status, and would take the tenant over with it.
+	// Only now: a refused PanfsTenant must not report the tenant of another one as its own. The next pass
+	// reads the claim of a running PanfsTenant from its status, and would take the tenant over with it.
 	status.Tenant = tenant
 	status.ManagedTopology = &Topology{Key: ReadyLabelKey, Value: namespace}
 	// An empty selector selects every node.
@@ -382,11 +382,11 @@ func (o *Operator) apply(ctx context.Context, item *unstructured.Unstructured, l
 	}
 	if node, owner := o.claimNodes(nodes, namespace+"/"+name); owner != "" {
 		return status, withReason(ReasonNodeSelectorOverlap, fmt.Errorf(
-			"node %q is already selected by PanfsNetwork %s; a node can be on the network of one tenant only. "+
+			"node %q is already selected by PanfsTenant %s; a node can be on the network of one tenant only. "+
 				"Set spec.nodeSelector so that the two select different nodes", node, owner))
 	}
 
-	// The finalizer comes with the first object. A PanfsNetwork that was refused above owns nothing,
+	// The finalizer comes with the first object. A PanfsTenant that was refused above owns nothing,
 	// so it is deleted at once, and its removal has nothing to clean up.
 	if err := o.ensureFinalizer(ctx, item); err != nil {
 		return status, err
@@ -453,8 +453,8 @@ func (o *Operator) apply(ctx context.Context, item *unstructured.Unstructured, l
 	return status, nil
 }
 
-// remove deletes the DaemonSet of a PanfsNetwork that is being deleted, waits until its pods are gone,
-// and then lets the PanfsNetwork go. A pod that sees its DaemonSet being deleted cleans up its node.
+// remove deletes the DaemonSet of a PanfsTenant that is being deleted, waits until its pods are gone,
+// and then lets the PanfsTenant go. A pod that sees its DaemonSet being deleted cleans up its node.
 func (o *Operator) remove(ctx context.Context, item *unstructured.Unstructured, log klog.Logger) error {
 	if !hasFinalizer(item) {
 		return nil
@@ -484,7 +484,7 @@ func (o *Operator) remove(ctx context.Context, item *unstructured.Unstructured, 
 	// The pods are gone. A pod that lost its permissions before it stopped (the whole namespace was deleted)
 	// could not remove the ready label of its node, so remove what is left: a label without a pod behind it
 	// would send workloads to a node that nothing keeps on the tenant network.
-	// Only the labels of this PanfsNetwork: when another one serves the namespace, the labels are its own.
+	// Only the labels of this PanfsTenant: when another one serves the namespace, the labels are its own.
 	left := &corev1.NodeList{}
 	if owner, claimed := o.namespaces[namespace]; !claimed || owner == item.GetName() {
 		left, err = o.Kube.CoreV1().Nodes().List(ctx, metav1.ListOptions{
@@ -518,7 +518,7 @@ func (o *Operator) remove(ctx context.Context, item *unstructured.Unstructured, 
 		}
 	}
 	item.SetFinalizers(finalizers)
-	if _, err := o.Dynamic.Resource(PanfsNetworkGVR).Namespace(namespace).Update(ctx, item, metav1.UpdateOptions{}); err != nil &&
+	if _, err := o.Dynamic.Resource(PanfsTenantGVR).Namespace(namespace).Update(ctx, item, metav1.UpdateOptions{}); err != nil &&
 		!apierrors.IsNotFound(err) {
 		return fmt.Errorf("remove the finalizer: %w", err)
 	}
@@ -526,11 +526,11 @@ func (o *Operator) remove(ctx context.Context, item *unstructured.Unstructured, 
 	for _, kind := range []string{"state", "secret", "driver"} {
 		delete(o.reported, string(item.GetUID())+"/"+kind)
 	}
-	log.Info("the pods are gone; the PanfsNetwork was released")
+	log.Info("the pods are gone; the PanfsTenant was released")
 	return nil
 }
 
-// hasFinalizer reports whether the PanfsNetwork carries the finalizer of the operator.
+// hasFinalizer reports whether the PanfsTenant carries the finalizer of the operator.
 func hasFinalizer(item *unstructured.Unstructured) bool {
 	for _, finalizer := range item.GetFinalizers() {
 		if finalizer == Finalizer {
@@ -540,13 +540,13 @@ func hasFinalizer(item *unstructured.Unstructured) bool {
 	return false
 }
 
-// ensureFinalizer adds the finalizer of the operator to the PanfsNetwork.
+// ensureFinalizer adds the finalizer of the operator to the PanfsTenant.
 func (o *Operator) ensureFinalizer(ctx context.Context, item *unstructured.Unstructured) error {
 	if hasFinalizer(item) {
 		return nil
 	}
 	item.SetFinalizers(append(item.GetFinalizers(), Finalizer))
-	updated, err := o.Dynamic.Resource(PanfsNetworkGVR).Namespace(item.GetNamespace()).Update(ctx, item, metav1.UpdateOptions{})
+	updated, err := o.Dynamic.Resource(PanfsTenantGVR).Namespace(item.GetNamespace()).Update(ctx, item, metav1.UpdateOptions{})
 	if err != nil {
 		return fmt.Errorf("add the finalizer: %w", err)
 	}
@@ -589,7 +589,7 @@ func (o *Operator) resolveTenant(ctx context.Context, namespace, secretName stri
 	return network.TenantName, nil
 }
 
-// clusterBindingName returns the name of the ClusterRoleBinding of one PanfsNetwork.
+// clusterBindingName returns the name of the ClusterRoleBinding of one PanfsTenant.
 func clusterBindingName(namespace, objectName string) string {
 	return namespace + "-" + objectName
 }
@@ -609,7 +609,7 @@ func (o *Operator) ensureRBAC(ctx context.Context, meta metav1.ObjectMeta) error
 		ObjectMeta: meta,
 		Rules: []rbacv1.PolicyRule{
 			{APIGroups: []string{"apps"}, Resources: []string{"daemonsets"}, ResourceNames: []string{name}, Verbs: []string{"get"}},
-			// The pods report what they do as events on the PanfsNetwork.
+			// The pods report what they do as events on the PanfsTenant.
 			{APIGroups: []string{""}, Resources: []string{"events"}, Verbs: []string{"create"}},
 		},
 	}
@@ -638,7 +638,7 @@ func (o *Operator) ensureRBAC(ctx context.Context, meta metav1.ObjectMeta) error
 		return fmt.Errorf("create the RoleBinding: %w", err)
 	}
 
-	// A ClusterRoleBinding has no namespace, so the PanfsNetwork cannot own it; remove() deletes it.
+	// A ClusterRoleBinding has no namespace, so the PanfsTenant cannot own it; remove() deletes it.
 	clusterBinding := &rbacv1.ClusterRoleBinding{
 		ObjectMeta: metav1.ObjectMeta{Name: clusterBindingName(namespace, name), Labels: meta.Labels},
 		Subjects:   subjects,
@@ -667,7 +667,7 @@ func (o *Operator) ensureRBAC(ctx context.Context, meta metav1.ObjectMeta) error
 }
 
 // daemonSet returns the DaemonSet of the node program for one tenant.
-func (o *Operator) daemonSet(meta metav1.ObjectMeta, spec PanfsNetworkSpec, tenant string, interval time.Duration) *appsv1.DaemonSet {
+func (o *Operator) daemonSet(meta metav1.ObjectMeta, spec PanfsTenantSpec, tenant string, interval time.Duration) *appsv1.DaemonSet {
 	firewalldZone := o.Options.FirewalldZone
 	if spec.FirewalldZone != nil {
 		firewalldZone = *spec.FirewalldZone
@@ -727,12 +727,12 @@ func (o *Operator) daemonSet(meta metav1.ObjectMeta, spec PanfsNetworkSpec, tena
 						},
 						Env: []corev1.EnvVar{
 							{Name: "TENANT", Value: tenant},
-							// The value of the ready label: the namespace of the PanfsNetwork
+							// The value of the ready label: the namespace of the PanfsTenant
 							{Name: "READY_VALUE", Value: meta.Namespace},
 							fieldEnv("NODE_NAME", "spec.nodeName"),
 							fieldEnv("POD_NAMESPACE", "metadata.namespace"),
 							{Name: "DAEMONSET_NAME", Value: meta.Name},
-							// The PanfsNetwork the pod reports its events on
+							// The PanfsTenant the pod reports its events on
 							{Name: "TENANT_NETWORK_NAME", Value: meta.Labels[ownerLabelKey]},
 							{Name: "TENANT_NETWORK_UID", Value: string(meta.OwnerReferences[0].UID)},
 							fieldEnv("HOST_IP", "status.hostIP"),
@@ -778,17 +778,17 @@ func (o *Operator) daemonSet(meta metav1.ObjectMeta, spec PanfsNetworkSpec, tena
 	return daemonSet
 }
 
-// statusOf returns the status stored in a PanfsNetwork.
-func statusOf(item *unstructured.Unstructured) PanfsNetworkStatus {
-	var status PanfsNetworkStatus
+// statusOf returns the status stored in a PanfsTenant.
+func statusOf(item *unstructured.Unstructured) PanfsTenantStatus {
+	var status PanfsTenantStatus
 	if raw, ok := item.Object["status"].(map[string]interface{}); ok {
 		_ = runtime.DefaultUnstructuredConverter.FromUnstructured(raw, &status)
 	}
 	return status
 }
 
-// writeStatus stores the status of a PanfsNetwork when it differs from the stored one.
-func (o *Operator) writeStatus(ctx context.Context, item *unstructured.Unstructured, status PanfsNetworkStatus) error {
+// writeStatus stores the status of a PanfsTenant when it differs from the stored one.
+func (o *Operator) writeStatus(ctx context.Context, item *unstructured.Unstructured, status PanfsTenantStatus) error {
 	if equality.Semantic.DeepEqual(statusOf(item), status) {
 		return nil
 	}
@@ -798,7 +798,7 @@ func (o *Operator) writeStatus(ctx context.Context, item *unstructured.Unstructu
 	}
 	updated := item.DeepCopy()
 	updated.Object["status"] = raw
-	_, err = o.Dynamic.Resource(PanfsNetworkGVR).Namespace(item.GetNamespace()).UpdateStatus(ctx, updated, metav1.UpdateOptions{})
+	_, err = o.Dynamic.Resource(PanfsTenantGVR).Namespace(item.GetNamespace()).UpdateStatus(ctx, updated, metav1.UpdateOptions{})
 	if apierrors.IsNotFound(err) {
 		return nil
 	}
@@ -820,7 +820,7 @@ func (o *Operator) listNodes(ctx context.Context, selector string) (*corev1.Node
 	return list, nil
 }
 
-// claimNodes records that a PanfsNetwork selects the nodes. When another PanfsNetwork already selects one of
+// claimNodes records that a PanfsTenant selects the nodes. When another PanfsTenant already selects one of
 // them, nothing is recorded, and that node and its owner are returned.
 func (o *Operator) claimNodes(nodes *corev1.NodeList, key string) (node, owner string) {
 	for i := range nodes.Items {
@@ -879,7 +879,7 @@ const noDriverMessage = "no PanFS CSI node plugin runs on the node (no label " +
 // checkDriver sets the condition CSIDriverReady from the nodes in the status, and reports a Warning event when
 // a node with the ready label has no PanFS CSI node plugin. Such a node is outside kmm.selector of the driver
 // chart, or the node plugin does not start there. The status must hold the nodes already.
-func (o *Operator) checkDriver(ctx context.Context, item *unstructured.Unstructured, status *PanfsNetworkStatus) {
+func (o *Operator) checkDriver(ctx context.Context, item *unstructured.Unstructured, status *PanfsTenantStatus) {
 	var missing []string
 	for name, node := range status.Nodes {
 		if node.State == NodeStateReady && node.Message == noDriverMessage {
@@ -927,12 +927,12 @@ func nameNodes(names []string) string {
 	return fmt.Sprintf("(%s and %d more)", strings.Join(names[:maxNamedNodes], ", "), len(names)-maxNamedNodes)
 }
 
-// cleanNodes removes the ready label that no PanfsNetwork stands behind any more, with the annotations of the
+// cleanNodes removes the ready label that no PanfsTenant stands behind any more, with the annotations of the
 // node pods. A pod removes them itself when its node leaves the tenant, but it cannot when it loses its
 // permissions first: the namespace was deleted as a whole, or the finalizer was removed by hand.
-// A label is left over when the namespace it names has no PanfsNetwork at all. While a PanfsNetwork exists
+// A label is left over when the namespace it names has no PanfsTenant at all. While a PanfsTenant exists
 // there, in any state, its pods and remove look after the label. The annotations stay when another
-// PanfsNetwork selects the node, because the pod of that one writes them.
+// PanfsTenant selects the node, because the pod of that one writes them.
 // Nothing is removed on doubt: a selector that cannot be read counts as a match, and a failed read ends the pass.
 func (o *Operator) cleanNodes(ctx context.Context, items []unstructured.Unstructured) {
 	namespaces := make(map[string]bool, len(items))
@@ -969,7 +969,7 @@ func (o *Operator) cleanNodes(ctx context.Context, items []unstructured.Unstruct
 			o.Log.Error(err, "cannot clean up the node", "node", node.Name)
 			continue
 		}
-		o.Log.Info("removed a label that was left on the node: its namespace has no PanfsNetwork",
+		o.Log.Info("removed a label that was left on the node: its namespace has no PanfsTenant",
 			"node", node.Name, "label", ReadyLabelKey+"="+value)
 	}
 }
@@ -994,11 +994,11 @@ func (o *Operator) cleanNode(ctx context.Context, node *corev1.Node, label, anno
 	return nil
 }
 
-// events returns the sink for events about a PanfsNetwork.
+// events returns the sink for events about a PanfsTenant.
 func (o *Operator) events(item *unstructured.Unstructured) *EventSink {
 	return &EventSink{
 		Kube:      o.Kube,
-		Ref:       panfsNetworkRef(item.GetNamespace(), item.GetName(), item.GetUID()),
+		Ref:       panfsTenantRef(item.GetNamespace(), item.GetName(), item.GetUID()),
 		Component: "panfs-tenant-operator",
 		Log:       o.Log,
 	}

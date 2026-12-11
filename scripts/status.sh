@@ -15,7 +15,7 @@
 
 # Purpose:
 # Print a summary of what is deployed in the current cluster: the prerequisites, the driver, the DFC kernel module,
-# the PanFS Tenant Operator, every PanfsNetwork and PanfsStorageClass, and the StorageClasses and volumes of the driver.
+# the PanFS Tenant Operator, every PanfsTenant and PanfsStorageClass, and the StorageClasses and volumes of the driver.
 # It only reads the cluster; it changes nothing and does not need the settings of `make help`.
 #
 # Usage:
@@ -194,7 +194,7 @@ cmd_show() {
     module_row
     operator_row
     printf '\n'
-    resources "PanfsNetworks (tenants)" panfsnetworks panfsnetworks.panfs.vdura.com
+    resources "PanfsTenants (tenants)" panfstenants panfstenants.panfs.vdura.com
     resources "PanfsStorageClasses" panfsstorageclasses panfsstorageclasses.panfs.vdura.com
     storage_classes
     volumes

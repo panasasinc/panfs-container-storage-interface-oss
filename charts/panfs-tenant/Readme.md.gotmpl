@@ -23,7 +23,7 @@
 ## In short
 
 This chart holds what one PanFS tenant needs in a Kubernetes cluster, in one Helm release: a Secret with the
-PanAPI address and the token of the tenant, and, with `network.enabled=true`, a `PanfsNetwork` that asks the
+PanAPI address and the token of the tenant, and, with `network.enabled=true`, a `PanfsTenant` that asks the
 PanFS Tenant operator to put the selected nodes on the network of the tenant. Install one release per tenant,
 each in its own namespace.
 
@@ -31,8 +31,8 @@ Without `network.enabled` (the default), the chart creates only the Secret. Use 
 reach without a tenant network, as in [single-tenant mode](../../docs/SingleTenantMode.md).
 
 The concepts, the requirements of the tenant network and troubleshooting are in the
-[Tenant Guide](../../docs/Tenant.md). The fields and the status of `PanfsNetwork` are in the
-[PanfsNetwork reference](../../docs/Tenant.md#panfsnetwork-reference).
+[Tenant Guide](../../docs/Tenant.md). The fields and the status of `PanfsTenant` are in the
+[PanfsTenant reference](../../docs/Tenant.md#panfstenant-reference).
 
 > **Note:** Installation into the `default` namespace is not permitted. Pass `--namespace <namespace>`.
 
@@ -43,7 +43,7 @@ The concepts, the requirements of the tenant network and troubleshooting are in 
 
 Only with `network.enabled=true`:
 
-- A `PanfsNetwork` named after the release, which names that Secret.
+- A `PanfsTenant` named after the release, which names that Secret.
 - A `ServiceAccount`, a `Role` and a `RoleBinding` named `<release>-test`, for the pod of `helm test`.
 
 The operator then creates the DaemonSet of the node pods and its permissions in the same namespace.
@@ -52,14 +52,14 @@ A `nodeSelector` without `network.enabled=true` stops the install: the nodes are
 ## Requirements
 
 - **The PanFS Tenant operator is installed**: the [PanFS CSI driver chart](../panfs-csi-driver/Readme.md) is installed
-  with `tenantOperator.enabled=true` (the default). The chart checks that the resource kind `PanfsNetwork` exists
+  with `tenantOperator.enabled=true` (the default). The chart checks that the resource kind `PanfsTenant` exists
   and stops otherwise. This proves that the CRDs are installed, not that the operator pod runs.
-- **One release per namespace.** The chart stops when the namespace has a `PanfsNetwork` of another release.
+- **One release per namespace.** The chart stops when the namespace has a `PanfsTenant` of another release.
 - **With `existingSecret`, the Secret exists** and has the keys `api` and `token`. The chart checks this too.
 - The tenant network itself needs more: a privileged namespace, token permissions, and Calico pinned to the node
   address; see the requirements in the [Tenant Guide](../../docs/Tenant.md).
 
-Helm reads the `PanfsNetwork` resources and the Secret with your permissions. Set `checkNamespace=false` to skip
+Helm reads the `PanfsTenant` resources and the Secret with your permissions. Set `checkNamespace=false` to skip
 these checks and let the operator report the state in the status of the resource.
 
 ## Install
@@ -90,19 +90,19 @@ helm upgrade --install <TENANT_NAMESPACE> ./ \
 (`existingSecret`) and the TLS values `realm.caCert` and `realm.insecureSkipTLSVerify`.
 
 `helm template` has no cluster to ask, so the operator check fails there. Pass
-`--api-versions panfs.vdura.com/v1alpha1/PanfsNetwork`, or, for `helm lint`, `--set checkOperator=false`.
+`--api-versions panfs.vdura.com/v1alpha1/PanfsTenant`, or, for `helm lint`, `--set checkOperator=false`.
 
 ## Test
 
-Only with `network.enabled=true`. The install does not wait for the node pods. `helm test` runs a pod that waits until the `PanfsNetwork` has the
+Only with `network.enabled=true`. The install does not wait for the node pods. `helm test` runs a pod that waits until the `PanfsTenant` has the
 phase `Ready`, and fails after `test.timeout` (300 seconds):
 
 ```bash
 helm test <TENANT_NAMESPACE> --namespace <TENANT_NAMESPACE>
-kubectl -n <TENANT_NAMESPACE> describe panfsnetwork <TENANT_NAMESPACE>   # why, when the test fails
+kubectl -n <TENANT_NAMESPACE> describe panfstenant <TENANT_NAMESPACE>   # why, when the test fails
 ```
 
-The test pod uses `test.image`, which must have `kubectl`. Its `Role` may only read the `PanfsNetwork` of the
+The test pod uses `test.image`, which must have `kubectl`. Its `Role` may only read the `PanfsTenant` of the
 release. A failed test pod stays so that its log can be read; `helm uninstall` does not remove it:
 `kubectl -n <TENANT_NAMESPACE> delete pod <TENANT_NAMESPACE>-test`.
 

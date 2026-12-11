@@ -62,7 +62,7 @@ func definition(name, established string) *unstructured.Unstructured {
 	return item
 }
 
-// resource returns a PanfsNetwork or a PanfsStorageClass with a generation and the status of the operator.
+// resource returns a PanfsTenant or a PanfsStorageClass with a generation and the status of the operator.
 func resource(gvr schema.GroupVersionResource, kind, namespace, name string, generation, observed int64,
 	phase, message string) *unstructured.Unstructured {
 	item := &unstructured.Unstructured{Object: map[string]any{
@@ -78,7 +78,7 @@ func resource(gvr schema.GroupVersionResource, kind, namespace, name string, gen
 
 func newHealthCheck(deployment *appsv1.Deployment, items ...runtime.Object) (*HealthCheck, *bytes.Buffer) {
 	kinds := map[schema.GroupVersionResource]string{
-		tenantnet.PanfsNetworkGVR:         tenantnet.PanfsNetworkKind + "List",
+		tenantnet.PanfsTenantGVR:         tenantnet.PanfsTenantKind + "List",
 		storageclass.PanfsStorageClassGVR: storageclass.PanfsStorageClassKind + "List",
 		crdGVR:                            "CustomResourceDefinitionList",
 	}
@@ -102,36 +102,36 @@ func newHealthCheck(deployment *appsv1.Deployment, items ...runtime.Object) (*He
 
 func definitions() []runtime.Object {
 	return []runtime.Object{
-		definition("panfsnetworks.panfs.vdura.com", "True"),
+		definition("panfstenants.panfs.vdura.com", "True"),
 		definition("panfsstorageclasses.panfs.vdura.com", "True"),
 	}
 }
 
 func TestHealthCheckPassesAndListsResourcesThatAreNotReady(t *testing.T) {
 	items := append(definitions(),
-		resource(tenantnet.PanfsNetworkGVR, tenantnet.PanfsNetworkKind, "acme", "acme", 1, 1, "Ready", ""),
+		resource(tenantnet.PanfsTenantGVR, tenantnet.PanfsTenantKind, "acme", "acme", 1, 1, "Ready", ""),
 		resource(storageclass.PanfsStorageClassGVR, storageclass.PanfsStorageClassKind, "default", "sc-2", 1, 1,
-			"Error", `namespace "default" has no PanfsNetwork`),
+			"Error", `namespace "default" has no PanfsTenant`),
 	)
 	health, out := newHealthCheck(operatorDeployment(corev1.ConditionTrue), items...)
 
 	require.NoError(t, health.Run(context.Background()))
 	assert.Contains(t, out.String(), "OK: the operator is available")
 	assert.Contains(t, out.String(), "processed all 2 resource(s)")
-	assert.Contains(t, out.String(), `PanfsStorageClass default/sc-2: phase Error: namespace "default" has no PanfsNetwork`)
-	assert.NotContains(t, out.String(), "PanfsNetwork acme/acme")
+	assert.Contains(t, out.String(), `PanfsStorageClass default/sc-2: phase Error: namespace "default" has no PanfsTenant`)
+	assert.NotContains(t, out.String(), "PanfsTenant acme/acme")
 }
 
 func TestHealthCheckFailsWhenTheOperatorHasNotProcessedAResource(t *testing.T) {
 	items := append(definitions(),
-		resource(tenantnet.PanfsNetworkGVR, tenantnet.PanfsNetworkKind, "acme", "acme", 3, 2, "Ready", ""),
+		resource(tenantnet.PanfsTenantGVR, tenantnet.PanfsTenantKind, "acme", "acme", 3, 2, "Ready", ""),
 		resource(storageclass.PanfsStorageClassGVR, storageclass.PanfsStorageClassKind, "acme", "new", 1, 0, "", ""),
 	)
 	health, out := newHealthCheck(operatorDeployment(corev1.ConditionTrue), items...)
 
 	require.Error(t, health.Run(context.Background()))
 	assert.Contains(t, out.String(), "FAILED:")
-	assert.Contains(t, out.String(), "PanfsNetwork acme/acme: the operator has not processed generation 3 (status shows 2)")
+	assert.Contains(t, out.String(), "PanfsTenant acme/acme: the operator has not processed generation 3 (status shows 2)")
 	assert.Contains(t, out.String(), "PanfsStorageClass acme/new: the operator has not processed generation 1 (status shows 0)")
 }
 
@@ -163,15 +163,15 @@ func TestHealthCheckFailsWhenTheDeploymentIsMissing(t *testing.T) {
 
 func TestHealthCheckFailsWhenADefinitionIsMissingOrNotEstablished(t *testing.T) {
 	health, out := newHealthCheck(operatorDeployment(corev1.ConditionTrue),
-		definition("panfsnetworks.panfs.vdura.com", "False"))
+		definition("panfstenants.panfs.vdura.com", "False"))
 
 	require.Error(t, health.Run(context.Background()))
-	assert.Contains(t, out.String(), "the resource definition panfsnetworks.panfs.vdura.com is not established: names accepted")
+	assert.Contains(t, out.String(), "the resource definition panfstenants.panfs.vdura.com is not established: names accepted")
 	assert.Contains(t, out.String(), "cannot read the resource definition panfsstorageclasses.panfs.vdura.com")
 }
 
 func TestHealthCheckWaitsUntilTheOperatorHasProcessedTheResource(t *testing.T) {
-	stale := resource(tenantnet.PanfsNetworkGVR, tenantnet.PanfsNetworkKind, "acme", "acme", 2, 1, "Ready", "")
+	stale := resource(tenantnet.PanfsTenantGVR, tenantnet.PanfsTenantKind, "acme", "acme", 2, 1, "Ready", "")
 	health, out := newHealthCheck(operatorDeployment(corev1.ConditionTrue), append(definitions(), stale)...)
 	health.Timeout = 5 * time.Second
 
@@ -180,7 +180,7 @@ func TestHealthCheckWaitsUntilTheOperatorHasProcessedTheResource(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 		current := stale.DeepCopy()
 		require.NoError(t, unstructured.SetNestedField(current.Object, int64(2), "status", "observedGeneration"))
-		_, _ = health.Dynamic.Resource(tenantnet.PanfsNetworkGVR).Namespace("acme").
+		_, _ = health.Dynamic.Resource(tenantnet.PanfsTenantGVR).Namespace("acme").
 			Update(context.Background(), current, metav1.UpdateOptions{})
 	}()
 

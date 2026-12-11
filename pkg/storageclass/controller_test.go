@@ -41,11 +41,11 @@ const (
 	testReader    = secretReaderPrefix + testClass
 )
 
-// newPanfsNetwork returns a PanfsNetwork named acme with the given spec.
-func newPanfsNetwork(spec map[string]interface{}) *unstructured.Unstructured {
+// newPanfsTenant returns a PanfsTenant named acme with the given spec.
+func newPanfsTenant(spec map[string]interface{}) *unstructured.Unstructured {
 	return &unstructured.Unstructured{Object: map[string]interface{}{
-		"apiVersion": tenantnet.PanfsNetworkGVR.GroupVersion().String(),
-		"kind":       tenantnet.PanfsNetworkKind,
+		"apiVersion": tenantnet.PanfsTenantGVR.GroupVersion().String(),
+		"kind":       tenantnet.PanfsTenantKind,
 		"metadata":   map[string]interface{}{"name": "acme", "namespace": testNamespace, "uid": "uid-1"},
 		"spec":       spec,
 	}}
@@ -64,17 +64,17 @@ func newClass(namespace string, spec map[string]interface{}) *unstructured.Unstr
 	return item
 }
 
-// secondNetwork returns a PanfsNetwork named other in the namespace of acme, with the Secret other.
+// secondNetwork returns a PanfsTenant named other in the namespace of acme, with the Secret other.
 func secondNetwork() *unstructured.Unstructured {
-	network := newPanfsNetwork(map[string]interface{}{"realmSecretName": "other"})
+	network := newPanfsTenant(map[string]interface{}{"realmSecretName": "other"})
 	network.SetName("other")
 	network.SetUID("uid-2")
 	return network
 }
 
-// readyNetwork returns the PanfsNetwork acme with the Secret realm, in the given phase.
+// readyNetwork returns the PanfsTenant acme with the Secret realm, in the given phase.
 func readyNetwork(phase string) *unstructured.Unstructured {
-	network := newPanfsNetwork(map[string]interface{}{"realmSecretName": "realm"})
+	network := newPanfsTenant(map[string]interface{}{"realmSecretName": "realm"})
 	network.Object["status"] = map[string]interface{}{
 		"phase":           phase,
 		"message":         "the tenant network works on 1 of 2 nodes",
@@ -89,7 +89,7 @@ func readyNetwork(phase string) *unstructured.Unstructured {
 // and the CSIDriver object of a driver in the namespace csi-panfs.
 func newClassOperator(items ...runtime.Object) (*Controller, *fake.Clientset) {
 	kinds := map[schema.GroupVersionResource]string{
-		tenantnet.PanfsNetworkGVR: tenantnet.PanfsNetworkKind + "List",
+		tenantnet.PanfsTenantGVR: tenantnet.PanfsTenantKind + "List",
 		PanfsStorageClassGVR:      PanfsStorageClassKind + "List",
 	}
 	kube := fake.NewSimpleClientset(
@@ -130,7 +130,7 @@ func assertNoStorageClass(t *testing.T, kube *fake.Clientset) {
 	assert.True(t, apierrors.IsNotFound(err), "no Role is expected")
 }
 
-func TestStorageClassFromAPanfsNetwork(t *testing.T) {
+func TestStorageClassFromAPanfsTenant(t *testing.T) {
 	ctx := context.Background()
 	o, kube := newClassOperator(readyNetwork(tenantnet.PhaseReady), newClass(testNamespace, map[string]interface{}{}))
 
@@ -199,7 +199,7 @@ func TestStorageClassParametersAndSettingsReachTheStorageClass(t *testing.T) {
 	assert.Equal(t, "true", class.Annotations[DefaultClassAnnotation])
 }
 
-func TestStorageClassWithoutAPanfsNetwork(t *testing.T) {
+func TestStorageClassWithoutAPanfsTenant(t *testing.T) {
 	ctx := context.Background()
 	o, kube := newClassOperator(newClass(testNamespace, map[string]interface{}{"realmSecretName": "realm"}))
 
@@ -214,7 +214,7 @@ func TestStorageClassWithoutAPanfsNetwork(t *testing.T) {
 	assert.Equal(t, tenantnet.PhaseReady, status.Phase)
 }
 
-func TestStorageClassUsesTheTenantSecretWithoutAPanfsNetwork(t *testing.T) {
+func TestStorageClassUsesTheTenantSecretWithoutAPanfsTenant(t *testing.T) {
 	ctx := context.Background()
 	o, kube := newClassOperator(newClass(testNamespace, map[string]interface{}{}))
 	_, err := kube.CoreV1().Secrets(testNamespace).Create(ctx,
@@ -229,7 +229,7 @@ func TestStorageClassUsesTheTenantSecretWithoutAPanfsNetwork(t *testing.T) {
 	assert.Equal(t, DefaultRealmSecretName, class.Parameters["csi.storage.k8s.io/provisioner-secret-name"])
 	_, status := storedClass(t, o, testNamespace)
 	assert.Equal(t, tenantnet.PhaseReady, status.Phase)
-	assert.Empty(t, status.PanfsNetwork)
+	assert.Empty(t, status.PanfsTenant)
 }
 
 func TestStorageClassIsNotCreatedWithoutItsSources(t *testing.T) {
@@ -241,24 +241,24 @@ func TestStorageClassIsNotCreatedWithoutItsSources(t *testing.T) {
 		message string
 	}{
 		{
-			name:  "the namespace has no PanfsNetwork and the spec names no Secret",
+			name:  "the namespace has no PanfsTenant and the spec names no Secret",
 			spec:  map[string]interface{}{},
 			phase: tenantnet.PhaseError,
-			message: `namespace "tenant-ns" has no PanfsNetwork and no Secret "panfs-realm"; ` +
+			message: `namespace "tenant-ns" has no PanfsTenant and no Secret "panfs-realm"; ` +
 				`install the chart panfs-tenant in it, or set spec.realmSecretName`,
 		},
 		{
 			name:  "the resource has no spec at all",
 			phase: tenantnet.PhaseError,
-			message: `namespace "tenant-ns" has no PanfsNetwork and no Secret "panfs-realm"; ` +
+			message: `namespace "tenant-ns" has no PanfsTenant and no Secret "panfs-realm"; ` +
 				`install the chart panfs-tenant in it, or set spec.realmSecretName`,
 		},
 		{
-			name:    "the PanfsNetwork is not ready",
+			name:    "the PanfsTenant is not ready",
 			objects: []runtime.Object{readyNetwork(tenantnet.PhasePending)},
 			spec:    map[string]interface{}{},
 			phase:   tenantnet.PhasePending,
-			message: `waiting for the PanfsNetwork "acme" to be ready (Pending: the tenant network works on 1 of 2 nodes)`,
+			message: `waiting for the PanfsTenant "acme" to be ready (Pending: the tenant network works on 1 of 2 nodes)`,
 		},
 		{
 			name:    "the Secret is missing",
@@ -267,19 +267,19 @@ func TestStorageClassIsNotCreatedWithoutItsSources(t *testing.T) {
 			message: `the Secret "other" does not exist in namespace "tenant-ns"`,
 		},
 		{
-			name:    "the spec names a Secret in a namespace with a PanfsNetwork",
+			name:    "the spec names a Secret in a namespace with a PanfsTenant",
 			objects: []runtime.Object{readyNetwork(tenantnet.PhaseReady)},
 			spec:    map[string]interface{}{"realmSecretName": "realm"},
 			phase:   tenantnet.PhaseError,
-			message: `spec.realmSecretName cannot be used in namespace "tenant-ns", which has the PanfsNetwork "acme"; ` +
-				`remove it: the StorageClass uses the Secret and the nodes of the PanfsNetwork`,
+			message: `spec.realmSecretName cannot be used in namespace "tenant-ns", which has the PanfsTenant "acme"; ` +
+				`remove it: the StorageClass uses the Secret and the nodes of the PanfsTenant`,
 		},
 		{
-			name:    "the namespace has two PanfsNetworks and none is served",
+			name:    "the namespace has two PanfsTenants and none is served",
 			objects: []runtime.Object{readyNetwork(tenantnet.PhaseReady), secondNetwork()},
 			spec:    map[string]interface{}{},
 			phase:   tenantnet.PhaseError,
-			message: `namespace "tenant-ns" has 2 PanfsNetworks, and it is not clear which one is served; ` +
+			message: `namespace "tenant-ns" has 2 PanfsTenants, and it is not clear which one is served; ` +
 				`a namespace holds the network of one tenant: delete the others`,
 		},
 		{
@@ -287,7 +287,7 @@ func TestStorageClassIsNotCreatedWithoutItsSources(t *testing.T) {
 			objects: []runtime.Object{readyNetwork(tenantnet.PhaseReady)},
 			spec:    map[string]interface{}{"volumeBindingMode": "WaitForFirstConsumer"},
 			phase:   tenantnet.PhaseError,
-			message: "spec.volumeBindingMode WaitForFirstConsumer cannot be used in a namespace with a PanfsNetwork; " +
+			message: "spec.volumeBindingMode WaitForFirstConsumer cannot be used in a namespace with a PanfsTenant; " +
 				"use Immediate, which is the default: the volume is bound to the nodes of the tenant network",
 		},
 		{
@@ -343,17 +343,17 @@ func TestStorageClassFailsWithoutTheDriver(t *testing.T) {
 	assert.Equal(t, "custom", binding.Subjects[0].Name)
 }
 
-func TestStorageClassKeepsWorkingWhenThePanfsNetworkIsNotReady(t *testing.T) {
+func TestStorageClassKeepsWorkingWhenThePanfsTenantIsNotReady(t *testing.T) {
 	ctx := context.Background()
 	network := readyNetwork(tenantnet.PhaseReady)
 	o, kube := newClassOperator(network, newClass(testNamespace, map[string]interface{}{}))
 	o.ReconcileAll(ctx)
 
-	// A node restarts: the PanfsNetwork is Pending for a while.
-	stored, err := o.Dynamic.Resource(tenantnet.PanfsNetworkGVR).Namespace(testNamespace).Get(ctx, "acme", metav1.GetOptions{})
+	// A node restarts: the PanfsTenant is Pending for a while.
+	stored, err := o.Dynamic.Resource(tenantnet.PanfsTenantGVR).Namespace(testNamespace).Get(ctx, "acme", metav1.GetOptions{})
 	require.NoError(t, err)
 	require.NoError(t, unstructured.SetNestedField(stored.Object, tenantnet.PhasePending, "status", "phase"))
-	_, err = o.Dynamic.Resource(tenantnet.PanfsNetworkGVR).Namespace(testNamespace).Update(ctx, stored, metav1.UpdateOptions{})
+	_, err = o.Dynamic.Resource(tenantnet.PanfsTenantGVR).Namespace(testNamespace).Update(ctx, stored, metav1.UpdateOptions{})
 	require.NoError(t, err)
 	o.ReconcileAll(ctx)
 
@@ -362,7 +362,7 @@ func TestStorageClassKeepsWorkingWhenThePanfsNetworkIsNotReady(t *testing.T) {
 	assert.Len(t, class.AllowedTopologies, 1)
 	_, status := storedClass(t, o, testNamespace)
 	assert.Equal(t, tenantnet.PhaseReady, status.Phase)
-	assert.Equal(t, `the StorageClass fast is in place; the PanfsNetwork "acme" is not ready `+
+	assert.Equal(t, `the StorageClass fast is in place; the PanfsTenant "acme" is not ready `+
 		`(Pending: the tenant network works on 1 of 2 nodes)`, status.Message)
 }
 
@@ -388,7 +388,7 @@ func TestStorageClassRefusesAChangeOfAFixedField(t *testing.T) {
 		{
 			name: "the Secret",
 			spec: map[string]interface{}{"realmSecretName": "second"},
-			message: "the Secret (of the PanfsNetwork, or spec.realmSecretName) cannot change after the StorageClass was created; " +
+			message: "the Secret (of the PanfsTenant, or spec.realmSecretName) cannot change after the StorageClass was created; " +
 				`the StorageClass "fast" is unchanged. Undo the change, or delete this resource and create it again`,
 		},
 	}
@@ -614,7 +614,7 @@ func TestStorageClassSecretReaderKeepsTheSecretOfOlderVolumes(t *testing.T) {
 	assert.Equal(t, []string{"realm", "second"}, role.Rules[0].ResourceNames)
 }
 
-func TestStorageClassUsesTheServedPanfsNetworkOfTwo(t *testing.T) {
+func TestStorageClassUsesTheServedPanfsTenantOfTwo(t *testing.T) {
 	ctx := context.Background()
 	served := readyNetwork(tenantnet.PhaseReady)
 	require.NoError(t, unstructured.SetNestedField(served.Object, "panfs-tenant-network-acme", "status", "daemonSet"))
@@ -627,15 +627,15 @@ func TestStorageClassUsesTheServedPanfsNetworkOfTwo(t *testing.T) {
 	assert.Equal(t, "realm", class.Parameters["csi.storage.k8s.io/provisioner-secret-name"])
 	_, status := storedClass(t, o, testNamespace)
 	assert.Equal(t, tenantnet.PhaseReady, status.Phase)
-	assert.Equal(t, "acme", status.PanfsNetwork)
+	assert.Equal(t, "acme", status.PanfsTenant)
 }
 
-func TestStorageClassStaysWhenAPanfsNetworkAppearsLater(t *testing.T) {
+func TestStorageClassStaysWhenAPanfsTenantAppearsLater(t *testing.T) {
 	ctx := context.Background()
 	o, kube := newClassOperator(newClass(testNamespace, map[string]interface{}{"realmSecretName": "realm"}))
 	o.ReconcileAll(ctx)
 
-	_, err := o.Dynamic.Resource(tenantnet.PanfsNetworkGVR).Namespace(testNamespace).Create(ctx, readyNetwork(tenantnet.PhaseReady), metav1.CreateOptions{})
+	_, err := o.Dynamic.Resource(tenantnet.PanfsTenantGVR).Namespace(testNamespace).Create(ctx, readyNetwork(tenantnet.PhaseReady), metav1.CreateOptions{})
 	require.NoError(t, err)
 	o.ReconcileAll(ctx)
 

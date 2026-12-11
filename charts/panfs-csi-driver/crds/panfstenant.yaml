@@ -15,23 +15,23 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2025 VDURA Inc.
 
-# PanfsNetwork asks the PanFS Tenant operator to put the nodes of one PanFS tenant on the network of that tenant.
+# PanfsTenant asks the PanFS Tenant operator to put the nodes of one PanFS tenant on the network of that tenant.
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
-  name: panfsnetworks.panfs.vdura.com
+  name: panfstenants.panfs.vdura.com
   labels:
     product: com.vdura.csi.panfs
 spec:
   group: panfs.vdura.com
   scope: Namespaced
   names:
-    kind: PanfsNetwork
-    listKind: PanfsNetworkList
-    plural: panfsnetworks
-    singular: panfsnetwork
+    kind: PanfsTenant
+    listKind: PanfsTenantList
+    plural: panfstenants
+    singular: panfstenant
     shortNames:
-      - pnet
+      - ptenant
   versions:
     - name: v1alpha1
       served: true
@@ -85,7 +85,7 @@ spec:
                 nodeSelector:
                   description: >-
                     Optional. Labels that select the nodes of the tenant. Without it, they are all nodes of the cluster.
-                    A node must match one PanfsNetwork only.
+                    A node must match one PanfsTenant only.
                   type: object
                   additionalProperties:
                     type: string

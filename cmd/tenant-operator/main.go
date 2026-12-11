@@ -14,7 +14,7 @@
 
 // Command panfs-tenant-operator is the PanFS tenant operator. It has two modes.
 //
-// With --operator it runs once per cluster and serves two resources. For every PanfsNetwork it creates a
+// With --operator it runs once per cluster and serves two resources. For every PanfsTenant it creates a
 // DaemonSet that runs this program, in the other mode, on the nodes of the tenant. For every PanfsStorageClass
 // it creates a StorageClass of the PanFS CSI driver, and lets the CSI controller read the realm Secret that
 // the StorageClass names.
@@ -75,7 +75,7 @@ func main() {
 	flag.BoolVar(&cfg.DetachOnRemoval, "detach-on-removal", true,
 		"Remove the tenant interface and detach the node from the subnet when the node leaves the tenant")
 	operator := flag.Bool("operator", false,
-		"Run as the operator: serve the PanfsNetwork and the PanfsStorageClass resources of the cluster")
+		"Run as the operator: serve the PanfsTenant and the PanfsStorageClass resources of the cluster")
 	var options tenantnet.NodeOptions
 	var pullSecrets string
 	flag.StringVar(&options.Image, "node-image", os.Getenv("NODE_IMAGE"),
@@ -93,7 +93,7 @@ func main() {
 		"Operator: ServiceAccount of the CSI controller, which reads the realm Secret of a StorageClass; "+
 			"the default is <namespace of the driver>-controller")
 	resync := flag.Duration("resync", 15*time.Second,
-		"Operator: time between two passes over the PanfsNetwork and the PanfsStorageClass resources")
+		"Operator: time between two passes over the PanfsTenant and the PanfsStorageClass resources")
 	check := flag.Bool("check", false,
 		"Check the health of the operator and exit: the Deployment --check-deployment in --namespace is available, "+
 			"both resource definitions are established, and every resource is processed. Used by \"helm test\"")
@@ -154,7 +154,7 @@ func main() {
 				Options:   options,
 				Resync:    *resync,
 				TenantTTL: 5 * time.Minute,
-				Log:       log.WithName("panfsnetwork"),
+				Log:       log.WithName("panfstenant"),
 			}).Run(ctx)
 		}()
 		go func() {
@@ -178,10 +178,10 @@ func main() {
 		klog.Exit("the interval must be one second or longer")
 	}
 
-	// The operator names the PanfsNetwork this pod belongs to; its events go there.
+	// The operator names the PanfsTenant this pod belongs to; its events go there.
 	var events *tenantnet.EventSink
 	if name := os.Getenv("TENANT_NETWORK_NAME"); name != "" && cfg.Namespace != "" {
-		events = tenantnet.NewPanfsNetworkEvents(kube, cfg.Namespace, name, os.Getenv("TENANT_NETWORK_UID"),
+		events = tenantnet.NewPanfsTenantEvents(kube, cfg.Namespace, name, os.Getenv("TENANT_NETWORK_UID"),
 			"panfs-tenant-network", cfg.NodeName, log)
 	}
 
