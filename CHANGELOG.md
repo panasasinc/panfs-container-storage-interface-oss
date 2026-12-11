@@ -66,8 +66,6 @@ the [compatibility matrix](README.md#compatibility) lists them, but this reposit
 
 ### Added
 
-- Single-tenant mode: the driver works on a realm without multi-tenancy, with no tenant network; see the
-  [Single-Tenant Mode Guide](./docs/SingleTenantMode.md).
 - PanFS Tenant operator: the new chart `charts/panfs-tenant-operator`, the manifest
   `deploy/k8s/tenant-operator/panfs-tenant-operator.yaml`, and the image `panfs-tenant-operator`.
   Install it once per cluster, in the namespace of the driver. It is one workload that serves two new resources
@@ -103,6 +101,8 @@ the [compatibility matrix](README.md#compatibility) lists them, but this reposit
 - PersistentVolume node affinity: the controller returns the `allowedTopologies` of the StorageClass as the
   topology of a new volume. Every pod of a volume of a tenant is placed on a node where the tenant network works,
   without a node selector in the workload.
+- Single-tenant mode: the driver works on a realm without multi-tenancy, with no tenant network; see the
+  [Single-Tenant Mode Guide](./docs/SingleTenantMode.md).
 - PanFS Tenant chart (`charts/panfs-tenant`): one Helm release per tenant with the Secret of the realm connection
   and the `PanfsNetwork`. It checks that the PanFS Tenant operator is installed before it creates anything.
 - The `Makefile` targets `build-tenant-operator-image`, `deploy-tenant-operator`, `uninstall-tenant-operator`

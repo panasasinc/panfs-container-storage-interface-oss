@@ -74,7 +74,7 @@ Inside the realm, the volumes of single-tenant mode belong to the built-in tenan
   PanFS uses (see the PanFS documentation).
 - You can sign in with `panctl auth login` as the realm administrator (role `platform-admin`). An API token is not
   enough: PanAPI issues a service account key only to a signed-in user.
-- The cluster requirements of the [Installation](./Installation.md#requirements) are met.
+- The cluster requirements of the [Installation](./Installation.md#prerequisites) are met.
 
 ## 1. Prepare the realm
 
