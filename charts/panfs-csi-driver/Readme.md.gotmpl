@@ -8,22 +8,28 @@
 
 This chart installs the PanFS CSI driver: the controller that creates volumes through PanAPI, the node plugin that
 mounts them, and the KMM `Module` that loads the PanFS kernel module on the nodes.
-Install it once per cluster, in the namespace `csi-panfs`. [Installation](../../docs/Installation.md) shows
-the full install, from an empty cluster to a pod with a PanFS volume.
+It also installs the PanFS Tenant operator and the resource definitions (CRDs) `PanfsNetwork` and `PanfsStorageClass`.
+Set `tenantOperator.enabled=false` to leave the operator out.
+Install the chart once per cluster, in the namespace `csi-panfs`.
+[Installation](../../docs/Installation.md) shows the full install, from an empty cluster to a pod with a PanFS volume.
 
 ## What the chart creates
 
-| Object                                         | Name                       | Purpose                                                        |
-|------------------------------------------------|----------------------------|----------------------------------------------------------------|
-| Deployment                                     | `csi-panfs-controller`     | Creates, expands and deletes volumes through PanAPI            |
-| PodDisruptionBudget                            | `csi-panfs-controller-pdb` | Keeps one controller during node drains                        |
-| DaemonSet                                      | `csi-panfs-node`           | Mounts volumes on each node with the DFC (PanFS kernel client) |
-| CSIDriver                                      | `com.vdura.csi.panfs`      | Registers the driver with Kubernetes                           |
-| Module (KMM), when `kmm.enabled`               | `panfs`                    | Loads the PanFS kernel module, see [KMM](../../docs/KMM.md)    |
-| ServiceAccounts, ClusterRoles, Roles, bindings | `csi-panfs-...`            | Permissions of the controller and the node plugin              |
+| Object                                         | Name                                                               | Purpose                                                              |
+|------------------------------------------------|--------------------------------------------------------------------|----------------------------------------------------------------------|
+| Deployment                                     | `csi-panfs-controller`                                             | Creates, expands and deletes volumes through PanAPI                  |
+| PodDisruptionBudget                            | `csi-panfs-controller-pdb`                                         | Keeps one controller during node drains                              |
+| DaemonSet                                      | `csi-panfs-node`                                                   | Mounts volumes on each node with the DFC (PanFS kernel client)       |
+| CSIDriver                                      | `com.vdura.csi.panfs`                                              | Registers the driver with Kubernetes                                 |
+| Module (KMM), when `kmm.enabled`               | `panfs`                                                            | Loads the PanFS kernel module, see [KMM](../../docs/KMM.md)          |
+| ServiceAccounts, ClusterRoles, Roles, bindings | `csi-panfs-...`                                                    | Permissions of the controller and the node plugin                    |
+| Deployment, when `tenantOperator.enabled`      | `panfs-tenant-operator`                                            | PanFS Tenant operator: serves `PanfsNetwork` and `PanfsStorageClass` |
+| CRDs, from `crds/`                             | `panfsnetworks`, `panfsstorageclasses`                             | Resource definitions of the operator, group `panfs.vdura.com`        |
+| ServiceAccount, ClusterRoles, bindings         | `panfs-tenant-operator`, `<namespace>-tenant-operator`, `...-node` | Permissions of the operator and its node pods                        |
 
-The chart creates no StorageClass and no Secret with realm credentials. The PanFS Tenant operator makes them,
-see the [Tenant Guide](../../docs/Tenant.md) and the [StorageClass Guide](../../docs/StorageClass.md).
+The chart creates no StorageClass and no Secret with realm credentials. The PanFS Tenant operator makes the
+StorageClasses, and the tenant chart makes the Secret.
+See the [Tenant Guide](../../docs/Tenant.md) and the [StorageClass Guide](../../docs/StorageClass.md).
 
 ## Prerequisites
 
@@ -91,6 +97,7 @@ Without Helm, use the manifest
 kubectl -n csi-panfs get module panfs                 # with KMM
 kubectl -n csi-panfs get pods -l product=com.vdura.csi.panfs -o wide
 kubectl get csidriver com.vdura.csi.panfs
+helm test csi-panfs --namespace csi-panfs --logs      # health check of the operator
 ```
 
 There must be one `csi-panfs-node` pod on every node that mounts PanFS volumes.
@@ -98,8 +105,11 @@ If one is missing, see [Troubleshooting](../../docs/Troubleshooting.md).
 
 ## Upgrade
 
-Run the install command again with the new chart and the same values. Upgrade the four charts together:
+Run the install command again with the new chart and the same values. Upgrade the three charts together:
 they have the same version as the driver.
+
+Helm installs the CRDs in `crds/` once. It never upgrades or deletes them. After an upgrade, apply them again:
+`kubectl apply --server-side -f charts/panfs-csi-driver/crds/`.
 
 ## Uninstall
 
@@ -109,6 +119,14 @@ in the order of [Installation](../../docs/Installation.md#uninstall). Then:
 ```bash
 helm uninstall csi-panfs --namespace csi-panfs --wait
 kubectl label nodes --all node.kubernetes.io/csi-driver.panfs.ready-
+```
+
+Delete every `PanfsStorageClass` and `PanfsNetwork` object before `helm uninstall`, while the operator still runs.
+The operator removes the StorageClasses and the tenant networks of these objects. Helm keeps the two CRDs,
+so delete them at the end:
+
+```bash
+kubectl delete crd panfsstorageclasses.panfs.vdura.com panfsnetworks.panfs.vdura.com
 ```
 
 ## Values

@@ -91,7 +91,8 @@ Kubernetes places every pod of the volume on a node where the tenant network wor
 ## Requirements
 
 - The PanFS CSI driver is installed. See [Installation](Installation.md).
-- The PanFS Tenant operator is installed. See the [Tenant Guide](Tenant.md).
+- The PanFS Tenant operator is installed with the driver (`tenantOperator.enabled=true`, the default).
+  See the [Tenant Guide](Tenant.md).
 - With a tenant network: the `PanfsNetwork` of the tenant exists and is `Ready`. See the [Tenant Guide](Tenant.md).
 - Without a tenant network: a Secret with the keys `api` and `token` exists in the namespace of the release.
 
@@ -257,8 +258,7 @@ They reach the StorageClass unchanged. Parameters that start with `csi.storage.k
 refused in the resource.
 
 **The ServiceAccount of the CSI controller.** The `RoleBinding` names `<namespace of the driver>-controller`, the name
-that the driver chart gives it. For a driver installed in another way, set the operator values `csiDriverNamespace`
-and `csiControllerServiceAccount`.
+that the driver chart gives it. The operator is part of the same chart, so the namespace is the one of the release.
 
 ## Troubleshooting
 
@@ -275,7 +275,7 @@ Start with the object that fails:
 
 | Message of the chart                                                                 | Cause                                   | Fix                                                                    |
 |:-------------------------------------------------------------------------------------|:----------------------------------------|:-----------------------------------------------------------------------|
-| `The PanFS Tenant operator is not installed in this cluster`                         | the kind `PanfsStorageClass` is unknown | install the operator first                                             |
+| `The PanFS Tenant operator is not installed in this cluster`                         | the kind `PanfsStorageClass` is unknown | install the driver chart, with `tenantOperator.enabled=true`           |
 | `Namespace "<NS>" has no PanfsNetwork`                                               | wrong namespace, or no tenant network   | pass `--namespace` with the tenant namespace, or set `realmSecretName` |
 | `Namespace "<NS>" has the PanfsNetwork "<NAME>", so realmSecretName must not be set` | `realmSecretName` in a tenant namespace | remove `realmSecretName`                                               |
 | `The PanfsNetwork "<NAME>" in namespace "<NS>" is not ready`                         | the tenant network is still being built | wait until it is `Ready`; see the [Tenant Guide](Tenant.md)            |

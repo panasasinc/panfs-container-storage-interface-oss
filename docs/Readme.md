@@ -23,7 +23,7 @@ This page shows how workloads use PanFS volumes. The other documents of this fol
 | [Overview](./Overview.md)               | Understand the architecture: components, flows, network, permissions                  |
 | [Installation](./Installation.md)       | Install the driver with Helm, the Makefile or kubectl, from an empty cluster to a pod |
 | [Claims and volumes](./Volumes.md)      | Know what each field of a claim does, and when a volume and its data are deleted      |
-| [Tenant](./Tenant.md)                   | Set up the PanFS Tenant operator and the network of a tenant, and fix it              |
+| [Tenant](./Tenant.md)                   | Check the PanFS Tenant operator, set up the network of a tenant, and fix it           |
 | [StorageClass](./StorageClass.md)       | Create a StorageClass with `PanfsStorageClass`, and fix it                            |
 | [KMM](./KMM.md)                         | Load the PanFS kernel module on the nodes with Kernel Module Management               |
 | [SELinux](./SELinux.md)                 | Run the driver on nodes with SELinux                                                  |

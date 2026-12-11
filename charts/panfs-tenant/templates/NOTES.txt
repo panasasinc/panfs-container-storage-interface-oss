@@ -14,7 +14,7 @@ Or let Helm check it; the command fails when the phase does not become Ready in 
 
 {{ end -}}
 The phase must become Ready. A resource that stays without a status means that the operator is not running;
-look at its pod in the namespace where the chart panfs-tenant-operator is installed.
+look at its pod in the namespace where the chart panfs-csi-driver is installed.
 
 A ready node has the label panfs.vdura.com/tenant-network={{ .Release.Namespace }}.
 

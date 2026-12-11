@@ -2,16 +2,15 @@
 
 ## In short
 
-This folder holds the four Helm charts that install the PanFS CSI driver and connect a Kubernetes cluster
-to PanFS tenants. Two charts are installed once per cluster, and two are installed for each tenant.
+This folder holds the three Helm charts that install the PanFS CSI driver and connect a Kubernetes cluster
+to PanFS tenants. One chart is installed once per cluster, and two are installed for each tenant.
 [Installation](../docs/Installation.md) shows the full install, step by step.
 
-| Chart                                                      | What it installs                                                                 | Install          | Namespace            | Checks before it installs                                                 |
-|:-----------------------------------------------------------|:---------------------------------------------------------------------------------|:-----------------|:---------------------|:--------------------------------------------------------------------------|
-| [panfs-csi-driver](./panfs-csi-driver/Readme.md)           | The CSI driver: controller, node plugin, `CSIDriver`, KMM `Module`               | Once per cluster | `csi-panfs`          | None                                                                      |
-| [panfs-tenant-operator](./panfs-tenant-operator/Readme.md) | The PanFS Tenant operator and the CRDs `PanfsNetwork` and `PanfsStorageClass`    | Once per cluster | `csi-panfs`          | The `CSIDriver` exists                                                    |
-| [panfs-tenant](./panfs-tenant/Readme.md)                   | The realm Secret (PanAPI address and token) and the `PanfsNetwork` of one tenant | Once per tenant  | `<TENANT_NAMESPACE>` | The operator CRD exists; no other `PanfsNetwork` in the namespace         |
-| [panfs-storageclass](./panfs-storageclass/Readme.md)       | A `PanfsStorageClass`, from which the operator makes a StorageClass              | Per StorageClass | `<TENANT_NAMESPACE>` | The operator CRD exists; the `PanfsNetwork` is `Ready`; the Secret exists |
+| Chart                                                | What it installs                                                                              | Install          | Namespace            | Checks before it installs                                                 |
+|:-----------------------------------------------------|:----------------------------------------------------------------------------------------------|:-----------------|:---------------------|:--------------------------------------------------------------------------|
+| [panfs-csi-driver](./panfs-csi-driver/Readme.md)     | The CSI driver, the PanFS Tenant operator and the CRDs `PanfsNetwork` and `PanfsStorageClass` | Once per cluster | `csi-panfs`          | None                                                                      |
+| [panfs-tenant](./panfs-tenant/Readme.md)             | The realm Secret (PanAPI address and token) and the `PanfsNetwork` of one tenant              | Once per tenant  | `<TENANT_NAMESPACE>` | The operator CRD exists; no other `PanfsNetwork` in the namespace         |
+| [panfs-storageclass](./panfs-storageclass/Readme.md) | A `PanfsStorageClass`, from which the operator makes a StorageClass                           | Per StorageClass | `<TENANT_NAMESPACE>` | The operator CRD exists; the `PanfsNetwork` is `Ready`; the Secret exists |
 
 ## How the charts fit together
 
@@ -20,16 +19,15 @@ and stops with a clear error when it is not. The readme of each chart lists all 
 
 ```mermaid
 flowchart LR
-    D["1. panfs-csi-driver<br/>(once)"] --> O["2. panfs-tenant-operator<br/>(once)"]
-    O --> T["3. panfs-tenant<br/>(per tenant)"]
-    T --> S["4. panfs-storageclass<br/>(per StorageClass)"]
+    D["1. panfs-csi-driver<br/>(once, with the operator)"] --> T["2. panfs-tenant<br/>(per tenant)"]
+    T --> S["3. panfs-storageclass<br/>(per StorageClass)"]
     S -.->|"the operator creates"| SC["StorageClass"]
     SC --> P["PVC and pod"]
 ```
 
 - **panfs-csi-driver** creates and deletes volumes through PanAPI, and mounts them on the nodes with the DFC
-  (the PanFS kernel client). It holds no realm credentials.
-- **panfs-tenant-operator** watches the `PanfsNetwork` and `PanfsStorageClass` objects. For a `PanfsNetwork`,
+  (the PanFS kernel client). It holds no realm credentials. It also installs the PanFS Tenant operator and the two CRDs.
+  The operator watches the `PanfsNetwork` and `PanfsStorageClass` objects. For a `PanfsNetwork`,
   it starts the tenant network on the nodes. For a `PanfsStorageClass`, it creates the StorageClass.
 - **panfs-tenant** holds what one tenant needs: the Secret with the PanAPI address and the service account
   token, and the network of the tenant. Install one release in the namespace of each tenant.
@@ -50,7 +48,7 @@ helm upgrade --install csi-panfs charts/panfs-csi-driver \
 The readme of each chart lists all its values. To see the default values of a chart, run
 `helm show values charts/<CHART>`.
 
-You need Helm 4. The four charts have the same version as the driver. Upgrade them together.
+You need Helm 4. The three charts have the same version as the driver. Upgrade them together.
 
 ## Work on the charts
 

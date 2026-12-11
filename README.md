@@ -57,10 +57,9 @@ New to the driver? Read the [Overview](./docs/Overview.md), then follow [Install
 
 ### Reference
 
-- **[Helm charts](./charts/Readme.md)** says what each of the four charts installs and in which order. The readme
+- **[Helm charts](./charts/Readme.md)** says what each of the three charts installs and in which order. The readme
   of each chart lists all its values: [driver](./charts/panfs-csi-driver/Readme.md),
-  [operator](./charts/panfs-tenant-operator/Readme.md), [tenant](./charts/panfs-tenant/Readme.md) and
-  [StorageClass](./charts/panfs-storageclass/Readme.md) (with the PanFS volume parameters).
+  [tenant](./charts/panfs-tenant/Readme.md) and [StorageClass](./charts/panfs-storageclass/Readme.md) (with the PanFS volume parameters).
 - **[Plain manifests](./deploy/k8s/Readme.md)** lists the manifests for clusters without Helm, and their placeholders.
 - **[CHANGELOG](./CHANGELOG.md)** lists the changes of each release.
 

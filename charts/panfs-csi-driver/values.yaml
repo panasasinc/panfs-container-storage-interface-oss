@@ -212,11 +212,12 @@ kmm:
     - regexp: '^.*.x86_64$'
       containerImage: "{{ .Values.dfc.privateRegistry }}/panfs-kmm:${KERNEL_FULL_VERSION}-{{ .Values.dfc.version }}"
 
-# -- Extra labels for the CSI driver resources.
+# -- Extra labels for the resources of the chart: the CSI driver and the PanFS Tenant operator.
 labels: {}
 
-# -- Names of image pull secrets in the release namespace, for the controller and the node pods.
+# -- Names of image pull secrets in the release namespace, for the controller, the node pods and the operator.
 # The KMM Module takes one Secret: it uses the first name.
+# The tenant node pods do not use them: see `tenantOperator.nodeImagePullSecrets`.
 imagePullSecrets: []
 
 csi:
@@ -249,3 +250,63 @@ csi:
   # -- Set `seLinuxMount` on the CSIDriver object: the kubelet mounts volumes with the SELinux label of the pod.
   seLinuxMount: true
 
+
+# The PanFS Tenant operator. It serves the resources PanfsNetwork and PanfsStorageClass (panfs.vdura.com/v1alpha1):
+# it starts the tenant network on the nodes, and it makes a StorageClass from each PanfsStorageClass.
+# Every install needs it, with a tenant network or without one. The chart always installs both CRDs from `crds/`.
+tenantOperator:
+  # -- Install the PanFS Tenant operator. With `false`, nothing makes a StorageClass from a PanfsStorageClass.
+  enabled: true
+
+  # -- Image of the PanFS Tenant operator. The node pods it creates and the test pod use the same image.
+  # @default -- `...`
+  image: ghcr.io/panasasinc/panfs-container-storage-interface-oss/panfs-tenant-operator:{{ .Chart.AppVersion }}
+
+  # -- Image pull policy of the operator, of the node pods it creates, and of the test pod.
+  pullPolicy: IfNotPresent
+
+  # -- Names of image pull secrets for the node pods that the operator creates, only when `tenantOperator.image` is
+  # in a private registry. The node pods run in the namespace of each PanfsNetwork, so each Secret must exist there.
+  nodeImagePullSecrets: []
+
+  # -- Time between two passes of the operator over the PanfsNetwork and the PanfsStorageClass resources. At least `1s`.
+  resync: 15s
+
+  # -- Default time between two checks of the tenant network on a node. At least `1s`.
+  interval: 30s
+
+  # -- Default firewalld zone that the tenant interface is moved to on nodes that run firewalld.
+  # The realm opens connections to the PanFS client, and the default zone usually drops them.
+  # Set it to an empty string to leave firewalld alone.
+  firewalldZone: trusted
+
+  # -- Only for a realm that places subnets on VLAN segments: default name of the interface of the nodes
+  # that carries the VLAN. An empty value means the interface with the underlay address of the node.
+  vlanParentInterface: ""
+
+  # -- Default for what a node pod does when its node leaves the tenant: the node no longer matches the PanfsNetwork
+  # `nodeSelector`, or the node or the PanfsNetwork is deleted. With `true`, the pod removes the tenant interface
+  # and detaches the node from the subnet; with `false`, both stay. A restart or an upgrade never detaches a node.
+  detachOnRemoval: true
+
+  # The test of `helm test <release>`: a health check of the operator. Read its report with `--logs`.
+  test:
+    # -- Create the ServiceAccount and the read-only permissions of the test pod with the release.
+    # The pod runs the operator image with `--check`. With `false`, `helm test` has no test.
+    enabled: true
+    # -- How long the check waits for the operator to be available and to process every resource
+    timeout: 120s
+
+  # -- Log verbosity (klog level) of the operator and of the node pods
+  logLevel: 2
+
+  # -- Priority class of the node pods
+  nodePriorityClassName: ""
+
+  # -- Resource requests and limits of the operator container
+  resources: {}
+    # requests:
+    #   cpu: 10m
+    #   memory: 32Mi
+    # limits:
+    #   memory: 128Mi

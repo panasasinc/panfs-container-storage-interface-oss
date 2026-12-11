@@ -94,8 +94,8 @@ Terms used on this page:
 
 ## Deployment
 
-Four Helm charts install the driver, in this order: `panfs-csi-driver` and `panfs-tenant-operator` once per
-cluster, `panfs-tenant` once per tenant, and `panfs-storageclass` once per StorageClass.
+Three Helm charts install the driver, in this order: `panfs-csi-driver` once per cluster (it installs the operator
+too), `panfs-tenant` once per tenant, and `panfs-storageclass` once per StorageClass.
 For a `PanfsNetwork`, the operator then creates the tenant network DaemonSet. For a `PanfsStorageClass`, it creates
 the StorageClass and the permission of the CSI controller to read the realm Secret.
 The [charts readme](../charts/Readme.md) lists what each chart creates and checks.

@@ -31,7 +31,7 @@
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 readonly CHART="charts/panfs-tenant"
-readonly TEMPLATE="deploy/k8s/tenant-operator/template-panfsnetwork.yaml"
+readonly TEMPLATE="deploy/k8s/tenant/template-panfsnetwork.yaml"
 readonly NAME="${TENANT_NAMESPACE:-}"
 # The Secret does not take the release name, so that it never collides with a Secret of an earlier chart release.
 readonly SECRET_NAME="${NAME}-realm"

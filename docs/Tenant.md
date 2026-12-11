@@ -20,13 +20,14 @@
 
 A volume of a PanFS tenant is reachable only from the network of that tenant.
 The PanFS Tenant operator puts Kubernetes nodes on that network and marks the nodes where it works.
-You install the operator once per cluster, then one `panfs-tenant` Helm release per tenant.
+The driver chart installs the operator once per cluster, with the driver.
+You then install one `panfs-tenant` Helm release per tenant.
 This guide is for cluster administrators: it covers install, check, change, remove, and troubleshooting.
 After the tenant is ready, create its StorageClass with the [StorageClass Guide](StorageClass.md).
 
 The fields, the status and the events of a `PanfsNetwork` are in the [PanfsNetwork reference](#panfsnetwork-reference).
-All chart values are in the [operator chart readme](../charts/panfs-tenant-operator/Readme.md) and the
-[tenant chart readme](../charts/panfs-tenant/Readme.md).
+All chart values are in the [driver chart readme](../charts/panfs-csi-driver/Readme.md) (`tenantOperator.*`)
+and the [tenant chart readme](../charts/panfs-tenant/Readme.md).
 
 ## Table of Contents
 
@@ -179,8 +180,8 @@ flowchart LR
     switch ACLs are yours.
   - **VLAN fabric.** On a VLAN segment, the switch ports of the nodes must carry the VLAN of the tenant, tagged, on
     the parent interface (see [Segment types](#segment-types)).
-- **The image pull secret**, for an image in a private registry, exists in the operator namespace *and* in every
-  tenant namespace, with the name given in `imagePullSecrets`. The node pods use the operator image.
+- **The image pull secret**, for an operator image in a private registry, exists in every tenant namespace, with
+  the name given in `tenantOperator.nodeImagePullSecrets`. The node pods use the operator image.
 - **One namespace, one `PanfsNetwork`; one tenant, one `PanfsNetwork`; one node, one tenant.** The operator refuses
   a second `PanfsNetwork` in a namespace, a second one for the same tenant, and two that select the same node.
 - **Calico is pinned to the node address.** With its default address detection, Calico can move a node to its new
@@ -271,23 +272,26 @@ If the node pods do not start, `kubectl -n <TENANT_NAMESPACE> describe daemonset
 
 ## Install the operator
 
-Install it once per cluster, in the namespace of the driver (`csi-panfs` in these examples):
+The operator is part of the PanFS CSI driver chart. It is installed once per cluster, in the namespace of the
+driver (`csi-panfs` in these examples), together with the driver and the two resource definitions
+(`PanfsNetwork` and `PanfsStorageClass`). No separate install step is needed;
+see [Installation, section 2](Installation.md#2-install-the-csi-driver-and-the-panfs-tenant-operator).
 
 ```bash
-helm upgrade --install panfs-tenant-operator charts/panfs-tenant-operator \
+helm upgrade --install csi-panfs charts/panfs-csi-driver \
     --namespace csi-panfs \
     --wait
 ```
 
-For an image in a private registry, add `--set image=<REGISTRY>/panfs-tenant-operator:<TAG>` and
-`--set 'imagePullSecrets[0]=<PULL_SECRET_NAME>'`. To install the operator before the driver, add
-`--set checkDriver=false`. All values are in the [operator chart readme](../charts/panfs-tenant-operator/Readme.md).
+The operator values are `tenantOperator.*`.
+For an image in a private registry, add `--set tenantOperator.image=<REGISTRY>/panfs-tenant-operator:<TAG>`.
+The `imagePullSecrets` of the driver chart apply to the operator pod;
+the node pods in the tenant namespaces take `tenantOperator.nodeImagePullSecrets`.
+To leave the operator out, set `tenantOperator.enabled=false`.
+All values are in the [driver chart readme](../charts/panfs-csi-driver/Readme.md).
 
-Without Helm, apply the static manifest. It installs the same objects for the namespace `csi-panfs`:
-
-```bash
-kubectl apply --server-side -f deploy/k8s/tenant-operator/panfs-tenant-operator.yaml
-```
+Without Helm, every manifest in `deploy/k8s/csi-driver/` installs the operator with the driver; see
+[deploy/k8s](../deploy/k8s/Readme.md).
 
 ### Check the operator
 
@@ -295,7 +299,7 @@ The health check of the chart runs a pod with the operator image and prints a re
 can run it at any time:
 
 ```bash
-helm test panfs-tenant-operator --namespace csi-panfs --logs
+helm test csi-panfs --namespace csi-panfs --logs
 ```
 
 ```text
@@ -322,10 +326,10 @@ A healthy start logs `"starting panfs-tenant-operator" ... operator=true` and th
 ### Upgrade the operator
 
 Helm installs resource definitions (CRDs) only on the first install and never upgrades them. After an upgrade of
-the chart, apply them yourself:
+the driver chart, apply them yourself:
 
 ```bash
-kubectl apply --server-side -f charts/panfs-tenant-operator/crds/
+kubectl apply --server-side -f charts/panfs-csi-driver/crds/
 ```
 
 When the image changes, the operator also updates the DaemonSet of every `PanfsNetwork`. The node pods restart
@@ -385,7 +389,7 @@ helm upgrade --install <TENANT_NAMESPACE> charts/panfs-tenant --namespace <TENAN
 `realm.insecureSkipTLSVerify=true` is for a test realm only. [TLS to PanAPI](./Overview.md#tls-to-panapi) explains
 the risk and what the realm certificate needs.
 
-Without Helm, apply a Secret and the template `deploy/k8s/tenant-operator/template-panfsnetwork.yaml`; see the
+Without Helm, apply a Secret and the template `deploy/k8s/tenant/template-panfsnetwork.yaml`; see the
 [manifests readme](../deploy/k8s/Readme.md).
 
 With the Makefile of the repository, `make deploy-tenant` does steps 2 and 3. It reads the namespace from
@@ -457,7 +461,7 @@ Both carry a finalizer, and only the operator can release it.
 kubectl delete panfsstorageclasses --all --all-namespaces
 kubectl delete panfsnetworks --all --all-namespaces --timeout=10m
 
-helm uninstall panfs-tenant-operator --namespace csi-panfs --wait
+helm uninstall csi-panfs --namespace csi-panfs --wait
 kubectl delete crd panfsnetworks.panfs.vdura.com panfsstorageclasses.panfs.vdura.com
 ```
 
@@ -465,8 +469,10 @@ Helm does not remove resource definitions, so the last command is yours. If you 
 `PanfsNetwork` exists, the node pods lose the permission to change node labels, and the resources cannot be
 deleted; see [A resource waits for its finalizer](#a-resource-waits-for-its-finalizer).
 
-`make uninstall-tenant-operator` does the same. It deletes every `PanfsStorageClass` and `PanfsNetwork` that is left,
-and stops with a message when some are left but the operator does not run. It removes the operator with
+The operator is part of the driver release, so `helm uninstall` removes the driver too; see
+[Remove the driver and the operator](Installation.md#remove-the-driver-and-the-operator).
+`make uninstall-csi-driver` does the same. It deletes every `PanfsStorageClass` and `PanfsNetwork` that is left,
+and stops with a message when some are left but the operator does not run. It removes the driver and the operator with
 `helm uninstall` when it has a Helm release, and with the static manifest otherwise, and then deletes both
 resource definitions.
 
@@ -576,7 +582,7 @@ whether each is ready, followed by every `PanfsNetwork` and `PanfsStorageClass`.
 Start with these commands. They answer most questions.
 
 ```bash
-helm test panfs-tenant-operator --namespace csi-panfs --logs
+helm test csi-panfs --namespace csi-panfs --logs
 kubectl -n csi-panfs logs deployment/panfs-tenant-operator --tail=50
 kubectl get panfsnetworks,panfsstorageclasses --all-namespaces -o wide
 kubectl -n <TENANT_NAMESPACE> describe panfsnetwork <NAME>
@@ -608,16 +614,13 @@ flowchart TD
 
 ### The install stops
 
-| Message of the chart                                                        | Fix                                                        |
-|:----------------------------------------------------------------------------|:-----------------------------------------------------------|
-| `The PanFS CSI driver is not installed in this cluster`                     | install the driver first, or set `checkDriver=false`       |
-| `The PanFS Tenant operator is not installed in this cluster`                | install the operator first                                 |
-| `Installation into the 'default' namespace is not permitted`                | pass `--namespace`                                         |
-| `Namespace "<ns>" has the PanfsNetwork "<name>" already`                    | use another namespace, or upgrade the release that owns it |
-| `The Secret "<name>", which the value existingSecret names, does not exist` | create the Secret with the keys `api` and `token`          |
-| `The Secret "<name>" ... has no key "api"`                                  | add the keys `api` and `token` to the Secret               |
-
-With `checkDriver=false`, the StorageClass part of the operator reports `DriverNotFound` until the driver is there.
+| Message of the chart                                                        | Fix                                                          |
+|:----------------------------------------------------------------------------|:-------------------------------------------------------------|
+| `The PanFS Tenant operator is not installed in this cluster`                | install the driver chart, with `tenantOperator.enabled=true` |
+| `Installation into the 'default' namespace is not permitted`                | pass `--namespace`                                           |
+| `Namespace "<ns>" has the PanfsNetwork "<name>" already`                    | use another namespace, or upgrade the release that owns it   |
+| `The Secret "<name>", which the value existingSecret names, does not exist` | create the Secret with the keys `api` and `token`            |
+| `The Secret "<name>" ... has no key "api"`                                  | add the keys `api` and `token` to the Secret                 |
 
 ### The operator pod does not start
 
@@ -625,11 +628,11 @@ With `checkDriver=false`, the StorageClass part of the operator reports `DriverN
 kubectl -n csi-panfs describe pod -l app=panfs-tenant-operator
 ```
 
-| Symptom in the pod events            | Cause                               | Fix                                             |
-|:-------------------------------------|:------------------------------------|:------------------------------------------------|
-| `ErrImagePull` or `ImagePullBackOff` | wrong image name, or no pull secret | set `image` and `imagePullSecrets`              |
-| `FailedCreate` with `forbidden`      | a cluster policy refuses the pod    | check the policies (no special level is needed) |
-| `CrashLoopBackOff`                   | the operator exits at start         | read the log with `--previous`                  |
+| Symptom in the pod events            | Cause                               | Fix                                               |
+|:-------------------------------------|:------------------------------------|:--------------------------------------------------|
+| `ErrImagePull` or `ImagePullBackOff` | wrong image name, or no pull secret | set `tenantOperator.image` and `imagePullSecrets` |
+| `FailedCreate` with `forbidden`      | a cluster policy refuses the pod    | check the policies (no special level is needed)   |
+| `CrashLoopBackOff`                   | the operator exits at start         | read the log with `--previous`                    |
 
 ### The operator does not process a resource
 
@@ -637,7 +640,7 @@ kubectl -n csi-panfs describe pod -l app=panfs-tenant-operator
 |:--------------------------------------------------------------|:-----------------------------------------|:-----------------------------------|
 | health check: `the operator has not processed generation N`   | slow pass, missing permission, crash     | read the operator log, retry       |
 | a resource has no status after 30 seconds                     | the operator does not run or cannot read | check the pod, then the log        |
-| log: `cannot list the PanfsNetworks` with `forbidden`         | the ClusterRole of the operator is gone  | install the operator chart again   |
+| log: `cannot list the PanfsNetworks` with `forbidden`         | the ClusterRole of the operator is gone  | install the driver chart again     |
 | log: `cannot write an event ... unable to create new content` | the namespace is being deleted           | none: the operator still cleans up |
 
 ### Phase `Error`
@@ -760,8 +763,8 @@ The tenant interface and the attachment in the realm stay in that case: remove t
 ### More detail in the logs
 
 ```bash
-helm upgrade panfs-tenant-operator charts/panfs-tenant-operator --namespace csi-panfs \
-    --reset-then-reuse-values --set logLevel=5
+helm upgrade csi-panfs charts/panfs-csi-driver --namespace csi-panfs \
+    --reset-then-reuse-values --set tenantOperator.logLevel=5
 ```
 
 The same value also sets the log level of the node pods of every tenant. The node pods also report on their node

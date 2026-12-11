@@ -136,7 +136,7 @@ operator_row() {
         -o jsonpath='{.spec.template.spec.containers[0].image}' 2>/dev/null)"
     state=not-ready
     all_ready "${count}" && state=ready
-    row "Tenant Operator" "${state}" "$(deployed_with panfs-tenant-operator "${DRIVER_NAMESPACE}")" "${count}, ${image}"
+    row "Tenant Operator" "${state}" "$(deployed_with csi-panfs "${DRIVER_NAMESPACE}")" "${count}, ${image}"
 }
 
 # resources TITLE KIND CRD - list every resource of a custom kind, or say why there is none

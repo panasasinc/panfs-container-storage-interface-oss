@@ -220,21 +220,15 @@ deploy-kmm-engine: deploy-cert-manager ##> Deploy Kernel Module Management Engin
 .PHONY: deploy-csi-all
 deploy-csi-all: ## Check every setting, then deploy the whole stack in this order
 	@scripts/driver.sh check
-	@scripts/tenant-operator.sh check
 	@scripts/tenant.sh check
 	@scripts/storageclass.sh check
 	@$(MAKE) --no-print-directory deploy-csi-driver
-	@$(MAKE) --no-print-directory deploy-tenant-operator
 	@$(MAKE) --no-print-directory deploy-tenant
 	@$(MAKE) --no-print-directory deploy-storageclass
 
 .PHONY: deploy-csi-driver
-deploy-csi-driver: ##> Deploy the PanFS CSI Driver (includes DFC) into the namespace csi-panfs
+deploy-csi-driver: ##> Deploy the PanFS CSI Driver (includes DFC, the Tenant Operator and its CRDs) into the namespace csi-panfs
 	@scripts/driver.sh deploy
-
-.PHONY: deploy-tenant-operator
-deploy-tenant-operator: ##> Deploy the PanFS Tenant Operator and its CRDs into the namespace csi-panfs
-	@scripts/tenant-operator.sh deploy
 
 .PHONY: deploy-tenant
 deploy-tenant: ##> Deploy the tenant of TENANT_NAMESPACE: a namespace, a realm Secret and a PanfsNetwork
@@ -264,7 +258,6 @@ verify: ## Check the health of the driver and the Tenant Operator, and their ima
 uninstall-csi-all: uninstall-check ## Uninstall the whole stack in the reverse order of deploy-csi-all
 	@$(MAKE) --no-print-directory uninstall-storageclass
 	@$(MAKE) --no-print-directory uninstall-tenant
-	@$(MAKE) --no-print-directory uninstall-tenant-operator
 	@$(MAKE) --no-print-directory uninstall-csi-driver
 
 .PHONY: uninstall-check
@@ -279,12 +272,8 @@ uninstall-storageclass: ##> Uninstall the PanfsStorageClass (and its own namespa
 uninstall-tenant: ##> Uninstall the tenant of TENANT_NAMESPACE: its PanfsNetwork, then its namespace
 	@scripts/tenant.sh uninstall
 
-.PHONY: uninstall-tenant-operator
-uninstall-tenant-operator: ##> Uninstall the PanFS Tenant Operator and its CRDs, after the resources left
-	@scripts/tenant-operator.sh uninstall
-
 .PHONY: uninstall-csi-driver
-uninstall-csi-driver: ##> Uninstall the PanFS CSI Driver
+uninstall-csi-driver: ##> Uninstall the PanFS CSI Driver, the Tenant Operator and its CRDs, after the resources left
 	@scripts/driver.sh uninstall
 
 .PHONY: uninstall-k8s-prereq
@@ -305,7 +294,7 @@ uninstall-cert-manager: ##> Uninstall the Certificate Manager
 ## [Prepare to Release]
 
 .PHONY: manifests
-manifests: manifest-driver manifest-tenant-operator ## Generate both sets of manifests, then the chart readmes (needs helm-docs)
+manifests: manifest-driver ## Generate the manifests, then the chart readmes (needs helm-docs)
 	@if command -v helm-docs >/dev/null 2>&1; then \
 		helm-docs --template-files Readme.md.gotmpl --output-file Readme.md; \
 	else \
@@ -314,25 +303,19 @@ manifests: manifest-driver manifest-tenant-operator ## Generate both sets of man
 	fi
 	@printf "$(GREEN)Successfully generated documentation for the charts$(RESET)\n\n"
 
+# A manifest holds the CRDs of the Tenant Operator, and no test resources of `helm test`
+DRIVER_TEMPLATE = helm template csi-panfs charts/panfs-csi-driver --namespace csi-panfs --include-crds --set tenantOperator.test.enabled=false
+
 .PHONY: manifest-driver
-manifest-driver: ##> Generate the manifests of the PanFS CSI Driver into deploy/k8s/csi-driver
+manifest-driver: ##> Generate the manifests of the PanFS CSI Driver, with the Tenant Operator and its CRDs, into deploy/k8s/csi-driver
 	@printf "$(BOLD)Generating manifests for the PanFS CSI Driver...$(RESET)\n"
 	@mkdir -p deploy/k8s/csi-driver/
-	helm template csi-panfs charts/panfs-csi-driver --namespace csi-panfs --set dfc.version="1.2.3-4 # Update with the desired DFC release version" > deploy/k8s/csi-driver/example-csi-panfs.yaml
-	helm template csi-panfs charts/panfs-csi-driver --namespace csi-panfs --set imagePullSecrets[0]="<IMAGE_PULL_SECRET_NAME>" > deploy/k8s/csi-driver/template-csi-panfs.yaml
-	helm template csi-panfs charts/panfs-csi-driver --namespace csi-panfs --set seLinux=false > deploy/k8s/csi-driver/template-csi-panfs-without-selinux.yaml
-	helm template csi-panfs charts/panfs-csi-driver --namespace csi-panfs --set kmm.enabled=false > deploy/k8s/csi-driver/template-csi-panfs-without-kmm.yaml
+	$(DRIVER_TEMPLATE) --set dfc.version="1.2.3-4 # Update with the desired DFC release version" > deploy/k8s/csi-driver/example-csi-panfs.yaml
+	$(DRIVER_TEMPLATE) --set imagePullSecrets[0]="<IMAGE_PULL_SECRET_NAME>" > deploy/k8s/csi-driver/template-csi-panfs.yaml
+	$(DRIVER_TEMPLATE) --set seLinux=false > deploy/k8s/csi-driver/template-csi-panfs-without-selinux.yaml
+	$(DRIVER_TEMPLATE) --set kmm.enabled=false > deploy/k8s/csi-driver/template-csi-panfs-without-kmm.yaml
 	sed -i $(shell sed -h 2>&1 | grep GNU >/dev/null || echo "''") '/^# Source:/d' deploy/k8s/csi-driver/*.yaml
 	@printf "$(GREEN)Successfully generated manifests for the PanFS CSI Driver$(RESET)\n\n"
-
-.PHONY: manifest-tenant-operator
-manifest-tenant-operator: ##> Generate the manifest of the PanFS Tenant Operator into deploy/k8s/tenant-operator
-	@printf "$(BOLD)Generating manifests for the PanFS Tenant Operator...$(RESET)\n"
-	@mkdir -p deploy/k8s/tenant-operator/
-	helm template panfs-tenant-operator charts/panfs-tenant-operator --include-crds \
-		--namespace csi-panfs --set test.enabled=false | \
-		grep -v '^# Source:' > deploy/k8s/tenant-operator/panfs-tenant-operator.yaml
-	@printf "$(GREEN)Successfully generated manifests for the PanFS Tenant Operator$(RESET)\n\n"
 
 .PHONY: check-version
 check-version: ## Check that charts, manifests and docs use one version (VERSION=X.Y.Z, default: chart appVersion)

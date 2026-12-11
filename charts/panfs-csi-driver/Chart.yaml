@@ -14,6 +14,6 @@
 
 apiVersion: v2
 name: panfs-csi-driver
-description: A Helm chart for deploying VDURA PanFS CSI controller, node components, and KMM module
+description: A Helm chart for deploying the VDURA PanFS CSI driver, the PanFS Tenant operator and the KMM module
 version: "2.0.0"
 appVersion: "2.0.0"

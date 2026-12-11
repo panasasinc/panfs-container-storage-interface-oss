@@ -18,7 +18,7 @@
   --api-versions panfs.vdura.com/v1alpha1/PanfsStorageClass there. "helm lint" cannot take that flag: set checkOperator=false.
 */}}
 {{- if and .Values.checkOperator (not (.Capabilities.APIVersions.Has "panfs.vdura.com/v1alpha1/PanfsStorageClass")) }}
-{{- fail "The PanFS Tenant operator is not installed in this cluster: the resource kind PanfsStorageClass (panfs.vdura.com/v1alpha1) is unknown. Install the chart panfs-tenant-operator first. To render the chart without a cluster, pass --api-versions panfs.vdura.com/v1alpha1/PanfsStorageClass or set checkOperator=false." }}
+{{- fail "The PanFS Tenant operator is not installed in this cluster: the resource kind PanfsStorageClass (panfs.vdura.com/v1alpha1) is unknown. Install the chart panfs-csi-driver, with tenantOperator.enabled=true, first. To render the chart without a cluster, pass --api-versions panfs.vdura.com/v1alpha1/PanfsStorageClass or set checkOperator=false." }}
 {{- end }}
 {{- /*
   Check the namespace before anything is created: the PanfsNetwork and the Secret that the StorageClass needs.
