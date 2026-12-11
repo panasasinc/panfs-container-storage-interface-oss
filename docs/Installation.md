@@ -146,7 +146,7 @@ panctl service-accounts tokens create \
   --service-account csi-driver \
   --name csi-driver-1y \
   --expires-in-days 365 \
-  -o 'jsonpath={.token}' > <TENANT>.token
+  -o 'jsonpath={.token}'
 ```
 
 ## 3. Prepare the Kubernetes cluster
