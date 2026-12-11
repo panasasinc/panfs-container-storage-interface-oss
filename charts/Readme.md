@@ -9,7 +9,7 @@ to PanFS tenants. One chart is installed once per cluster, and two are installed
 | Chart                                                | What it installs                                                                              | Install          | Namespace            | Checks before it installs                                                 |
 |:-----------------------------------------------------|:----------------------------------------------------------------------------------------------|:-----------------|:---------------------|:--------------------------------------------------------------------------|
 | [panfs-csi-driver](./panfs-csi-driver/Readme.md)     | The CSI driver, the PanFS Tenant operator and the CRDs `PanfsNetwork` and `PanfsStorageClass` | Once per cluster | `csi-panfs`          | None                                                                      |
-| [panfs-tenant](./panfs-tenant/Readme.md)             | The realm Secret (PanAPI address and token) and the `PanfsNetwork` of one tenant              | Once per tenant  | `<TENANT_NAMESPACE>` | The operator CRD exists; no other `PanfsNetwork` in the namespace         |
+| [panfs-tenant](./panfs-tenant/Readme.md)             | The realm Secret (PanAPI address and token); with `network.enabled`, the `PanfsNetwork` too   | Once per tenant  | `<TENANT_NAMESPACE>` | The operator CRD exists; no other `PanfsNetwork` in the namespace         |
 | [panfs-storageclass](./panfs-storageclass/Readme.md) | A `PanfsStorageClass`, from which the operator makes a StorageClass                           | Per StorageClass | `<TENANT_NAMESPACE>` | The operator CRD exists; the `PanfsNetwork` is `Ready`; the Secret exists |
 
 ## How the charts fit together
@@ -29,8 +29,10 @@ flowchart LR
   (the PanFS kernel client). It holds no realm credentials. It also installs the PanFS Tenant operator and the two CRDs.
   The operator watches the `PanfsNetwork` and `PanfsStorageClass` objects. For a `PanfsNetwork`,
   it starts the tenant network on the nodes. For a `PanfsStorageClass`, it creates the StorageClass.
-- **panfs-tenant** holds what one tenant needs: the Secret with the PanAPI address and the service account
-  token, and the network of the tenant. Install one release in the namespace of each tenant.
+- **panfs-tenant** holds what one tenant needs: the Secret `panfs-realm` with the PanAPI address and the service
+  account token, and, with `network.enabled=true`, the network of the tenant. Without `network.enabled`, the chart
+  creates only the Secret, for a realm that the nodes reach without a tenant network (single-tenant mode).
+  Install one release in the namespace of each tenant.
 - **panfs-storageclass** describes a StorageClass of the tenant: the volume parameters, and which nodes
   can use it. Install one release for each StorageClass that you need.
 

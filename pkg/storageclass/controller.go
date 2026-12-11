@@ -93,13 +93,17 @@ const (
 	ReasonDriverNotFound       = "DriverNotFound"
 )
 
+// DefaultRealmSecretName is the Secret that the chart panfs-tenant creates. A PanfsStorageClass in a namespace
+// without a PanfsNetwork and without spec.realmSecretName uses it.
+const DefaultRealmSecretName = "panfs-realm"
+
 // PanfsStorageClassSpec is the spec of a PanfsStorageClass. No field is required in a namespace that has a
 // PanfsNetwork: a namespace holds the network of one tenant, so the operator finds it. The StorageClass then
 // uses the Secret of that PanfsNetwork, and its volumes are bound to the nodes where the network of the tenant works.
 type PanfsStorageClassSpec struct {
 	// RealmSecretName names a Secret in the namespace of the resource with the keys api and token, for a realm
-	// that is reachable without a tenant network. It is required in a namespace without a PanfsNetwork,
-	// and refused in a namespace that has one.
+	// that is reachable without a tenant network. In a namespace without a PanfsNetwork it defaults to
+	// DefaultRealmSecretName, the Secret of the chart panfs-tenant; in a namespace that has one, it is refused.
 	RealmSecretName string `json:"realmSecretName,omitempty"`
 	// Parameters are the PanFS parameters of new volumes. They reach the StorageClass unchanged.
 	Parameters map[string]string `json:"-"`
@@ -245,6 +249,8 @@ type classSource struct {
 	// network is the name of the PanfsNetwork of the namespace; empty without one.
 	network    string
 	secretName string
+	// defaulted is true when secretName is DefaultRealmSecretName because the spec names no Secret.
+	defaulted bool
 	// topology is the node label of the tenant network; nil without a tenant network.
 	topology *tenantnet.Topology
 	// waiting says why the StorageClass cannot be created yet; empty when it can.
@@ -274,6 +280,11 @@ func (c *Controller) applyStorageClass(ctx context.Context, item *unstructured.U
 	wanted := wantedStorageClass(name, owner, namespace, spec, source)
 
 	if _, err := c.Kube.CoreV1().Secrets(namespace).Get(ctx, source.secretName, metav1.GetOptions{}); apierrors.IsNotFound(err) {
+		if source.defaulted {
+			return status, withReason(ReasonPanfsNetworkNotFound, fmt.Errorf(
+				"namespace %q has no PanfsNetwork and no Secret %q; install the chart panfs-tenant in it, "+
+					"or set spec.realmSecretName", namespace, source.secretName))
+		}
 		return status, withReason(ReasonSecretNotFound,
 			fmt.Errorf("the Secret %q does not exist in namespace %q", source.secretName, namespace))
 	} else if err != nil {
@@ -455,10 +466,9 @@ func (c *Controller) classSource(ctx context.Context, namespace string, spec Pan
 		return classSource{}, err
 	}
 	if network == nil {
+		// No tenant network: the realm is reachable without one (single-tenant mode).
 		if spec.RealmSecretName == "" {
-			return classSource{}, withReason(ReasonPanfsNetworkNotFound, fmt.Errorf(
-				"namespace %q has no PanfsNetwork; create one, or set spec.realmSecretName "+
-					"for a realm that is reachable without a tenant network", namespace))
+			return classSource{secretName: DefaultRealmSecretName, defaulted: true}, nil
 		}
 		return classSource{secretName: spec.RealmSecretName}, nil
 	}

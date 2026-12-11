@@ -64,7 +64,7 @@ cmd_info() {
 }
 
 deploy_with_helm() {
-    local args=(--namespace "${NAME}" --set existingSecret="${SECRET_NAME}" --wait)
+    local args=(--namespace "${NAME}" --set existingSecret="${SECRET_NAME}" --set network.enabled=true --wait)
     heading "Deploying PanfsNetwork '${NAME}' with Helm..."
     if [[ -n "${NODE_SELECTOR}" ]]; then
         args+=(--set-string "nodeSelector.${LABEL_KEY//./\\.}=${LABEL_VALUE}")

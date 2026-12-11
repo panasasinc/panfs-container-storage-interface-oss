@@ -214,6 +214,24 @@ func TestStorageClassWithoutAPanfsNetwork(t *testing.T) {
 	assert.Equal(t, tenantnet.PhaseReady, status.Phase)
 }
 
+func TestStorageClassUsesTheTenantSecretWithoutAPanfsNetwork(t *testing.T) {
+	ctx := context.Background()
+	o, kube := newClassOperator(newClass(testNamespace, map[string]interface{}{}))
+	_, err := kube.CoreV1().Secrets(testNamespace).Create(ctx,
+		&corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: DefaultRealmSecretName, Namespace: testNamespace}}, metav1.CreateOptions{})
+	require.NoError(t, err)
+
+	o.ReconcileAll(ctx)
+
+	class, err := kube.StorageV1().StorageClasses().Get(ctx, testClass, metav1.GetOptions{})
+	require.NoError(t, err)
+	assert.Empty(t, class.AllowedTopologies)
+	assert.Equal(t, DefaultRealmSecretName, class.Parameters["csi.storage.k8s.io/provisioner-secret-name"])
+	_, status := storedClass(t, o, testNamespace)
+	assert.Equal(t, tenantnet.PhaseReady, status.Phase)
+	assert.Empty(t, status.PanfsNetwork)
+}
+
 func TestStorageClassIsNotCreatedWithoutItsSources(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -226,14 +244,14 @@ func TestStorageClassIsNotCreatedWithoutItsSources(t *testing.T) {
 			name:  "the namespace has no PanfsNetwork and the spec names no Secret",
 			spec:  map[string]interface{}{},
 			phase: tenantnet.PhaseError,
-			message: `namespace "tenant-ns" has no PanfsNetwork; create one, or set spec.realmSecretName ` +
-				`for a realm that is reachable without a tenant network`,
+			message: `namespace "tenant-ns" has no PanfsNetwork and no Secret "panfs-realm"; ` +
+				`install the chart panfs-tenant in it, or set spec.realmSecretName`,
 		},
 		{
 			name:  "the resource has no spec at all",
 			phase: tenantnet.PhaseError,
-			message: `namespace "tenant-ns" has no PanfsNetwork; create one, or set spec.realmSecretName ` +
-				`for a realm that is reachable without a tenant network`,
+			message: `namespace "tenant-ns" has no PanfsNetwork and no Secret "panfs-realm"; ` +
+				`install the chart panfs-tenant in it, or set spec.realmSecretName`,
 		},
 		{
 			name:    "the PanfsNetwork is not ready",

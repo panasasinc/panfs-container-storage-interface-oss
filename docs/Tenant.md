@@ -47,7 +47,9 @@ and the [tenant chart readme](../charts/panfs-tenant/Readme.md).
 The **operator** is one pod per cluster, next to the PanFS CSI driver. It serves the resource `PanfsNetwork`
 (and `PanfsStorageClass`, see the StorageClass Guide). A **tenant** lives in a namespace of its own and needs
 two objects there: a Secret with the PanAPI address and the token of the tenant, and a `PanfsNetwork` that names
-the Secret and selects the nodes. The chart `panfs-tenant` creates both.
+the Secret and selects the nodes. The chart `panfs-tenant` creates both when you set `network.enabled=true`.
+Without it, the chart creates only the Secret, for a realm that the nodes reach without a tenant network;
+see the [Single-Tenant Mode Guide](SingleTenantMode.md).
 
 For every `PanfsNetwork`, the operator creates a DaemonSet. Its **node pods** attach their node to the tenant
 subnet in the realm, build the tenant interface, and mark the node as ready.
@@ -57,7 +59,7 @@ flowchart TD
     OP["PanFS Tenant operator<br/>(namespace csi-panfs)"]
     API[("PanFS realm<br/>PanAPI")]
     subgraph ns ["Namespace #lt;TENANT_NAMESPACE#gt;"]
-        SEC["Secret #lt;TENANT_NAMESPACE#gt;<br/>api, token"]
+        SEC["Secret panfs-realm<br/>api, token"]
         PN["PanfsNetwork #lt;TENANT_NAMESPACE#gt;"]
         DS["DaemonSet<br/>panfs-tenant-network-#lt;TENANT_NAMESPACE#gt;"]
     end
@@ -256,6 +258,7 @@ helm upgrade --install <TENANT_NAMESPACE> charts/panfs-tenant \
     --namespace <TENANT_NAMESPACE> \
     --set realm.api=<PANAPI_ADDRESS> \
     --set realm.token=<TOKEN> \
+    --set network.enabled=true \
     --set 'nodeSelector.panfs\.vdura\.com/tenant=<TENANT_NAMESPACE>'
 ```
 
@@ -357,9 +360,12 @@ helm upgrade --install <TENANT_NAMESPACE> charts/panfs-tenant \
     --namespace <TENANT_NAMESPACE> --create-namespace \
     --set realm.api=<PANAPI_ADDRESS> \
     --set realm.token=<TOKEN> \
+    --set network.enabled=true \
     --set 'nodeSelector.panfs\.vdura\.com/tenant=<TENANT_NAMESPACE>'
 ```
 
+`network.enabled=true` makes the chart create the `PanfsNetwork` and its `helm test`; the default is `false`.
+The chart names the Secret `panfs-realm`.
 A label key with dots needs a backslash before each dot on the command line; a values file needs none.
 
 Before it creates anything, the chart checks that the operator is installed; the
@@ -383,6 +389,7 @@ kubectl -n <TENANT_NAMESPACE> create secret generic <TENANT_NAMESPACE>-realm \
 
 helm upgrade --install <TENANT_NAMESPACE> charts/panfs-tenant --namespace <TENANT_NAMESPACE> \
     --set existingSecret=<TENANT_NAMESPACE>-realm \
+    --set network.enabled=true \
     --set 'nodeSelector.panfs\.vdura\.com/tenant=<TENANT_NAMESPACE>'
 ```
 

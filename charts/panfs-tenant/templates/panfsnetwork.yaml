@@ -48,6 +48,10 @@
   {{- end }}
 {{- end }}
 {{- end }}
+{{- if and (not .Values.network.enabled) .Values.nodeSelector }}
+{{- fail "nodeSelector is set, but network.enabled is false: the nodes are selected for the tenant network only. Set network.enabled=true, or remove nodeSelector." }}
+{{- end }}
+{{- if .Values.network.enabled }}
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2025 VDURA Inc.
 
@@ -64,7 +68,7 @@ metadata:
     product: com.vdura.csi.panfs
 spec:
   # Secret with the PanAPI address and the token of the tenant
-  realmSecretName: {{ .Values.existingSecret | default .Release.Name }}
+  realmSecretName: {{ .Values.existingSecret | default "panfs-realm" }}
   {{- if .Values.nodeSelector }}
 
   # The nodes of the tenant
@@ -94,3 +98,4 @@ spec:
   # Whether a node that leaves the tenant is detached from the subnet
   detachOnRemoval: {{ .Values.detachOnRemoval }}
   {{- end }}
+{{- end }}

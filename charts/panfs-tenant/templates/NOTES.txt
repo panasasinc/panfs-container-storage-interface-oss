@@ -1,4 +1,17 @@
 The PanFS tenant {{ .Release.Name }} is set up in namespace {{ .Release.Namespace }}.
+{{- if not .Values.network.enabled }}
+
+The chart created {{ if .Values.existingSecret }}no Secret: it uses {{ .Values.existingSecret }}{{ else }}the Secret panfs-realm{{ end }}, and no tenant network (network.enabled=false):
+the nodes reach the realm directly, as in single-tenant mode.
+
+Create a StorageClass of the tenant with the chart panfs-storageclass, in this namespace.
+The name of the release is the name of the StorageClass:
+
+   helm install <STORAGE_CLASS_NAME> charts/panfs-storageclass --namespace {{ .Release.Namespace }}{{ if .Values.existingSecret }} \
+     --set realmSecretName={{ .Values.existingSecret }}{{ end }}
+
+Its volumes are not bound to any node: every node of the PanFS CSI driver can mount them.
+{{- else }}
 
 The PanFS Tenant operator now puts the {{ if .Values.nodeSelector }}selected nodes{{ else }}nodes of the cluster{{ end }} on the network of the tenant.
 Check the result:
@@ -24,3 +37,4 @@ The name of the release is the name of the StorageClass:
    helm install <STORAGE_CLASS_NAME> charts/panfs-storageclass --namespace {{ .Release.Namespace }}
 
 Every volume of that StorageClass is bound to the ready nodes, so a workload needs no node selector.
+{{- end }}

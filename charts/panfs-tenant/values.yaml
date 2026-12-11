@@ -29,9 +29,19 @@ realm:
 # -- Name of an existing Secret in the release namespace with the keys `api` and `token`,
 # and optionally `ca_cert` and `insecure_skip_tls_verify`.
 # When it is set, the chart creates no Secret and `realm` is not used. Use it to keep the token out of the Helm values.
+# Without it, the chart creates the Secret `panfs-realm`. Without a tenant network, a StorageClass of the namespace
+# uses `panfs-realm` unless it names another Secret (value `realmSecretName` of the chart panfs-storageclass).
 existingSecret: ""
 
-# -- Labels that select the nodes of the tenant. Without them, all nodes of the cluster are put on the tenant network.
+network:
+  # -- Put the nodes of the tenant on the tenant network (VLAN or VXLAN): the chart creates a `PanfsNetwork`, and
+  # every volume of the tenant is bound to the nodes where the network works. Leave it `false` for a realm that the
+  # nodes reach without a tenant network, for example the platform tenant in single-tenant mode:
+  # the chart then creates only the Secret, and the `network.*` and other network values are not used.
+  enabled: false
+
+# -- Only with `network.enabled`: labels that select the nodes of the tenant.
+# Without them, all nodes of the cluster are put on the tenant network.
 nodeSelector: {}
   # panfs.vdura.com/tenant: <TENANT_NAMESPACE>
 
@@ -60,6 +70,7 @@ detachOnRemoval:
 checkNamespace: true
 
 # The test of `helm test <release>`: a pod that waits until the PanfsNetwork of the release is Ready.
+# Without `network.enabled` there is no PanfsNetwork and no test.
 test:
   # -- Create the ServiceAccount, the Role and the RoleBinding of the test pod with the release.
   # The Role allows reading the PanfsNetwork of the release only. With `false`, `helm test` has no test.

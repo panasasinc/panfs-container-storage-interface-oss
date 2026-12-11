@@ -99,8 +99,8 @@ too), `panfs-tenant` once per tenant, and `panfs-storageclass` once per StorageC
 For a `PanfsNetwork`, the operator then creates the tenant network DaemonSet. For a `PanfsStorageClass`, it creates
 the StorageClass and the permission of the CSI controller to read the realm Secret.
 The [charts readme](../charts/Readme.md) lists what each chart creates and checks.
-A realm without a tenant network needs no `panfs-tenant` chart; see
-[Without a tenant network](./StorageClass.md#without-a-tenant-network).
+A realm without a tenant network uses the `panfs-tenant` chart for the Secret only (the default, `network.enabled=false`);
+see [Without a tenant network](./StorageClass.md#without-a-tenant-network).
 Plain manifests are in [deploy/k8s](../deploy/k8s/Readme.md).
 
 ## Volume flows
@@ -213,7 +213,7 @@ flowchart LR
     NODE["Worker node: panfs.ko"] -->|"PanFS data path to the host of api"| REALM["Realm directors and storage nodes"]
 ```
 
-The tenant has no subnet, or the StorageClass uses `realmSecretName`.
+The tenant has no subnet, or the namespace of the StorageClass has no `PanfsNetwork`.
 The node mounts from the host of the `api` address, over the normal network of the node.
 
 ### With a tenant subnet

@@ -74,7 +74,7 @@ The driver talks to the realm through PanAPI over HTTPS (or HTTP, when the addre
 
 The realm administrator creates these with `panctl` or in the realm UI, as the PanFS realm documentation describes.
 
-A realm that does not use multi-tenancy needs no tenant: follow the [Single-Tenant Mode Guide](./SingleTenantMode.md) instead.
+A realm that does not use multi-tenancy needs no tenant network: follow the [Single-Tenant Mode Guide](./SingleTenantMode.md) instead.
 
 ## 1. Prepare the cluster
 
@@ -213,7 +213,8 @@ it one or more StorageClasses (3.2). Repeat this section for each further tenant
 ### 3.1 Install the tenant
 
 Once per tenant. The tenant gets a namespace of its name, a realm Secret with its token, and a `PanfsNetwork` that
-attaches its nodes to the tenant network.
+attaches its nodes to the tenant network. The Helm way needs `network.enabled=true` for the `PanfsNetwork`;
+without it, the chart creates only the Secret (single-tenant mode).
 
 The realm must provide what [PanFS realm requirements](#panfs-realm-requirements) lists: the tenant with a storage
 set and a subnet, and a token of a service account with the role `csi-driver` in that tenant.
@@ -248,6 +249,7 @@ helm upgrade --install "${TENANT_NAMESPACE}" charts/panfs-tenant \
   --namespace "${TENANT_NAMESPACE}" --create-namespace \
   --set realm.api="${REALM_API}" --set realm.insecureSkipTLSVerify=true \
   --set realm.token="${REALM_TOKEN}" \
+  --set network.enabled=true \
   --set "nodeSelector.panfs\.vdura\.com/tenant=${TENANT_NAMESPACE}" --wait
 kubectl -n "${TENANT_NAMESPACE}" wait panfsnetwork/"${TENANT_NAMESPACE}" \
   --for=jsonpath='{.status.phase}'=Ready --timeout=5m
@@ -399,10 +401,10 @@ are deployed and ready.
   `REALM_CA_CERT` with the Makefile, or the Secret key `ca_cert` with kubectl.
   See [TLS to PanAPI](./Overview.md#tls-to-panapi).
 - **Token out of the Helm values:** Helm stores the values of a release in the cluster. To keep the token out of
-  them, create the Secret `<TENANT_NAMESPACE>-realm` and name it with `existingSecret`;
+  them, create a Secret such as `<TENANT_NAMESPACE>-realm` and name it with `existingSecret`;
   see [Deploy a tenant](./Tenant.md#2-install-the-tenant-chart).
-- **A realm without a tenant network:** leave out the tenant and name a Secret in the StorageClass;
-  see [Without a tenant network](./StorageClass.md#without-a-tenant-network).
+- **A realm without a tenant network:** install the tenant chart without `network.enabled`, so that it creates only
+  the Secret; see [Without a tenant network](./StorageClass.md#without-a-tenant-network).
 
 ## Uninstall
 

@@ -28,8 +28,8 @@ the [compatibility matrix](README.md#compatibility) lists them, but this reposit
   a `PanfsStorageClass` resource, and the PanFS Tenant operator creates the StorageClass from it. The chart no longer
   creates the StorageClass, the Secret, the `Role` and the `RoleBinding` itself, and its values changed: the `realm.*`,
   `csiPanFSDriver.namespace`, `allowedTopologies`, `setAsDefaultStorageClass` and `volumeReclaimPolicy` values are gone.
-  The Secret comes from the `PanfsNetwork` of the namespace (chart `charts/panfs-tenant`) or, with `realmSecretName`,
-  from a Secret that you create. A StorageClass of an earlier version keeps working; see
+  The Secret comes from the `PanfsNetwork` of the namespace (chart `charts/panfs-tenant`) or, in a namespace without
+  one, from the Secret `panfs-realm` or, with `realmSecretName`, from a Secret that you create. A StorageClass of an earlier version keeps working; see
   [Changes from 1.x (SSH)](docs/Overview.md#changes-from-1x-ssh).
 - **Breaking:** the `Makefile` variables `REALM_API`, `REALM_TOKEN`, `REALM_CA_CERT` and `STORAGESET`, and the inputs
   `realm_api`, `realm_token` and `storageset` of the deploy workflow, replace the SSH ones.
@@ -64,6 +64,9 @@ the [compatibility matrix](README.md#compatibility) lists them, but this reposit
   Use a `PanfsStorageClass`, or `volumeBindingMode: Immediate`. A StorageClass without `allowedTopologies`,
   or with the label `node.kubernetes.io/csi-driver.panfs.ready`, works as before.
 - The manifest check in CI, and so `make manifests`, uses Helm v4.3.2 (was v3.22.1).
+- The tenant chart (`charts/panfs-tenant`) creates a `PanfsNetwork` and its `helm test` only with `network.enabled=true`
+  (default `false`). Without it, the chart creates only the Secret. `make deploy-tenant` sets the value.
+- The Secret that the tenant chart creates is named `panfs-realm`, not after the release.
 
 ### Added
 
@@ -84,11 +87,12 @@ the [compatibility matrix](README.md#compatibility) lists them, but this reposit
   - `PanfsStorageClass` asks for a StorageClass. From a name alone, in the namespace of a `PanfsNetwork`,
     the operator creates the StorageClass: it finds the `PanfsNetwork`, fills in the provisioner, the Secret
     references and `allowedTopologies`, and it lets the CSI controller read the Secret.
-    `spec.realmSecretName` is for a realm without a tenant network; such a cluster installs the same operator.
+    In a namespace without a `PanfsNetwork`, `spec.realmSecretName` names the Secret; without it, the operator uses
+    the Secret `panfs-realm`. Such a cluster installs the same operator.
     The template is `deploy/k8s/storage-class/template-panfsstorageclass.yaml`.
 - The charts check the cluster before they create anything, and the install stops with a message otherwise:
-  - StorageClass chart: the `PanfsNetwork` of the namespace is there and `Ready`, or `realmSecretName` is set and
-    the namespace has none; the Secret has the keys `api` and `token`; no other StorageClass has the name of the release.
+  - StorageClass chart: the `PanfsNetwork` of the namespace is there and `Ready`, or the namespace has none and the
+    Secret `panfs-realm` (or `realmSecretName`) exists; the Secret has the keys `api` and `token`; no other StorageClass has the name of the release.
   - Tenant chart: the namespace has no `PanfsNetwork` of another release; the Secret of `existingSecret` exists
     with the keys `api` and `token`.
 
@@ -105,7 +109,11 @@ the [compatibility matrix](README.md#compatibility) lists them, but this reposit
 - Single-tenant mode: the driver works on a realm without multi-tenancy, with no tenant network; see the
   [Single-Tenant Mode Guide](./docs/SingleTenantMode.md).
 - PanFS Tenant chart (`charts/panfs-tenant`): one Helm release per tenant with the Secret of the realm connection
-  and the `PanfsNetwork`. It checks that the PanFS Tenant operator is installed before it creates anything.
+  and, with `network.enabled=true`, the `PanfsNetwork`. It checks that the PanFS Tenant operator is installed before it creates anything.
+- The value `network.enabled` of the tenant chart: with `true`, the chart also creates the `PanfsNetwork`, and the
+  nodes join the tenant network. By default, it creates only the Secret, for a realm that the nodes reach directly.
+- A `PanfsStorageClass` in a namespace without a `PanfsNetwork` uses the Secret `panfs-realm` of the namespace when
+  `spec.realmSecretName` is not set; the `panfs-storageclass` chart accepts an empty `realmSecretName` there.
 - The `Makefile` target `build-tenant-operator-image` and the variable `TENANT_OPERATOR_IMAGE`.
   `make deploy-csi-driver` deploys the operator with the driver, and `make uninstall-csi-driver` deletes the
   `PanfsStorageClass` and `PanfsNetwork` resources, the driver, and then the two resource definitions.

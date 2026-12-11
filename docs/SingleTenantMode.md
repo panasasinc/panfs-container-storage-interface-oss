@@ -25,7 +25,7 @@ tenants, and it needs less setup than a tenant:
 | With a tenant ([Tenant Guide](Tenant.md))           | In single-tenant mode                              |
 |:----------------------------------------------------|:---------------------------------------------------|
 | The nodes join the tenant network (VXLAN or VLAN)   | The nodes mount over their own network             |
-| The `panfs-tenant` chart and a `PanfsNetwork`       | Only a StorageClass that names a Secret            |
+| The `panfs-tenant` chart and a `PanfsNetwork`       | The `panfs-tenant` chart creates only the Secret   |
 | The tenant defines the role `csi-driver`            | The service account gets the role `storage-admin`  |
 | The tenant gets its storage sets when it is created | The realm administrator assigns a storage set once |
 
@@ -42,7 +42,7 @@ Inside the realm, the volumes of single-tenant mode belong to the built-in tenan
 - [Requirements](#requirements)
 - [1. Prepare the realm](#1-prepare-the-realm)
 - [2. Install the driver and the operator](#2-install-the-driver-and-the-operator)
-- [3. Create the StorageClass](#3-create-the-storageclass)
+- [3. Install the Secret and the StorageClass](#3-install-the-secret-and-the-storageclass)
 - [4. Check it](#4-check-it)
 - [Troubleshooting](#troubleshooting)
 
@@ -100,7 +100,7 @@ panctl service-accounts tokens create --service-account csi-driver --name csi-dr
     --expires-in-days 365 --format 'jsonpath={.token}'
 ```
 
-The last command prints the key once. Keep it for [step 3](#3-create-the-storageclass).
+The last command prints the key once. Keep it for [step 3](#3-install-the-secret-and-the-storageclass).
 `set-roles` replaces the roles of the account; check the name before you run it.
 
 The realm defines no `csi-driver` role outside a tenant, and PanAPI has no call to define one. Of the realm roles,
@@ -120,33 +120,35 @@ PANCTL_API_SERVER="<REALM_API>" PANCTL_API_TOKEN="<REALM_TOKEN>" panctl api GET 
 Follow [section 1](./Installation.md#1-prepare-the-cluster) and
 [section 2](./Installation.md#2-install-the-csi-driver-and-the-panfs-tenant-operator) of the installation.
 The operator is needed: it builds the StorageClass from the `PanfsStorageClass`.
-Skip [3.1 Install the tenant](./Installation.md#31-install-the-tenant): single-tenant mode has no tenant network,
-so no node labels, no `panfs-tenant` chart and no `PanfsNetwork` are needed.
+Do not follow [3.1 Install the tenant](./Installation.md#31-install-the-tenant) with a tenant network:
+single-tenant mode has no tenant network, so no node labels and no `PanfsNetwork` are needed.
+Step 3 uses the same `panfs-tenant` chart, but only for the Secret.
 
-## 3. Create the StorageClass
+## 3. Install the Secret and the StorageClass
 
-Create a namespace for the Secret of the key, then a StorageClass that names the Secret with `realmSecretName`.
-The namespace must not hold a `PanfsNetwork`.
+The `panfs-tenant` chart without `network.enabled` creates only the Secret `panfs-realm` with the key of step 1.
+The `panfs-storageclass` chart then creates the StorageClass in the same namespace, without credentials:
+a namespace without a `PanfsNetwork` uses the Secret `panfs-realm`.
 
 ```bash
 export REALM_API="<REALM_API>"        # PanAPI address: a host name, or a full https:// or http:// URL
 export REALM_TOKEN="<REALM_TOKEN>"    # key of step 1
 export NAMESPACE="panfs"
 
-kubectl create namespace "${NAMESPACE}"
-kubectl -n "${NAMESPACE}" create secret generic panfs-realm \
-    --from-literal=api="${REALM_API}" \
-    --from-literal=token="${REALM_TOKEN}"
+helm upgrade --install panfs-tenant charts/panfs-tenant \
+    --namespace "${NAMESPACE}" --create-namespace \
+    --set realm.api="${REALM_API}" \
+    --set realm.token="${REALM_TOKEN}"
 
 helm upgrade --install panfs-storage charts/panfs-storageclass \
-    --namespace "${NAMESPACE}" \
-    --set realmSecretName=panfs-realm
+    --namespace "${NAMESPACE}"
 ```
 
-Pass the key with `--from-literal`. A key file made with `--from-file` usually ends with a newline, which makes every
-PanAPI request fail with `invalid header field value for "Authorization"`.
-Add `--from-literal=ca_cert=...` for a realm certificate that a private CA signed; see
+The namespace must not hold a `PanfsNetwork`.
+Add `--set-file realm.caCert=<CA_CERT_FILE>` for a realm certificate that a private CA signed; see
 [TLS to PanAPI](./Overview.md#tls-to-panapi).
+To keep the key out of the Helm values, create the Secret yourself and name it with `existingSecret`,
+and pass the same name to the StorageClass chart as `realmSecretName`; see the [tenant chart readme](../charts/panfs-tenant/Readme.md).
 Without the `storageset` parameter, new volumes go to the first storage set assigned in step 1.
 All values are in [Without a tenant network](./StorageClass.md#without-a-tenant-network).
 
@@ -167,7 +169,7 @@ The volume appears in `panctl volumes list` of the realm administrator.
 | Claim event `no storageset is assigned to the tenant of the token`   | No storage set is assigned to single-tenant mode   | [Assign one](#1-prepare-the-realm)                |
 | Claim event `HTTP 404: Storageset assignment <N> not found`          | The `storageset` parameter names an unassigned set | Assign that set, or change the parameter          |
 | Claim event `Unauthenticated` with `Forbidden`                       | The role of the key lacks a volume permission      | Give the service account the role `storage-admin` |
-| Claim event `invalid header field value for "Authorization"`         | The `token` key of the Secret ends with a newline  | Create the Secret again with `--from-literal`     |
+| Claim event `invalid header field value for "Authorization"`         | The `token` key of the Secret ends with a newline  | Install again with a token without a newline      |
 | Pod event `the realm holds more than the default tenant ... refused` | The realm also holds tenants                       | [Allow single-tenant mounts](#requirements)       |
 
 For the general steps, see [Troubleshooting](./Troubleshooting.md).
