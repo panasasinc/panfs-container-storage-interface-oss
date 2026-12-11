@@ -42,7 +42,7 @@ See the [Tenant Guide](../../docs/Tenant.md) and the [StorageClass Guide](../../
 ## Install
 
 Create the namespace and the pull Secret of the DFC images first,
-as in [Installation 2.1](../../docs/Installation.md#21-create-the-namespace-and-the-pull-secret).
+as in [Installation 4.1](../../docs/Installation.md#41-create-the-namespace-and-the-pull-secret).
 Then, from the root of the repository:
 
 ```bash

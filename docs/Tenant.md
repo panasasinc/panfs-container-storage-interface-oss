@@ -311,7 +311,7 @@ If the node pods do not start, `kubectl -n <TENANT_NAMESPACE> describe daemonset
 The operator is part of the PanFS CSI driver chart. It is installed once per cluster, in the namespace of the
 driver (`csi-panfs` in these examples), together with the driver and the two resource definitions
 (`PanfsTenant` and `PanfsStorageClass`). No separate install step is needed;
-see [Installation, section 2](Installation.md#2-install-the-csi-driver-and-the-panfs-tenant-operator).
+see [Installation, section 4](Installation.md#4-install-the-csi-driver-and-the-panfs-tenant-operator).
 
 ```bash
 helm upgrade --install csi-panfs charts/panfs-csi-driver \

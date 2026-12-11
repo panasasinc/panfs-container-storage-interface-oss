@@ -18,39 +18,46 @@
 
 ## In short
 
-This guide goes from an empty cluster to a pod that writes to a PanFS volume of a new tenant, in three stages,
-after [Prepare the realm](#prepare-the-realm) gave you a token for each tenant. Each stage stands on its own and
-ends with a check:
+This guide goes from an empty cluster to a pod that writes to a PanFS volume of a new tenant. Each section stands on
+its own and ends with a check:
 
-1. [Prepare the cluster](#1-prepare-the-cluster): cert-manager and the KMM engine. Once per cluster.
-2. [Install the CSI driver and the PanFS Tenant operator](#2-install-the-csi-driver-and-the-panfs-tenant-operator).
+1. [Prerequisites](#1-prerequisites): what the cluster needs.
+2. [Prepare the realm](#2-prepare-the-realm): the storage set, the network and the token of each tenant.
+3. [Prepare the Kubernetes cluster](#3-prepare-the-kubernetes-cluster): cert-manager and the KMM engine. Once per
+   cluster.
+4. [Install the CSI driver and the PanFS Tenant operator](#4-install-the-csi-driver-and-the-panfs-tenant-operator).
    Once per cluster.
-3. [Add a tenant and its StorageClasses](#3-add-a-tenant-and-its-storageclasses): the tenant (its nodes, its realm
+5. [Add a tenant and its StorageClasses](#5-add-a-tenant-and-its-storageclasses): the tenant (its nodes, its realm
    Secret and its `PanfsTenant`) once per tenant, then one or more StorageClasses of the tenant.
 
-Stages 2 and 3 install in one of three ways: Helm, the Makefile, or kubectl with plain manifests. Helm is the main
+Sections 4 and 5 install in one of three ways: Helm, the Makefile, or kubectl with plain manifests. Helm is the main
 way. Run the commands of a section in one shell, from the root of this repository: later commands use the variables
 of earlier ones. Replace each `<PLACEHOLDER>`; the other values are examples.
 
 ```mermaid
 flowchart LR
-    C["1. Cluster, once:<br/>cert-manager, KMM"] --> D["2. Cluster, once:<br/>CSI driver,<br/>PanFS Tenant operator"]
-    D --> T["3.1 Each tenant:<br/>node labels, realm Secret,<br/>PanfsTenant"]
-    T --> S["3.2 Each StorageClass<br/>of the tenant"]
+    R["2. Realm, each tenant:<br/>storage set, network,<br/>token"] --> C["3. Cluster, once:<br/>cert-manager, KMM"]
+    C --> D["4. Cluster, once:<br/>CSI driver,<br/>PanFS Tenant operator"]
+    D --> T["5.1 Each tenant:<br/>node labels, realm Secret,<br/>PanfsTenant"]
+    T --> S["5.2 Each StorageClass<br/>of the tenant"]
 ```
 
 ## Contents
 
-- [Prerequisites](#prerequisites)
-- [Prepare the realm](#prepare-the-realm)
-- [1. Prepare the cluster](#1-prepare-the-cluster)
-- [2. Install the CSI driver and the PanFS Tenant operator](#2-install-the-csi-driver-and-the-panfs-tenant-operator)
-- [3. Add a tenant and its StorageClasses](#3-add-a-tenant-and-its-storageclasses)
-- [If a step fails](#if-a-step-fails)
+1. [Prerequisites](#1-prerequisites)
+2. [Prepare the realm](#2-prepare-the-realm)
+   - [2.1 Storage set](#21-storage-set)
+   - [2.2 Network](#22-network)
+   - [2.3 Service account and token](#23-service-account-and-token)
+3. [Prepare the Kubernetes cluster](#3-prepare-the-kubernetes-cluster)
+4. [Install the CSI driver and the PanFS Tenant operator](#4-install-the-csi-driver-and-the-panfs-tenant-operator)
+5. [Add a tenant and its StorageClasses](#5-add-a-tenant-and-its-storageclasses)
+6. [If a step fails](#6-if-a-step-fails)
+
 - [Options](#options): Pod Security, TLS, the token out of the Helm values, single-tenant mode
 - [Uninstall](#uninstall)
 
-## Prerequisites
+## 1. Prerequisites
 
 | Need               | Details                                                                                                                                              |
 |:-------------------|:-----------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -60,7 +67,7 @@ flowchart LR
 | Network            | The ports that PanFS uses are open between the nodes and the realm (see the PanFS docs)                                                              |
 | Container registry | Access to the registry that holds the PanFS DFC (kernel client) images                                                                               |
 
-## Prepare the realm
+## 2. Prepare the realm
 
 The driver talks to the realm through PanAPI over HTTPS (or HTTP, when the address starts with `http://`). Each
 tenant of the cluster needs a token of a PanAPI service account; the driver works inside the tenant of the token.
@@ -78,13 +85,7 @@ There are two kinds of tenant:
 - **Tenant with a tenant network:** a tenant of the realm with a subnet (VLAN or VXLAN). A volume of the tenant is
   reachable only from that network; the [PanFS Tenant operator](./Tenant.md) attaches the labelled nodes to it.
 
-The realm configuration has three steps:
-
-1. [Storage set](#storage-set): the tenant has a storage set with enough quota.
-2. [Network](#network): the realm lets the nodes of the tenant mount.
-3. [Service account and token](#service-account-and-token): the credential of the driver.
-
-### Storage set
+### 2.1 Storage set
 
 The volumes of the cluster are created in a storage set of the tenant. Make sure the tenant has one, with enough
 quota for the volumes. `<TENANT>` is `platform` in single-tenant mode:
@@ -93,7 +94,7 @@ quota for the volumes. `<TENANT>` is `platform` in single-tenant mode:
 panctl tenants assign-storagesets --tenant <TENANT> --storageset-id <STORAGESET_ID> --quota <QUOTA>  # quota: e.g. 1TiB
 ```
 
-### Network
+### 2.2 Network
 
 **Platform tenant.** The nodes mount over their own network. A realm that holds no other tenant allows this by
 default. Otherwise, check the realm setting as root on a director node, and set it to 1 if it is 0:
@@ -117,7 +118,7 @@ panctl subnets create \
 
 The operator reads the subnet and builds the tenant network on the nodes; see the [Tenant guide](./Tenant.md).
 
-### Service account and token
+### 2.3 Service account and token
 
 Create the service account, give it its role, and issue its token. The commands below are for single-tenant mode:
 the realm has no `csi-driver` role outside a tenant, so the account gets `storage-admin`, the smallest realm role
@@ -153,9 +154,7 @@ panctl service-accounts tokens create \
   -o 'jsonpath={.token}' > <TENANT>.token
 ```
 
-### Check the token
-
-Keep the token file private; it is the credential of the driver. To renew the token before it expires, see
+Then check the token. Keep the token file private; it is the credential of the driver. To renew the token before it expires, see
 [Token lifetime and rotation](./Overview.md#token-lifetime-and-rotation). The answer names the tenant and the role of
 the token:
 
@@ -163,12 +162,12 @@ the token:
 PANCTL_API_SERVER="<REALM_API>" PANCTL_API_TOKEN="$(cat <TENANT>.token)" panctl api GET /api/v1/auth/me
 ```
 
-## 1. Prepare the cluster
+## 3. Prepare the Kubernetes cluster
 
 Once per cluster. The PanFS kernel module of the DFC is loaded through KMM (Kernel Module Management), and KMM
-needs cert-manager. `make deploy-k8s-prereq` does the same as 1.1 and 1.2.
+needs cert-manager. `make deploy-k8s-prereq` does the same as 3.1 and 3.2.
 
-### 1.1 Install cert-manager
+### 3.1 Install cert-manager
 
 ```bash
 helm repo add jetstack https://charts.jetstack.io --force-update
@@ -177,14 +176,14 @@ helm upgrade --install cert-manager jetstack/cert-manager \
   --version v1.18.2 --set crds.enabled=true --wait
 ```
 
-### 1.2 Install the KMM engine
+### 3.2 Install the KMM engine
 
 ```bash
 kubectl apply --server-side -k \
   "https://github.com/kubernetes-sigs/kernel-module-management/config/default?ref=v2.7.0"
 ```
 
-### 1.3 Check the cluster
+### 3.3 Check the cluster
 
 Both commands end with `condition met` for each Deployment.
 
@@ -193,14 +192,14 @@ kubectl -n cert-manager wait deployment --all --for=condition=Available --timeou
 kubectl -n kmm-operator-system wait deployment --all --for=condition=Available --timeout=5m
 ```
 
-## 2. Install the CSI driver and the PanFS Tenant operator
+## 4. Install the CSI driver and the PanFS Tenant operator
 
-Once per cluster, after [section 1](#1-prepare-the-cluster). The CSI driver creates, mounts and deletes PanFS
+Once per cluster, after [section 3](#3-prepare-the-kubernetes-cluster). The CSI driver creates, mounts and deletes PanFS
 volumes; KMM loads the PanFS module on the nodes for it. The PanFS Tenant operator serves the resources
-`PanfsTenant` and `PanfsStorageClass` that [section 3](#3-add-a-tenant-and-its-storageclasses) creates.
+`PanfsTenant` and `PanfsStorageClass` that [section 5](#5-add-a-tenant-and-its-storageclasses) creates.
 The [charts readme](../charts/Readme.md) says what each part creates.
 
-### 2.1 Create the namespace and the pull Secret
+### 4.1 Create the namespace and the pull Secret
 
 The namespace `csi-panfs` holds the driver and the operator. The pull Secret pulls the DFC images.
 
@@ -225,11 +224,11 @@ kubectl create secret docker-registry "${IMAGE_PULL_SECRET_NAME}" \
   --namespace=csi-panfs --dry-run=client -o yaml | kubectl apply -f -
 ```
 
-### 2.2 Install the driver and the operator
+### 4.2 Install the driver and the operator
 
 Choose one way.
 
-#### 2.2.1 With Helm
+#### 4.2.1 With Helm
 
 One chart installs the driver, the PanFS Tenant operator and the two resource definitions of the operator.
 
@@ -244,9 +243,9 @@ helm upgrade --install csi-panfs charts/panfs-csi-driver \
 The [readme of the chart](../charts/panfs-csi-driver/Readme.md) lists all its values, including `tenantOperator.*`.
 
 <details>
-<summary><b>2.2.2 With the Makefile</b></summary>
+<summary><b>4.2.2 With the Makefile</b></summary>
 
-The Makefile reads the variables of 2.1, checks them, deploys each part and waits until it is ready.
+The Makefile reads the variables of 4.1, checks them, deploys each part and waits until it is ready.
 `make help` lists all targets and variables; the [scripts](../scripts) do the work.
 
 ```bash
@@ -258,7 +257,7 @@ make deploy-csi-driver
 </details>
 
 <details>
-<summary><b>2.2.3 With kubectl</b></summary>
+<summary><b>4.2.3 With kubectl</b></summary>
 
 The folder [deploy/k8s](../deploy/k8s/Readme.md) holds plain manifests, rendered from the charts.
 
@@ -278,7 +277,7 @@ Keep `csi-panfs.yaml`: the uninstall deletes the driver with it.
 
 </details>
 
-### 2.3 Check the driver and the operator
+### 4.3 Check the driver and the operator
 
 The pods of `csi-panfs` are `Running`. The two node lists are the same: KMM loaded the PanFS module on these nodes,
 and the CSI node plugin runs there. The CSIDriver and the two resource definitions of the operator exist.
@@ -292,19 +291,19 @@ kubectl get csidriver com.vdura.csi.panfs
 kubectl get crd panfstenants.panfs.vdura.com panfsstorageclasses.panfs.vdura.com
 ```
 
-## 3. Add a tenant and its StorageClasses
+## 5. Add a tenant and its StorageClasses
 
-After [section 2](#2-install-the-csi-driver-and-the-panfs-tenant-operator). Install each tenant once (3.1), then give
-it one or more StorageClasses (3.2). Repeat this section for each further tenant.
+After [section 4](#4-install-the-csi-driver-and-the-panfs-tenant-operator). Install each tenant once (5.1), then give
+it one or more StorageClasses (5.2). Repeat this section for each further tenant.
 
-### 3.1 Install the tenant
+### 5.1 Install the tenant
 
 Once per tenant. The tenant gets a namespace of its name, a realm Secret with its token, and a `PanfsTenant` that
 attaches its nodes to the tenant network. The chart always creates the Secret and the `PanfsTenant`;
 `network.enabled=true` turns the tenant network on. Without it, the operator starts no pods, and the nodes reach the
 realm over their own network (single-tenant mode).
 
-The realm must provide what [Prepare the realm](#prepare-the-realm) lists: the tenant with a storage
+The realm must provide what [Prepare the realm](#2-prepare-the-realm) lists: the tenant with a storage
 set and a subnet, and a token of a service account with the role `csi-driver` in that tenant.
 Get the PanAPI address, the name of the tenant and the token from the realm administrator.
 
@@ -330,7 +329,7 @@ kubectl label nodes ${NODES} panfs.vdura.com/tenant="${TENANT_NAMESPACE}"
 
 Then install the tenant in one of three ways. Each waits until the phase of the `PanfsTenant` is `Ready`.
 
-#### 3.1.1 With Helm
+#### 5.1.1 With Helm
 
 ```bash
 # The name of the release is the name of the PanfsTenant
@@ -359,7 +358,7 @@ test realms only, and Pod Security can block the tenant network. The [tenant cha
 lists all its values.
 
 <details>
-<summary><b>3.1.2 With the Makefile</b></summary>
+<summary><b>5.1.2 With the Makefile</b></summary>
 
 ```bash
 export USE_HELM=true                      # true uses the Helm charts, false the plain manifests
@@ -375,7 +374,7 @@ with the Pod Security level `privileged`. The [Tenant guide](./Tenant.md) descri
 </details>
 
 <details>
-<summary><b>3.1.3 With kubectl</b></summary>
+<summary><b>5.1.3 With kubectl</b></summary>
 
 ```bash
 kubectl create namespace "${TENANT_NAMESPACE}"
@@ -399,9 +398,9 @@ optional fields.
 
 </details>
 
-### 3.2 Install a StorageClass of the tenant
+### 5.2 Install a StorageClass of the tenant
 
-Once per StorageClass, after 3.1. A tenant can have several StorageClasses, for example with different volume
+Once per StorageClass, after 5.1. A tenant can have several StorageClasses, for example with different volume
 settings; the [StorageClass guide](./StorageClass.md) describes the settings. Each one is a `PanfsStorageClass` in
 the namespace of the tenant, from which the operator creates the StorageClass.
 A tenant without node labels mounts its volumes on every node, including the nodes of other tenants; see
@@ -413,7 +412,7 @@ STORAGE_CLASS_NAME=csi-panfs-storage-class  # one name per StorageClass: Storage
 
 Install it in one of three ways. Each waits until the phase of the `PanfsStorageClass` is `Ready`.
 
-#### 3.2.1 With Helm
+#### 5.2.1 With Helm
 
 ```bash
 # The name of the release is the name of the StorageClass
@@ -426,7 +425,7 @@ kubectl -n "${TENANT_NAMESPACE}" wait panfsstorageclass/"${STORAGE_CLASS_NAME}" 
 The [StorageClass chart readme](../charts/panfs-storageclass/Readme.md) lists all its values.
 
 <details>
-<summary><b>3.2.2 With the Makefile</b></summary>
+<summary><b>5.2.2 With the Makefile</b></summary>
 
 ```bash
 export STORAGE_CLASS_NAME
@@ -440,7 +439,7 @@ further StorageClass.
 </details>
 
 <details>
-<summary><b>3.2.3 With kubectl</b></summary>
+<summary><b>5.2.3 With kubectl</b></summary>
 
 ```bash
 sed -e "s|<STORAGE_CLASS_NAME>|${STORAGE_CLASS_NAME}|" \
@@ -455,7 +454,7 @@ Keep the filled-in file: the uninstall deletes the `PanfsStorageClass` with it.
 
 </details>
 
-### 3.3 Check the StorageClass with a demo pod
+### 5.3 Check the StorageClass with a demo pod
 
 The `PanfsTenant` and the `PanfsStorageClass` are `Ready`, and the StorageClass exists. The demo is a claim of the
 StorageClass `csi-panfs-storage-class` and a pod that mounts it. They run in the namespace `default`, not in the
@@ -476,7 +475,7 @@ kubectl exec single-pod -- sh -c 'echo hello > /data-1/f && cat /data-1/f'
 Delete the demo with `kubectl delete -f examples/k8s/dynamic-provisioning/single-pod.yaml`; the driver then deletes
 its volume. More workloads are in the [Usage guide](./Readme.md).
 
-## If a step fails
+## 6. If a step fails
 
 If the phase of the `PanfsTenant` or the `PanfsStorageClass` does not become `Ready`, its status and its events say
 why:
@@ -495,7 +494,7 @@ are deployed and ready.
 - **Pod Security:** the node pods of the tenant network need the Pod Security level `privileged`. On a cluster
   that enforces Pod Security, label the namespace of the tenant before the tenant is installed; see the
   [Tenant guide requirements](./Tenant.md#requirements).
-  The Makefile and kubectl ways of [3.1](#31-install-the-tenant) do this.
+  The Makefile and kubectl ways of [5.1](#51-install-the-tenant) do this.
 - **TLS:** `insecureSkipTLSVerify` is for test realms only: a host that poses as the realm can read the token.
   Leave out the setting when the system trust store of the driver containers trusts the realm certificate.
   For a certificate that a private CA signed, add the CA: `--set-file realm.caCert=<CA_CERT_FILE>` with Helm,
@@ -585,7 +584,7 @@ kubectl delete namespace csi-panfs
 
 ### Remove the cluster prerequisites
 
-If nothing else uses them, remove KMM and cert-manager, the reverse of [section 1](#1-prepare-the-cluster):
+If nothing else uses them, remove KMM and cert-manager, the reverse of [section 3](#3-prepare-the-kubernetes-cluster):
 
 ```bash
 make uninstall-k8s-prereq

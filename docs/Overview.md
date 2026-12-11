@@ -110,7 +110,7 @@ Plain manifests are in [deploy/k8s](../deploy/k8s/Readme.md).
 In single-tenant mode the driver uses the realm as it is, without multi-tenancy: it creates its volumes next to the
 other volumes of the realm, and the nodes mount them over their own network. This suits a realm that does not use
 tenants, and it needs less setup than a tenant with a tenant network. The setup is in
-[Prepare the realm](./Installation.md#prepare-the-realm) and [Install the tenant](./Installation.md#31-install-the-tenant).
+[Prepare the realm](./Installation.md#2-prepare-the-realm) and [Install the tenant](./Installation.md#51-install-the-tenant).
 
 | With a tenant network                               | In single-tenant mode                              |
 |:----------------------------------------------------|:---------------------------------------------------|
@@ -121,7 +121,7 @@ tenants, and it needs less setup than a tenant with a tenant network. The setup 
 
 Inside the realm, the volumes belong to the built-in tenant `platform`, with the id
 `00000000-0000-0000-0000-000000000000`. A realm that also holds tenants refuses, by default, every mount that arrives
-on its own network; allow single-tenant mounts first, as [Network](./Installation.md#network)
+on its own network; allow single-tenant mounts first, as [Network](./Installation.md#22-network)
 shows.
 
 - **Volumes.** The driver creates, expands and deletes volumes as it does in a tenant. A volume lives at the top of
