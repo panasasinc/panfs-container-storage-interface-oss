@@ -319,6 +319,9 @@ Then install the tenant in one of three ways. Each waits until the phase of the 
 
 #### 5.1.1 With Helm
 
+The chart creates the namespace of the tenant, a Secret with the address and the token of the realm, and the
+`PanfsTenant`:
+
 ```bash
 # The name of the release is the name of the PanfsTenant
 helm upgrade --install "${TENANT_NAMESPACE}" charts/panfs-tenant \
@@ -327,6 +330,8 @@ helm upgrade --install "${TENANT_NAMESPACE}" charts/panfs-tenant \
   --set realm.token="${REALM_TOKEN}" \
   --set network.enabled=true \
   --set tenant="${TENANT_NAMESPACE}" --wait
+
+# Wait until the operator reports the tenant as Ready: its nodes are on the tenant network
 kubectl -n "${TENANT_NAMESPACE}" wait panfstenant/"${TENANT_NAMESPACE}" \
   --for=jsonpath='{.status.phase}'=Ready --timeout=5m
 ```
