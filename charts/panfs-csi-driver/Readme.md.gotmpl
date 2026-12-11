@@ -8,24 +8,24 @@
 
 This chart installs the PanFS CSI driver: the controller that creates volumes through PanAPI, the node plugin that
 mounts them, and the KMM `Module` that loads the PanFS kernel module on the nodes.
-It also installs the PanFS Tenant operator and the resource definitions (CRDs) `PanfsNetwork` and `PanfsStorageClass`.
+It also installs the PanFS Tenant operator and the resource definitions (CRDs) `PanfsTenant` and `PanfsStorageClass`.
 Set `tenantOperator.enabled=false` to leave the operator out.
 Install the chart once per cluster, in the namespace `csi-panfs`.
 [Installation](../../docs/Installation.md) shows the full install, from an empty cluster to a pod with a PanFS volume.
 
 ## What the chart creates
 
-| Object                                         | Name                                                               | Purpose                                                              |
-|------------------------------------------------|--------------------------------------------------------------------|----------------------------------------------------------------------|
-| Deployment                                     | `csi-panfs-controller`                                             | Creates, expands and deletes volumes through PanAPI                  |
-| PodDisruptionBudget                            | `csi-panfs-controller-pdb`                                         | Keeps one controller during node drains                              |
-| DaemonSet                                      | `csi-panfs-node`                                                   | Mounts volumes on each node with the DFC (PanFS kernel client)       |
-| CSIDriver                                      | `com.vdura.csi.panfs`                                              | Registers the driver with Kubernetes                                 |
-| Module (KMM), when `kmm.enabled`               | `panfs`                                                            | Loads the PanFS kernel module, see [KMM](../../docs/KMM.md)          |
-| ServiceAccounts, ClusterRoles, Roles, bindings | `csi-panfs-...`                                                    | Permissions of the controller and the node plugin                    |
-| Deployment, when `tenantOperator.enabled`      | `panfs-tenant-operator`                                            | PanFS Tenant operator: serves `PanfsNetwork` and `PanfsStorageClass` |
-| CRDs, from `crds/`                             | `panfsnetworks`, `panfsstorageclasses`                             | Resource definitions of the operator, group `panfs.vdura.com`        |
-| ServiceAccount, ClusterRoles, bindings         | `panfs-tenant-operator`, `<namespace>-tenant-operator`, `...-node` | Permissions of the operator and its node pods                        |
+| Object                                         | Name                                                               | Purpose                                                             |
+|------------------------------------------------|--------------------------------------------------------------------|---------------------------------------------------------------------|
+| Deployment                                     | `csi-panfs-controller`                                             | Creates, expands and deletes volumes through PanAPI                 |
+| PodDisruptionBudget                            | `csi-panfs-controller-pdb`                                         | Keeps one controller during node drains                             |
+| DaemonSet                                      | `csi-panfs-node`                                                   | Mounts volumes on each node with the DFC (PanFS kernel client)      |
+| CSIDriver                                      | `com.vdura.csi.panfs`                                              | Registers the driver with Kubernetes                                |
+| Module (KMM), when `kmm.enabled`               | `panfs`                                                            | Loads the PanFS kernel module, see [KMM](../../docs/KMM.md)         |
+| ServiceAccounts, ClusterRoles, Roles, bindings | `csi-panfs-...`                                                    | Permissions of the controller and the node plugin                   |
+| Deployment, when `tenantOperator.enabled`      | `panfs-tenant-operator`                                            | PanFS Tenant operator: serves `PanfsTenant` and `PanfsStorageClass` |
+| CRDs, from `crds/`                             | `panfstenants`, `panfsstorageclasses`                              | Resource definitions of the operator, group `panfs.vdura.com`       |
+| ServiceAccount, ClusterRoles, bindings         | `panfs-tenant-operator`, `<namespace>-tenant-operator`, `...-node` | Permissions of the operator and its node pods                       |
 
 The chart creates no StorageClass and no Secret with realm credentials. The PanFS Tenant operator makes the
 StorageClasses, and the tenant chart makes the Secret.
@@ -42,7 +42,7 @@ See the [Tenant Guide](../../docs/Tenant.md) and the [StorageClass Guide](../../
 ## Install
 
 Create the namespace and the pull Secret of the DFC images first,
-as in [Installation 2.1](../../docs/Installation.md#21-create-the-namespace-and-the-pull-secret).
+as in [Installation 4.1](../../docs/Installation.md#41-create-the-namespace-and-the-pull-secret).
 Then, from the root of the repository:
 
 ```bash
@@ -121,12 +121,12 @@ helm uninstall csi-panfs --namespace csi-panfs --wait
 kubectl label nodes --all node.kubernetes.io/csi-driver.panfs.ready-
 ```
 
-Delete every `PanfsStorageClass` and `PanfsNetwork` object before `helm uninstall`, while the operator still runs.
+Delete every `PanfsStorageClass` and `PanfsTenant` object before `helm uninstall`, while the operator still runs.
 The operator removes the StorageClasses and the tenant networks of these objects. Helm keeps the two CRDs,
 so delete them at the end:
 
 ```bash
-kubectl delete crd panfsstorageclasses.panfs.vdura.com panfsnetworks.panfs.vdura.com
+kubectl delete crd panfsstorageclasses.panfs.vdura.com panfstenants.panfs.vdura.com
 ```
 
 ## Values

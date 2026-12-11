@@ -31,9 +31,24 @@ realm:
 # When it is set, the chart creates no Secret and `realm` is not used. Use it to keep the token out of the Helm values.
 existingSecret: ""
 
-# -- Labels that select the nodes of the tenant. Without them, all nodes of the cluster are put on the tenant network.
+network:
+  # -- Put the nodes of the tenant on the tenant network (VLAN or VXLAN): the operator runs a pod on every node of
+  # the tenant, and the volumes of the tenant are bound to the nodes where the network works. Leave it `false` for a
+  # realm that the nodes reach over their own network, for example the platform tenant: the
+  # operator then starts no pods, and the values `vlanParentInterface`, `interval`, `firewalldZone` and
+  # `detachOnRemoval` are not used.
+  enabled: false
+
+# -- The nodes of the tenant, as the value of the node label `panfs.vdura.com/tenant`: `tenant=acme` selects the
+# nodes with the label `panfs.vdura.com/tenant=acme`. It is the value of the node label, not the name of the realm
+# tenant, which the operator reads from the token. The volumes of the tenant are bound to these nodes, with or
+# without a tenant network. Without `tenant` and `nodeSelector`, all nodes of the cluster are nodes of the tenant.
+tenant: ""
+
+# -- The nodes of the tenant, by any labels: the long form of `tenant`, for nodes that carry other labels.
+# Set `tenant` or `nodeSelector`, not both.
 nodeSelector: {}
-  # panfs.vdura.com/tenant: <TENANT_NAMESPACE>
+  # node-role.example.com/storage: "true"
 
 # -- Only for a realm that places subnets on VLAN segments: the interface of the nodes that carries the VLAN.
 # Leave it empty to use the default of the operator: the interface with the underlay address of the node.
@@ -53,16 +68,17 @@ firewalldZone:
 # @default -- `null`
 detachOnRemoval:
 
-# -- Check the namespace before anything is created: it has no other `PanfsNetwork`, and the Secret that
+# -- Check the namespace before anything is created: it has no other `PanfsTenant`, and the Secret that
 # `existingSecret` names exists with the keys `api` and `token`. The install stops with a message otherwise.
 # Helm reads these objects with the permissions of the user who runs it. Set it to `false` to install first and let the operator
 # report the state in the status of the resource.
 checkNamespace: true
 
-# The test of `helm test <release>`: a pod that waits until the PanfsNetwork of the release is Ready.
+# The test of `helm test <release>`: a pod that waits until the PanfsTenant of the release is Ready.
+# Without `network.enabled` there is no PanfsTenant and no test.
 test:
   # -- Create the ServiceAccount, the Role and the RoleBinding of the test pod with the release.
-  # The Role allows reading the PanfsNetwork of the release only. With `false`, `helm test` has no test.
+  # The Role allows reading the PanfsTenant of the release only. With `false`, `helm test` has no test.
   enabled: true
   # -- Image of the test pod. It must have `kubectl`
   image: registry.k8s.io/kubectl:v1.33.1
@@ -73,5 +89,5 @@ test:
 
 # -- Stop the install when the PanFS Tenant operator is not installed in the cluster.
 # Set it to `false` for tools that render the chart without a cluster and cannot pass
-# `--api-versions panfs.vdura.com/v1alpha1/PanfsNetwork`, for example `helm lint`.
+# `--api-versions panfs.vdura.com/v1alpha1/PanfsTenant`, for example `helm lint`.
 checkOperator: true

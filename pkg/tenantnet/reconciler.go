@@ -70,7 +70,7 @@ type Config struct {
 	SecretDir string
 	// ReadyLabelKey is the key of the node label that reports a working tenant network.
 	ReadyLabelKey string
-	// ReadyValue is the value of that label. The operator sets it to the namespace of the PanfsNetwork;
+	// ReadyValue is the value of that label. The operator sets it to the namespace of the PanfsTenant;
 	// an empty value means the tenant name.
 	ReadyValue string
 	// ReadyFile is created while the tenant network works; the readiness probe checks it.
@@ -97,7 +97,7 @@ type Reconciler struct {
 	Firewall *Firewalld
 	// Kube sets the node label. A nil client switches the label off, for a run outside a cluster.
 	Kube kubernetes.Interface
-	// Events reports changes on the PanfsNetwork of this pod. A nil sink switches the events off.
+	// Events reports changes on the PanfsTenant of this pod. A nil sink switches the events off.
 	Events *EventSink
 	Log    klog.Logger
 

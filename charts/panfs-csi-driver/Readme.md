@@ -8,24 +8,24 @@ A Helm chart for deploying the VDURA PanFS CSI driver, the PanFS Tenant operator
 
 This chart installs the PanFS CSI driver: the controller that creates volumes through PanAPI, the node plugin that
 mounts them, and the KMM `Module` that loads the PanFS kernel module on the nodes.
-It also installs the PanFS Tenant operator and the resource definitions (CRDs) `PanfsNetwork` and `PanfsStorageClass`.
+It also installs the PanFS Tenant operator and the resource definitions (CRDs) `PanfsTenant` and `PanfsStorageClass`.
 Set `tenantOperator.enabled=false` to leave the operator out.
 Install the chart once per cluster, in the namespace `csi-panfs`.
 [Installation](../../docs/Installation.md) shows the full install, from an empty cluster to a pod with a PanFS volume.
 
 ## What the chart creates
 
-| Object                                         | Name                                                               | Purpose                                                              |
-|------------------------------------------------|--------------------------------------------------------------------|----------------------------------------------------------------------|
-| Deployment                                     | `csi-panfs-controller`                                             | Creates, expands and deletes volumes through PanAPI                  |
-| PodDisruptionBudget                            | `csi-panfs-controller-pdb`                                         | Keeps one controller during node drains                              |
-| DaemonSet                                      | `csi-panfs-node`                                                   | Mounts volumes on each node with the DFC (PanFS kernel client)       |
-| CSIDriver                                      | `com.vdura.csi.panfs`                                              | Registers the driver with Kubernetes                                 |
-| Module (KMM), when `kmm.enabled`               | `panfs`                                                            | Loads the PanFS kernel module, see [KMM](../../docs/KMM.md)          |
-| ServiceAccounts, ClusterRoles, Roles, bindings | `csi-panfs-...`                                                    | Permissions of the controller and the node plugin                    |
-| Deployment, when `tenantOperator.enabled`      | `panfs-tenant-operator`                                            | PanFS Tenant operator: serves `PanfsNetwork` and `PanfsStorageClass` |
-| CRDs, from `crds/`                             | `panfsnetworks`, `panfsstorageclasses`                             | Resource definitions of the operator, group `panfs.vdura.com`        |
-| ServiceAccount, ClusterRoles, bindings         | `panfs-tenant-operator`, `<namespace>-tenant-operator`, `...-node` | Permissions of the operator and its node pods                        |
+| Object                                         | Name                                                               | Purpose                                                             |
+|------------------------------------------------|--------------------------------------------------------------------|---------------------------------------------------------------------|
+| Deployment                                     | `csi-panfs-controller`                                             | Creates, expands and deletes volumes through PanAPI                 |
+| PodDisruptionBudget                            | `csi-panfs-controller-pdb`                                         | Keeps one controller during node drains                             |
+| DaemonSet                                      | `csi-panfs-node`                                                   | Mounts volumes on each node with the DFC (PanFS kernel client)      |
+| CSIDriver                                      | `com.vdura.csi.panfs`                                              | Registers the driver with Kubernetes                                |
+| Module (KMM), when `kmm.enabled`               | `panfs`                                                            | Loads the PanFS kernel module, see [KMM](../../docs/KMM.md)         |
+| ServiceAccounts, ClusterRoles, Roles, bindings | `csi-panfs-...`                                                    | Permissions of the controller and the node plugin                   |
+| Deployment, when `tenantOperator.enabled`      | `panfs-tenant-operator`                                            | PanFS Tenant operator: serves `PanfsTenant` and `PanfsStorageClass` |
+| CRDs, from `crds/`                             | `panfstenants`, `panfsstorageclasses`                              | Resource definitions of the operator, group `panfs.vdura.com`       |
+| ServiceAccount, ClusterRoles, bindings         | `panfs-tenant-operator`, `<namespace>-tenant-operator`, `...-node` | Permissions of the operator and its node pods                       |
 
 The chart creates no StorageClass and no Secret with realm credentials. The PanFS Tenant operator makes the
 StorageClasses, and the tenant chart makes the Secret.
@@ -42,7 +42,7 @@ See the [Tenant Guide](../../docs/Tenant.md) and the [StorageClass Guide](../../
 ## Install
 
 Create the namespace and the pull Secret of the DFC images first,
-as in [Installation 2.1](../../docs/Installation.md#21-create-the-namespace-and-the-pull-secret).
+as in [Installation 4.1](../../docs/Installation.md#41-create-the-namespace-and-the-pull-secret).
 Then, from the root of the repository:
 
 ```bash
@@ -121,12 +121,12 @@ helm uninstall csi-panfs --namespace csi-panfs --wait
 kubectl label nodes --all node.kubernetes.io/csi-driver.panfs.ready-
 ```
 
-Delete every `PanfsStorageClass` and `PanfsNetwork` object before `helm uninstall`, while the operator still runs.
+Delete every `PanfsStorageClass` and `PanfsTenant` object before `helm uninstall`, while the operator still runs.
 The operator removes the StorageClasses and the tenant networks of these objects. Helm keeps the two CRDs,
 so delete them at the end:
 
 ```bash
-kubectl delete crd panfsstorageclasses.panfs.vdura.com panfsnetworks.panfs.vdura.com
+kubectl delete crd panfsstorageclasses.panfs.vdura.com panfstenants.panfs.vdura.com
 ```
 
 ## Values
@@ -188,17 +188,17 @@ kubectl delete crd panfsstorageclasses.panfs.vdura.com panfsnetworks.panfs.vdura
 | nodeServer.updateStrategy.rollingUpdate.maxUnavailable | string | `"100%"` | Node pods that may be unavailable during an update. |
 | nodeServer.updateStrategy.type | string | `"RollingUpdate"` | Update strategy type of the node DaemonSet: `RollingUpdate` or `OnDelete`. |
 | seLinux | bool | `true` | Mount `/sys/fs/selinux` and `/etc/selinux` of the host into the node plugin container, for nodes with SELinux. Both directories must exist on every node. Set it to `false` on nodes without SELinux. |
-| tenantOperator.detachOnRemoval | bool | `true` | Default for what a node pod does when its node leaves the tenant: the node no longer matches the PanfsNetwork `nodeSelector`, or the node or the PanfsNetwork is deleted. With `true`, the pod removes the tenant interface and detaches the node from the subnet; with `false`, both stay. A restart or an upgrade never detaches a node. |
+| tenantOperator.detachOnRemoval | bool | `true` | Default for what a node pod does when its node leaves the tenant: the node no longer matches the PanfsTenant `nodeSelector`, or the node or the PanfsTenant is deleted. With `true`, the pod removes the tenant interface and detaches the node from the subnet; with `false`, both stay. A restart or an upgrade never detaches a node. |
 | tenantOperator.enabled | bool | `true` | Install the PanFS Tenant operator. With `false`, nothing makes a StorageClass from a PanfsStorageClass. |
 | tenantOperator.firewalldZone | string | `"trusted"` | Default firewalld zone that the tenant interface is moved to on nodes that run firewalld. The realm opens connections to the PanFS client, and the default zone usually drops them. Set it to an empty string to leave firewalld alone. |
 | tenantOperator.image | string | `...` | Image of the PanFS Tenant operator. The node pods it creates and the test pod use the same image. |
 | tenantOperator.interval | string | `"30s"` | Default time between two checks of the tenant network on a node. At least `1s`. |
 | tenantOperator.logLevel | int | `2` | Log verbosity (klog level) of the operator and of the node pods |
-| tenantOperator.nodeImagePullSecrets | list | `[]` | Names of image pull secrets for the node pods that the operator creates, only when `tenantOperator.image` is in a private registry. The node pods run in the namespace of each PanfsNetwork, so each Secret must exist there. |
+| tenantOperator.nodeImagePullSecrets | list | `[]` | Names of image pull secrets for the node pods that the operator creates, only when `tenantOperator.image` is in a private registry. The node pods run in the namespace of each PanfsTenant, so each Secret must exist there. |
 | tenantOperator.nodePriorityClassName | string | `""` | Priority class of the node pods |
 | tenantOperator.pullPolicy | string | `"IfNotPresent"` | Image pull policy of the operator, of the node pods it creates, and of the test pod. |
 | tenantOperator.resources | object | `{}` | Resource requests and limits of the operator container |
-| tenantOperator.resync | string | `"15s"` | Time between two passes of the operator over the PanfsNetwork and the PanfsStorageClass resources. At least `1s`. |
+| tenantOperator.resync | string | `"15s"` | Time between two passes of the operator over the PanfsTenant and the PanfsStorageClass resources. At least `1s`. |
 | tenantOperator.test.enabled | bool | `true` | Create the ServiceAccount and the read-only permissions of the test pod with the release. The pod runs the operator image with `--check`. With `false`, `helm test` has no test. |
 | tenantOperator.test.timeout | string | `"120s"` | How long the check waits for the operator to be available and to process every resource |
 | tenantOperator.vlanParentInterface | string | `""` | Only for a realm that places subnets on VLAN segments: default name of the interface of the nodes that carries the VLAN. An empty value means the interface with the underlay address of the node. |

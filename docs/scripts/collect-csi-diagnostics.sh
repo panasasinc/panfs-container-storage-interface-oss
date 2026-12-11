@@ -98,7 +98,7 @@ else
 fi
 
 echo "PanFS Tenant operator"
-run 30-operator-crds.txt "kubectl get crd panfsnetworks.panfs.vdura.com panfsstorageclasses.panfs.vdura.com"
+run 30-operator-crds.txt "kubectl get crd panfstenants.panfs.vdura.com panfsstorageclasses.panfs.vdura.com"
 # The operator can run under any release name: find its Deployment by its image.
 for deployment in $(kubectl get deployments -A -o jsonpath='{range .items[*]}{.metadata.namespace}{"/"}{.metadata.name}{" "}{.spec.template.spec.containers[*].image}{"\n"}{end}' 2>/dev/null |
     awk '$0 ~ /panfs-tenant-operator/ {print $1}'); do
@@ -111,23 +111,23 @@ done
 [ -e "${OUTPUT_DIR}/31-operator-describe.txt" ] ||
     echo "No Deployment with the image panfs-tenant-operator: the operator is not installed" >"${OUTPUT_DIR}/31-operator-describe.txt"
 
-if kubectl get crd panfsnetworks.panfs.vdura.com >/dev/null 2>&1; then
+if kubectl get crd panfstenants.panfs.vdura.com >/dev/null 2>&1; then
     echo "Tenant networks"
-    run 40-panfsnetworks.txt "kubectl get panfsnetworks -A -o wide"
-    run 40-panfsnetworks.txt "kubectl get nodes -L panfs.vdura.com/tenant,panfs.vdura.com/tenant-network"
+    run 40-panfstenants.txt "kubectl get panfstenants -A -o wide"
+    run 40-panfstenants.txt "kubectl get nodes -L panfs.vdura.com/tenant,panfs.vdura.com/tenant-network"
     run 41-calico-env.txt "kubectl -n kube-system get daemonset calico-node -o jsonpath='{.spec.template.spec.containers[0].env}'"
-    for network in $(names panfsnetworks); do
+    for network in $(names panfstenants); do
         ns=${network%%/*}
         name=${network#*/}
         prefix="42-${ns}-${name}"
-        run "${prefix}-panfsnetwork.txt" "kubectl -n ${ns} describe panfsnetwork ${name}"
-        run "${prefix}-panfsnetwork.txt" "kubectl -n ${ns} get panfsnetwork ${name} -o yaml"
-        run "${prefix}-panfsnetwork.txt" "kubectl -n ${ns} get events --field-selector involvedObject.kind=PanfsNetwork --sort-by=.lastTimestamp"
+        run "${prefix}-panfstenant.txt" "kubectl -n ${ns} describe panfstenant ${name}"
+        run "${prefix}-panfstenant.txt" "kubectl -n ${ns} get panfstenant ${name} -o yaml"
+        run "${prefix}-panfstenant.txt" "kubectl -n ${ns} get events --field-selector involvedObject.kind=PanfsTenant --sort-by=.lastTimestamp"
         run "${prefix}-pods.txt" "kubectl -n ${ns} get daemonset panfs-tenant-network-${name} -o wide"
         run "${prefix}-pods.txt" "kubectl -n ${ns} describe pods -l app=panfs-tenant-network-${name}"
         run "${prefix}-pod-logs.txt" "kubectl -n ${ns} logs -l app=panfs-tenant-network-${name} --all-containers --prefix --tail=500 --max-log-requests=100"
         # The realm Secret: only the names of its keys, never the values
-        secret=$(kubectl -n "${ns}" get panfsnetwork "${name}" -o jsonpath='{.spec.realmSecretName}' 2>/dev/null)
+        secret=$(kubectl -n "${ns}" get panfstenant "${name}" -o jsonpath='{.spec.realmSecretName}' 2>/dev/null)
         if [ -n "${secret}" ]; then
             run "${prefix}-realm-secret-keys.txt" "kubectl -n ${ns} get secret ${secret} -o go-template='{{range \$k, \$v := .data}}{{\$k}}{{\"\\n\"}}{{end}}'"
         fi
@@ -186,7 +186,7 @@ Driver namespace: ${DRIVER_NAMESPACE}
 60-64  StorageClasses, volumes, claims that are not bound, pods that are not running
 70-72  Events of the cluster, admission webhooks, OpenShift SCCs
 
-Start with 03 (versions), then the phase of every PanfsNetwork and PanfsStorageClass (40, 50),
+Start with 03 (versions), then the phase of every PanfsTenant and PanfsStorageClass (40, 50),
 then the events and the logs. See docs/Troubleshooting.md, docs/Tenant.md and docs/StorageClass.md.
 EOF
 

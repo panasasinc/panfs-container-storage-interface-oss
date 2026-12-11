@@ -230,7 +230,7 @@ helm upgrade --install <STORAGE_CLASS_NAME>-retain charts/panfs-storageclass \
 ```
 
 Existing volumes keep their policy; switch them with [scenario 3](#scenario-3-keep-the-data-of-every-volume-of-a-storageclass).
-The [StorageClass guide](./StorageClass.md#with-a-tenant-network) lists the other values.
+The [StorageClass guide](./StorageClass.md#with-a-panfstenant) lists the other values.
 
 ### Scenario 5: Use a retained volume again
 

@@ -14,7 +14,7 @@
 # limitations under the License.
 
 # Purpose:
-# Deploy and remove one tenant: a namespace, a realm Secret and a PanfsNetwork. The namespace, the PanfsNetwork and
+# Deploy and remove one tenant: a namespace, a realm Secret and a PanfsTenant. The namespace, the PanfsTenant and
 # the Helm release all have the name TENANT_NAMESPACE; the Secret is named TENANT_NAMESPACE-realm. Without
 # TENANT_NAMESPACE every command does nothing: the realm is reachable without a tenant network.
 #
@@ -22,7 +22,7 @@
 #   tenant.sh info        print the settings and check them
 #   tenant.sh check       check the settings only
 #   tenant.sh deploy      deploy with Helm (USE_HELM=true) or the template, and wait until the network is Ready
-#   tenant.sh uninstall   delete the PanfsNetwork (with Helm when it has a Helm release), wait, then the namespace
+#   tenant.sh uninstall   delete the PanfsTenant (with Helm when it has a Helm release), wait, then the namespace
 #
 # Settings: USE_HELM, TENANT_NAMESPACE, TENANT_NODE_SELECTOR (one label key=value), REALM_API, REALM_TOKEN,
 # REALM_CA_CERT, REALM_INSECURE_SKIP_TLS_VERIFY.
@@ -31,7 +31,7 @@
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 readonly CHART="charts/panfs-tenant"
-readonly TEMPLATE="deploy/k8s/tenant/template-panfsnetwork.yaml"
+readonly TEMPLATE="deploy/k8s/tenant/template-panfstenant.yaml"
 readonly NAME="${TENANT_NAMESPACE:-}"
 # The Secret does not take the release name, so that it never collides with a Secret of an earlier chart release.
 readonly SECRET_NAME="${NAME}-realm"
@@ -64,8 +64,8 @@ cmd_info() {
 }
 
 deploy_with_helm() {
-    local args=(--namespace "${NAME}" --set existingSecret="${SECRET_NAME}" --wait)
-    heading "Deploying PanfsNetwork '${NAME}' with Helm..."
+    local args=(--namespace "${NAME}" --set existingSecret="${SECRET_NAME}" --set network.enabled=true --wait)
+    heading "Deploying PanfsTenant '${NAME}' with Helm..."
     if [[ -n "${NODE_SELECTOR}" ]]; then
         args+=(--set-string "nodeSelector.${LABEL_KEY//./\\.}=${LABEL_VALUE}")
     fi
@@ -74,7 +74,7 @@ deploy_with_helm() {
 
 deploy_with_template() {
     local selector
-    heading "Deploying PanfsNetwork '${NAME}' with the template ${TEMPLATE}..."
+    heading "Deploying PanfsTenant '${NAME}' with the template ${TEMPLATE}..."
     if [[ -n "${NODE_SELECTOR}" ]]; then
         selector=(-e "s|<LABEL_KEY>: <LABEL_VALUE>|${LABEL_KEY}: \"${LABEL_VALUE}\"|")
     else
@@ -102,9 +102,9 @@ cmd_deploy() {
     else
         deploy_with_template
     fi
-    wait_ready PanfsNetwork "${NAME}" "${NAME}" 5m
-    kubectl -n "${NAME}" get panfsnetwork "${NAME}"
-    success "PanfsNetwork '${NAME}' is deployed"
+    wait_ready PanfsTenant "${NAME}" "${NAME}" 5m
+    kubectl -n "${NAME}" get panfstenant "${NAME}"
+    success "PanfsTenant '${NAME}' is deployed"
 }
 
 cmd_uninstall() {
@@ -112,16 +112,16 @@ cmd_uninstall() {
         notice "TENANT_NAMESPACE is not set: no tenant to uninstall"
         return 0
     fi
-    heading "Uninstalling PanfsNetwork '${NAME}'..."
-    # Delete the PanfsNetwork and wait before the namespace goes: in a namespace that is being deleted, the node pods
+    heading "Uninstalling PanfsTenant '${NAME}'..."
+    # Delete the PanfsTenant and wait before the namespace goes: in a namespace that is being deleted, the node pods
     # can lose their permissions before they have cleaned up their nodes.
     if helm_release_exists "${NAME}" "${NAME}"; then
         helm uninstall "${NAME}" --namespace "${NAME}" --wait --cascade foreground --timeout "${UNINSTALL_TIMEOUT}" || exit 1
-    elif crd_exists panfsnetworks.panfs.vdura.com; then
-        kubectl -n "${NAME}" delete panfsnetwork "${NAME}" --ignore-not-found --timeout="${UNINSTALL_TIMEOUT}" || exit 1
+    elif crd_exists panfstenants.panfs.vdura.com; then
+        kubectl -n "${NAME}" delete panfstenant "${NAME}" --ignore-not-found --timeout="${UNINSTALL_TIMEOUT}" || exit 1
     fi
     kubectl delete namespace "${NAME}" --ignore-not-found --timeout="${UNINSTALL_TIMEOUT}" || exit 1
-    success "PanfsNetwork '${NAME}' is uninstalled"
+    success "PanfsTenant '${NAME}' is uninstalled"
 }
 
 run_command "$@"

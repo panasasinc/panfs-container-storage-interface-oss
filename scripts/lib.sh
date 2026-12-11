@@ -122,7 +122,7 @@ realm_secret() {
         kubectl apply -f - || exit 1
 }
 
-# wait_ready KIND NAME NAMESPACE TIMEOUT - wait until a PanfsNetwork or a PanfsStorageClass has the phase Ready
+# wait_ready KIND NAME NAMESPACE TIMEOUT - wait until a PanfsTenant or a PanfsStorageClass has the phase Ready
 wait_ready() {
     local kind="$1" name="$2" namespace="$3" timeout="$4"
     heading "Waiting for ${kind} '${name}' to be Ready..."

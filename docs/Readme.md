@@ -25,7 +25,6 @@ This page shows how workloads use PanFS volumes. The other documents of this fol
 | [Claims and volumes](./Volumes.md)      | Know what each field of a claim does, and when a volume and its data are deleted      |
 | [Tenant](./Tenant.md)                   | Check the PanFS Tenant operator, set up the network of a tenant, and fix it           |
 | [StorageClass](./StorageClass.md)       | Create a StorageClass with `PanfsStorageClass`, and fix it                            |
-| [Single tenant](./SingleTenantMode.md)  | Use single-tenant mode: the driver on a realm without multi-tenancy                   |
 | [KMM](./KMM.md)                         | Load the PanFS kernel module on the nodes with Kernel Module Management               |
 | [SELinux](./SELinux.md)                 | Run the driver on nodes with SELinux                                                  |
 | [Troubleshooting](./Troubleshooting.md) | Find the cause of a problem, and collect data for VDURA Technical Support             |
@@ -52,7 +51,7 @@ flowchart LR
 
 - The PanFS CSI driver is installed. See [Installation](Installation.md).
 - A PanFS StorageClass exists. See the [StorageClass Guide](StorageClass.md).
-- With a tenant network, the network of the tenant is `Ready`. See the [Tenant Guide](Tenant.md).
+- The `PanfsTenant` of the tenant is `Ready`, with or without a tenant network. See the [Tenant Guide](Tenant.md).
 
 The examples use the StorageClass name `csi-panfs-storage-class`. Install your StorageClass under that name, or
 change `storageClassName` in your copy of the example. For example, with the StorageClass `<TENANT_NAMESPACE>-storage`:
@@ -182,8 +181,9 @@ A static volume gets no mount address from the CSI controller. Without the `rmli
 the host of the PanAPI address in the Secret. Set the attribute when the realm serves the tenant's volumes from
 another address. It holds one address, or several separated by `;`: the node mounts from the first one.
 
-With a tenant network, the pods must run on the nodes of the tenant. Add node affinity on the ready label of the
-tenant to the PersistentVolume:
+When the tenant binds its volumes to nodes, the pods must run on the nodes of the tenant. Add node affinity on the
+labels of `status.topology` of the `PanfsTenant` to the PersistentVolume, for example, with a tenant network, on the
+ready label:
 
 ```yaml
   nodeAffinity:

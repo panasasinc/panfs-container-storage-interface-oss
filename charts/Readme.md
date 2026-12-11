@@ -6,11 +6,11 @@ This folder holds the three Helm charts that install the PanFS CSI driver and co
 to PanFS tenants. One chart is installed once per cluster, and two are installed for each tenant.
 [Installation](../docs/Installation.md) shows the full install, step by step.
 
-| Chart                                                | What it installs                                                                              | Install          | Namespace            | Checks before it installs                                                 |
-|:-----------------------------------------------------|:----------------------------------------------------------------------------------------------|:-----------------|:---------------------|:--------------------------------------------------------------------------|
-| [panfs-csi-driver](./panfs-csi-driver/Readme.md)     | The CSI driver, the PanFS Tenant operator and the CRDs `PanfsNetwork` and `PanfsStorageClass` | Once per cluster | `csi-panfs`          | None                                                                      |
-| [panfs-tenant](./panfs-tenant/Readme.md)             | The realm Secret (PanAPI address and token) and the `PanfsNetwork` of one tenant              | Once per tenant  | `<TENANT_NAMESPACE>` | The operator CRD exists; no other `PanfsNetwork` in the namespace         |
-| [panfs-storageclass](./panfs-storageclass/Readme.md) | A `PanfsStorageClass`, from which the operator makes a StorageClass                           | Per StorageClass | `<TENANT_NAMESPACE>` | The operator CRD exists; the `PanfsNetwork` is `Ready`; the Secret exists |
+| Chart                                                | What it installs                                                                             | Install          | Namespace            | Checks before it installs                                                |
+|:-----------------------------------------------------|:---------------------------------------------------------------------------------------------|:-----------------|:---------------------|:-------------------------------------------------------------------------|
+| [panfs-csi-driver](./panfs-csi-driver/Readme.md)     | The CSI driver, the PanFS Tenant operator and the CRDs `PanfsTenant` and `PanfsStorageClass` | Once per cluster | `csi-panfs`          | None                                                                     |
+| [panfs-tenant](./panfs-tenant/Readme.md)             | A realm Secret and a `PanfsTenant`; `network.enabled` adds the tenant network                | Once per tenant  | `<TENANT_NAMESPACE>` | The operator CRD exists; no other `PanfsTenant` in the namespace         |
+| [panfs-storageclass](./panfs-storageclass/Readme.md) | A `PanfsStorageClass`, from which the operator makes a StorageClass                          | Per StorageClass | `<TENANT_NAMESPACE>` | The operator CRD exists; the `PanfsTenant` is `Ready`; the Secret exists |
 
 ## How the charts fit together
 
@@ -27,12 +27,15 @@ flowchart LR
 
 - **panfs-csi-driver** creates and deletes volumes through PanAPI, and mounts them on the nodes with the DFC
   (the PanFS kernel client). It holds no realm credentials. It also installs the PanFS Tenant operator and the two CRDs.
-  The operator watches the `PanfsNetwork` and `PanfsStorageClass` objects. For a `PanfsNetwork`,
-  it starts the tenant network on the nodes. For a `PanfsStorageClass`, it creates the StorageClass.
-- **panfs-tenant** holds what one tenant needs: the Secret with the PanAPI address and the service account
-  token, and the network of the tenant. Install one release in the namespace of each tenant.
-- **panfs-storageclass** describes a StorageClass of the tenant: the volume parameters, and which nodes
-  can use it. Install one release for each StorageClass that you need.
+  The operator watches the `PanfsTenant` and `PanfsStorageClass` objects. For a `PanfsTenant`,
+  with `network.enabled`, it starts the tenant network on the nodes. For a `PanfsStorageClass`, it creates the StorageClass.
+- **panfs-tenant** holds what one tenant needs: a Secret with the PanAPI address and the service account token,
+  named after the release, and a `PanfsTenant`. With `network.enabled=true`, the operator also puts the nodes of the
+  tenant on the tenant network. Without it (the default), the operator starts no pods, and the nodes reach the realm
+  over their own network (the platform tenant). Install one release in the namespace of each tenant.
+- **panfs-storageclass** describes a StorageClass of the tenant: the volume parameters. The nodes that can use it
+  come from the `PanfsTenant` of the namespace, and no credentials are needed there.
+  Install one release for each StorageClass that you need.
 
 ## Use the charts
 

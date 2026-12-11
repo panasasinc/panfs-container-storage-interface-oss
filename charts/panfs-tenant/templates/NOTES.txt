@@ -1,26 +1,44 @@
+{{- $nodeSelector := .Values.nodeSelector }}
+{{- if .Values.tenant }}
+{{- $nodeSelector = dict "panfs.vdura.com/tenant" (toString .Values.tenant) }}
+{{- end }}
+{{- $labels := list }}
+{{- range $key, $value := $nodeSelector }}
+{{- $labels = append $labels (printf "%s=%s" $key $value) }}
+{{- end }}
 The PanFS tenant {{ .Release.Name }} is set up in namespace {{ .Release.Namespace }}.
+{{- if .Values.network.enabled }}
 
-The PanFS Tenant operator now puts the {{ if .Values.nodeSelector }}selected nodes{{ else }}nodes of the cluster{{ end }} on the network of the tenant.
+The PanFS Tenant operator now puts {{ if $labels }}the nodes with the label {{ join "," $labels }}{{ else }}all nodes of the cluster{{ end }}
+on the network of the tenant. A node where the network works gets the label panfs.vdura.com/tenant-network={{ .Release.Namespace }}.
+{{- else }}
+
+No tenant network (network.enabled=false): the nodes reach the realm over their own network, as with the platform
+mode, and the operator starts no pods. The nodes of the tenant: {{ if $labels }}those with the label {{ join "," $labels }}{{ else }}all nodes of the cluster{{ end }}.
+{{- end }}
+
 Check the result:
 
-   kubectl -n {{ .Release.Namespace }} get panfsnetwork {{ .Release.Name }}
-   kubectl -n {{ .Release.Namespace }} describe panfsnetwork {{ .Release.Name }}
-
+   kubectl -n {{ .Release.Namespace }} get panfstenant {{ .Release.Name }} -o wide
+   kubectl -n {{ .Release.Namespace }} describe panfstenant {{ .Release.Name }}
 {{- if .Values.test.enabled }}
 
 Or let Helm check it; the command fails when the phase does not become Ready in {{ .Values.test.timeout }}:
 
    helm test {{ .Release.Name }} --namespace {{ .Release.Namespace }}
+{{- end }}
 
-{{ end -}}
 The phase must become Ready. A resource that stays without a status means that the operator is not running;
 look at its pod in the namespace where the chart panfs-csi-driver is installed.
-
-A ready node has the label panfs.vdura.com/tenant-network={{ .Release.Namespace }}.
 
 When the phase is Ready, create a StorageClass of the tenant with the chart panfs-storageclass, in this namespace.
 The name of the release is the name of the StorageClass:
 
    helm install <STORAGE_CLASS_NAME> charts/panfs-storageclass --namespace {{ .Release.Namespace }}
 
-Every volume of that StorageClass is bound to the ready nodes, so a workload needs no node selector.
+{{ if or $labels .Values.network.enabled -}}
+Its volumes are bound to the nodes of the tenant (status.topology of the PanfsTenant), so a workload needs no
+node selector.
+{{- else -}}
+Its volumes are not bound to any node: every node with the PanFS CSI node plugin can mount them.
+{{- end }}

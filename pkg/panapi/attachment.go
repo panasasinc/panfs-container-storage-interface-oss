@@ -95,18 +95,28 @@ func SplitRMList(rmlist string) []string {
 	return addresses
 }
 
-// GetTenantNetwork returns the tenant of the token, its subnet, and the director addresses on that subnet.
-func (c *Client) GetTenantNetwork(ctx context.Context, secrets map[string]string) (*TenantNetwork, error) {
+// GetTenantName returns the name of the tenant that the token belongs to. It works for every tenant,
+// the platform tenant included, and needs no tenant network.
+func (c *Client) GetTenantName(ctx context.Context, secrets map[string]string) (string, error) {
 	var me authMeResponse
 	if err := c.do(ctx, secrets, http.MethodGet, authMePath, nil, &me); err != nil {
-		return nil, err
+		return "", err
 	}
 	if me.TenantID == "" {
-		return nil, fmt.Errorf("%w: the token belongs to no tenant", ErrorInvalidArgument)
+		return "", fmt.Errorf("%w: the token belongs to no tenant", ErrorInvalidArgument)
 	}
 
 	var tenant tenantGetResponse
 	if err := c.do(ctx, secrets, http.MethodGet, tenantsPath+"/"+url.PathEscape(me.TenantID), nil, &tenant); err != nil {
+		return "", err
+	}
+	return tenant.Tenant.Name, nil
+}
+
+// GetTenantNetwork returns the tenant of the token, its subnet, and the director addresses on that subnet.
+func (c *Client) GetTenantNetwork(ctx context.Context, secrets map[string]string) (*TenantNetwork, error) {
+	tenantName, err := c.GetTenantName(ctx, secrets)
+	if err != nil {
 		return nil, err
 	}
 
@@ -115,7 +125,7 @@ func (c *Client) GetTenantNetwork(ctx context.Context, secrets map[string]string
 		return nil, err
 	}
 	if len(list.Subnets) == 0 {
-		return nil, fmt.Errorf("%w: tenant %q has no subnet", ErrorNotFound, tenant.Tenant.Name)
+		return nil, fmt.Errorf("%w: tenant %q has no subnet", ErrorNotFound, tenantName)
 	}
 
 	// A tenant has one subnet today; see GetMountAddress.
@@ -126,7 +136,7 @@ func (c *Client) GetTenantNetwork(ctx context.Context, secrets map[string]string
 	}
 
 	return &TenantNetwork{
-		TenantName: tenant.Tenant.Name,
+		TenantName: tenantName,
 		SubnetID:   subnetID,
 		Directors:  SplitRMList(info.RMList),
 	}, nil

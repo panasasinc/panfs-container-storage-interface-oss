@@ -28,12 +28,12 @@ import (
 // EventTypeError is the type of the events that report a failure.
 //
 // Kubernetes itself knows two event types, Normal and Warning, and reports its own failures as Warning.
-// This type is used on purpose instead: a PanfsNetwork that cannot be served, or a node whose tenant network
+// This type is used on purpose instead: a PanfsTenant that cannot be served, or a node whose tenant network
 // does not work, should read as an error in "kubectl describe". The price is known: the API accepts the type,
 // but "kubectl get events --types" does not, and tools that look for Warning events do not see these.
 const EventTypeError = "Error"
 
-// Reasons of the events on a PanfsNetwork.
+// Reasons of the events on a PanfsTenant.
 const (
 	ReasonSecretFound      = "SecretFound"
 	ReasonDaemonSetCreated = "DaemonSetCreated"
@@ -41,6 +41,7 @@ const (
 	ReasonReady            = "Ready"
 	ReasonPending          = "Pending"
 	ReasonRemoving         = "Removing"
+	ReasonNetworkStopped   = "NetworkStopped"
 	ReasonNodeLabelRemoved = "NodeLabelRemoved"
 	ReasonCSIDriverFound   = "CSIDriverFound"
 
@@ -99,17 +100,17 @@ type EventSink struct {
 	Log       klog.Logger
 }
 
-// panfsNetworkRef returns the reference to a PanfsNetwork.
-func panfsNetworkRef(namespace, name string, uid types.UID) corev1.ObjectReference {
+// panfsTenantRef returns the reference to a PanfsTenant.
+func panfsTenantRef(namespace, name string, uid types.UID) corev1.ObjectReference {
 	return corev1.ObjectReference{
-		APIVersion: PanfsNetworkGVR.GroupVersion().String(), Kind: PanfsNetworkKind,
+		APIVersion: PanfsTenantGVR.GroupVersion().String(), Kind: PanfsTenantKind,
 		Namespace: namespace, Name: name, UID: uid,
 	}
 }
 
-// NewPanfsNetworkEvents returns a sink for events about a PanfsNetwork.
-func NewPanfsNetworkEvents(kube kubernetes.Interface, namespace, name, uid, component, host string, log klog.Logger) *EventSink {
-	return &EventSink{Kube: kube, Ref: panfsNetworkRef(namespace, name, types.UID(uid)), Component: component, Host: host, Log: log}
+// NewPanfsTenantEvents returns a sink for events about a PanfsTenant.
+func NewPanfsTenantEvents(kube kubernetes.Interface, namespace, name, uid, component, host string, log klog.Logger) *EventSink {
+	return &EventSink{Kube: kube, Ref: panfsTenantRef(namespace, name, types.UID(uid)), Component: component, Host: host, Log: log}
 }
 
 // Event writes one event. A failure is logged and otherwise ignored: an event is a report, not a step of the work.

@@ -16,23 +16,154 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2025 VDURA Inc.
 
-# PanfsNetwork asks the PanFS Tenant operator to put the nodes of one PanFS tenant on the network of that tenant.
+# PanfsStorageClass asks the PanFS Tenant operator to create a StorageClass of the PanFS CSI driver.
+# The operator fills in the provisioner, the references to the realm Secret and, with a tenant network, allowedTopologies.
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
-  name: panfsnetworks.panfs.vdura.com
+  name: panfsstorageclasses.panfs.vdura.com
   labels:
     product: com.vdura.csi.panfs
 spec:
   group: panfs.vdura.com
   scope: Namespaced
   names:
-    kind: PanfsNetwork
-    listKind: PanfsNetworkList
-    plural: panfsnetworks
-    singular: panfsnetwork
+    kind: PanfsStorageClass
+    listKind: PanfsStorageClassList
+    plural: panfsstorageclasses
+    singular: panfsstorageclass
     shortNames:
-      - pnet
+      - psc
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      subresources:
+        status: {}
+      additionalPrinterColumns:
+        - name: StorageClass
+          type: string
+          jsonPath: .status.storageClass
+        - name: PanfsTenant
+          type: string
+          jsonPath: .status.panfsTenant
+        - name: Phase
+          type: string
+          jsonPath: .status.phase
+        - name: Message
+          type: string
+          jsonPath: .status.message
+          priority: 1
+        - name: Age
+          type: date
+          jsonPath: .metadata.creationTimestamp
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            spec:
+              description: >-
+                Optional. In a namespace with a PanfsTenant no field is needed: the operator finds the PanfsTenant
+                of the namespace, the StorageClass uses its Secret, and the volumes are bound to the nodes where
+                the network of the tenant works.
+              type: object
+              properties:
+                realmSecretName:
+                  description: >-
+                    Only for a realm that is reachable without a tenant network: name of a Secret in the namespace of
+                    this resource with the keys api (PanAPI address of the realm), token (PanAPI service account token)
+                    and, optionally, ca_cert. It is required in a namespace without a PanfsTenant,
+                    and refused in a namespace that has one.
+                  type: string
+                  minLength: 1
+                parameters:
+                  description: >-
+                    Optional. PanFS parameters of new volumes, for example panfs.csi.vdura.com/layout. They reach the
+                    StorageClass unchanged; without them the defaults of the driver apply. The parameters that start
+                    with csi.storage.k8s.io/ are set by the operator. They cannot change after the StorageClass was created.
+                  type: object
+                  additionalProperties:
+                    x-kubernetes-int-or-string: true
+                allowVolumeExpansion:
+                  description: Optional. Whether a volume can be expanded. The default is true.
+                  type: boolean
+                reclaimPolicy:
+                  description: >-
+                    Optional. What happens to a volume when its PersistentVolumeClaim is deleted: Delete (the default)
+                    or Retain. It cannot change after the StorageClass was created.
+                  type: string
+                  enum: ["Delete", "Retain"]
+                volumeBindingMode:
+                  description: >-
+                    Optional. Immediate or WaitForFirstConsumer. With a tenant network it is always Immediate: the volume
+                    is created at once and bound to the nodes of the tenant network. With realmSecretName the default
+                    is WaitForFirstConsumer. It cannot change after the StorageClass was created.
+                  type: string
+                  enum: ["Immediate", "WaitForFirstConsumer"]
+                mountOptions:
+                  description: Optional. Mount options of the volumes.
+                  type: array
+                  items:
+                    type: string
+                default:
+                  description: Optional. Whether the StorageClass is the default one of the cluster. The default is false.
+                  type: boolean
+            status:
+              type: object
+              properties:
+                phase:
+                  description: >-
+                    Ready: the StorageClass is in place. Pending: the operator waits for the PanfsTenant.
+                    Error: the message says what is wrong.
+                  type: string
+                message:
+                  type: string
+                storageClass:
+                  description: Name of the StorageClass that the operator created for this resource. It is the name of the resource.
+                  type: string
+                panfsTenant:
+                  description: Name of the PanfsTenant of the namespace, which the StorageClass uses. Empty without a tenant network.
+                  type: string
+                observedGeneration:
+                  type: integer
+                  format: int64
+
+---
+# Copyright 2025 VDURA Inc.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2025 VDURA Inc.
+
+# PanfsTenant describes one PanFS tenant in its namespace: the Secret of the realm, the nodes of the tenant and,
+# optionally, the tenant network. The PanFS Tenant operator reports the topology of its StorageClasses.
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: panfstenants.panfs.vdura.com
+  labels:
+    product: com.vdura.csi.panfs
+spec:
+  group: panfs.vdura.com
+  scope: Namespaced
+  names:
+    kind: PanfsTenant
+    listKind: PanfsTenantList
+    plural: panfstenants
+    singular: panfstenant
+    shortNames:
+      - ptenant
   versions:
     - name: v1alpha1
       served: true
@@ -52,14 +183,9 @@ spec:
         - name: Phase
           type: string
           jsonPath: .status.phase
-        - name: Topology-Key
-          type: string
-          jsonPath: .status.managedTopology.key
-          priority: 1
-        - name: Topology-Value
-          type: string
-          jsonPath: .status.managedTopology.value
-          priority: 1
+        - name: Network
+          type: boolean
+          jsonPath: .spec.network.enabled
         - name: Message
           type: string
           jsonPath: .status.message
@@ -83,10 +209,22 @@ spec:
                     The tenant is the one the token belongs to.
                   type: string
                   minLength: 1
+                network:
+                  description: >-
+                    Optional. The tenant network. Without it, the nodes reach the realm over their own network, as with
+                    the platform tenant, and the operator starts no pods.
+                  type: object
+                  properties:
+                    enabled:
+                      description: >-
+                        Put the nodes of the tenant on the network of the tenant (VLAN or VXLAN). A node must be on the
+                        network of one tenant only.
+                      type: boolean
+                      default: false
                 nodeSelector:
                   description: >-
                     Optional. Labels that select the nodes of the tenant. Without it, they are all nodes of the cluster.
-                    A node must match one PanfsNetwork only.
+                    They are part of the topology of the tenant, with or without a tenant network.
                   type: object
                   additionalProperties:
                     type: string
@@ -123,19 +261,21 @@ spec:
                 tenant:
                   description: Name of the tenant the token belongs to.
                   type: string
-                managedTopology:
+                topology:
                   description: >-
-                    The node label that the pods set on a node where the network of the tenant works.
-                    Use it in allowedTopologies of a StorageClass and in the node selector of a workload.
-                  type: object
-                  required: ["key", "value"]
-                  properties:
-                    key:
-                      description: Key of the label; panfs.vdura.com/tenant-network.
-                      type: string
-                    value:
-                      description: Value of the label; the namespace of this resource.
-                      type: string
+                    The node labels that every node of the tenant has: those of spec.nodeSelector and, with the
+                    tenant network, panfs.vdura.com/tenant-network with the namespace of this resource as its value.
+                    The StorageClasses of the tenant use them as one term of allowedTopologies; a workload can use
+                    them in its node selector. Empty when the volumes can be mounted on every node.
+                  type: array
+                  items:
+                    type: object
+                    required: ["key", "value"]
+                    properties:
+                      key:
+                        type: string
+                      value:
+                        type: string
                 daemonSet:
                   description: Name of the DaemonSet the operator created in this namespace.
                   type: string
@@ -144,7 +284,9 @@ spec:
                   type: integer
                   format: int64
                 readyNodes:
-                  description: Number of nodes where the tenant network works.
+                  description: >-
+                    Number of nodes where the tenant network works; without a tenant network, the number of
+                    selected nodes.
                   type: integer
                   format: int64
                 observedGeneration:
@@ -197,136 +339,6 @@ spec:
                         type: string
                       message:
                         type: string
-
----
-# Copyright 2025 VDURA Inc.
-#
-# Licensed under the Apache License, Version 2.0 (the "License");
-# you may not use this file except in compliance with the License.
-# You may obtain a copy of the License at
-#
-#     http://www.apache.org/licenses/LICENSE-2.0
-#
-# Unless required by applicable law or agreed to in writing, software
-# distributed under the License is distributed on an "AS IS" BASIS,
-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-# See the License for the specific language governing permissions and
-# limitations under the License.
-
-# SPDX-License-Identifier: Apache-2.0
-# Copyright 2025 VDURA Inc.
-
-# PanfsStorageClass asks the PanFS Tenant operator to create a StorageClass of the PanFS CSI driver.
-# The operator fills in the provisioner, the references to the realm Secret and, with a tenant network, allowedTopologies.
-apiVersion: apiextensions.k8s.io/v1
-kind: CustomResourceDefinition
-metadata:
-  name: panfsstorageclasses.panfs.vdura.com
-  labels:
-    product: com.vdura.csi.panfs
-spec:
-  group: panfs.vdura.com
-  scope: Namespaced
-  names:
-    kind: PanfsStorageClass
-    listKind: PanfsStorageClassList
-    plural: panfsstorageclasses
-    singular: panfsstorageclass
-    shortNames:
-      - psc
-  versions:
-    - name: v1alpha1
-      served: true
-      storage: true
-      subresources:
-        status: {}
-      additionalPrinterColumns:
-        - name: StorageClass
-          type: string
-          jsonPath: .status.storageClass
-        - name: PanfsNetwork
-          type: string
-          jsonPath: .status.panfsNetwork
-        - name: Phase
-          type: string
-          jsonPath: .status.phase
-        - name: Message
-          type: string
-          jsonPath: .status.message
-          priority: 1
-        - name: Age
-          type: date
-          jsonPath: .metadata.creationTimestamp
-      schema:
-        openAPIV3Schema:
-          type: object
-          properties:
-            spec:
-              description: >-
-                Optional. In a namespace with a PanfsNetwork no field is needed: the operator finds the PanfsNetwork
-                of the namespace, the StorageClass uses its Secret, and the volumes are bound to the nodes where
-                the network of the tenant works.
-              type: object
-              properties:
-                realmSecretName:
-                  description: >-
-                    Only for a realm that is reachable without a tenant network: name of a Secret in the namespace of
-                    this resource with the keys api (PanAPI address of the realm), token (PanAPI service account token)
-                    and, optionally, ca_cert. It is required in a namespace without a PanfsNetwork,
-                    and refused in a namespace that has one.
-                  type: string
-                  minLength: 1
-                parameters:
-                  description: >-
-                    Optional. PanFS parameters of new volumes, for example panfs.csi.vdura.com/layout. They reach the
-                    StorageClass unchanged; without them the defaults of the driver apply. The parameters that start
-                    with csi.storage.k8s.io/ are set by the operator. They cannot change after the StorageClass was created.
-                  type: object
-                  additionalProperties:
-                    x-kubernetes-int-or-string: true
-                allowVolumeExpansion:
-                  description: Optional. Whether a volume can be expanded. The default is true.
-                  type: boolean
-                reclaimPolicy:
-                  description: >-
-                    Optional. What happens to a volume when its PersistentVolumeClaim is deleted: Delete (the default)
-                    or Retain. It cannot change after the StorageClass was created.
-                  type: string
-                  enum: ["Delete", "Retain"]
-                volumeBindingMode:
-                  description: >-
-                    Optional. Immediate or WaitForFirstConsumer. With a tenant network it is always Immediate: the volume
-                    is created at once and bound to the nodes of the tenant network. With realmSecretName the default
-                    is WaitForFirstConsumer. It cannot change after the StorageClass was created.
-                  type: string
-                  enum: ["Immediate", "WaitForFirstConsumer"]
-                mountOptions:
-                  description: Optional. Mount options of the volumes.
-                  type: array
-                  items:
-                    type: string
-                default:
-                  description: Optional. Whether the StorageClass is the default one of the cluster. The default is false.
-                  type: boolean
-            status:
-              type: object
-              properties:
-                phase:
-                  description: >-
-                    Ready: the StorageClass is in place. Pending: the operator waits for the PanfsNetwork.
-                    Error: the message says what is wrong.
-                  type: string
-                message:
-                  type: string
-                storageClass:
-                  description: Name of the StorageClass that the operator created for this resource. It is the name of the resource.
-                  type: string
-                panfsNetwork:
-                  description: Name of the PanfsNetwork of the namespace, which the StorageClass uses. Empty without a tenant network.
-                  type: string
-                observedGeneration:
-                  type: integer
-                  format: int64
 
 ---
 # SPDX-License-Identifier: Apache-2.0
@@ -538,7 +550,7 @@ rules:
 # Copyright 2025 VDURA Inc.
 
 # ClusterRole of the node pods of a tenant network: read a node and patch its labels.
-# The operator binds it to the ServiceAccount it creates for every PanfsNetwork.
+# The operator binds it to the ServiceAccount it creates for every PanfsTenant.
 kind: ClusterRole
 apiVersion: rbac.authorization.k8s.io/v1
 metadata:
@@ -555,7 +567,7 @@ rules:
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2025 VDURA Inc.
 
-# ClusterRole of the operator. PanfsNetworks and PanfsStorageClasses can be in any namespace, and a StorageClass
+# ClusterRole of the operator. PanfsTenants and PanfsStorageClasses can be in any namespace, and a StorageClass
 # has no namespace, so the permissions are cluster-wide.
 kind: ClusterRole
 apiVersion: rbac.authorization.k8s.io/v1
@@ -565,12 +577,12 @@ metadata:
     app: panfs-tenant-operator
     product: com.vdura.csi.panfs
 rules:
-  # Read the PanfsNetworks, hold them with a finalizer, and report their status
+  # Read the PanfsTenants, hold them with a finalizer, and report their status
   - apiGroups: ["panfs.vdura.com"]
-    resources: ["panfsnetworks"]
+    resources: ["panfstenants"]
     verbs: ["get", "list", "watch", "update", "patch"]
   - apiGroups: ["panfs.vdura.com"]
-    resources: ["panfsnetworks/status", "panfsnetworks/finalizers"]
+    resources: ["panfstenants/status", "panfstenants/finalizers"]
     verbs: ["update", "patch"]
 
   # Read the PanfsStorageClasses, hold them with a finalizer, and report their status
@@ -581,20 +593,20 @@ rules:
     resources: ["panfsstorageclasses/status", "panfsstorageclasses/finalizers"]
     verbs: ["update", "patch"]
 
-  # Read the Secret a PanfsNetwork names: the operator asks PanAPI which tenant its token belongs to.
+  # Read the Secret a PanfsTenant names: the operator asks PanAPI which tenant its token belongs to.
   # The operator also checks that the Secret of a PanfsStorageClass exists, and it gives the CSI controller
   # the permission to read that Secret. It can give only a permission that it holds itself
   - apiGroups: [""]
     resources: ["secrets"]
     verbs: ["get"]
 
-  # Read the state that the node pods report on their nodes, for the status of a PanfsNetwork.
-  # Patch: remove the ready label that the pods of a deleted PanfsNetwork could not remove themselves
+  # Read the state that the node pods report on their nodes, for the status of a PanfsTenant.
+  # Patch: remove the ready label that the pods of a deleted PanfsTenant could not remove themselves
   - apiGroups: [""]
     resources: ["nodes"]
     verbs: ["list", "patch"]
 
-  # Report changes as events on a PanfsNetwork or a PanfsStorageClass;
+  # Report changes as events on a PanfsTenant or a PanfsStorageClass;
   # the node pods get the same permission in their namespace
   - apiGroups: [""]
     resources: ["events"]
@@ -1332,8 +1344,8 @@ spec: # csi-panfs-controller
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2025 VDURA Inc.
 
-# Deployment of the PanFS Tenant operator, when tenantOperator.enabled: one pod that watches the PanfsNetwork and the PanfsStorageClass resources.
-# The operator itself creates the node pods later, as one DaemonSet per PanfsNetwork, in the namespace of that resource.
+# Deployment of the PanFS Tenant operator, when tenantOperator.enabled: one pod that watches the PanfsTenant and the PanfsStorageClass resources.
+# The operator itself creates the node pods later, as one DaemonSet per PanfsTenant, in the namespace of that resource.
 apiVersion: apps/v1
 kind: Deployment
 metadata:

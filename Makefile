@@ -53,7 +53,7 @@ help:
 	@printf "    %-40s %s\n" "REALM_CA_CERT" "Optional PEM certificate of the CA that signed the realm certificate"
 	@printf "    %-40s %s\n" "REALM_INSECURE_SKIP_TLS_VERIFY" "true skips the check of the realm certificate (test realms only)"
 	@printf "\n  $(BOLD)$(GREEN)[Tenant Settings]$(RESET)\n"
-	@printf "    %-40s %s\n" "TENANT_NAMESPACE" "Namespace, PanfsNetwork and Helm release of the tenant; empty for a realm without tenant networks"
+	@printf "    %-40s %s\n" "TENANT_NAMESPACE" "Namespace, PanfsTenant and Helm release of the tenant; empty for a realm without tenant networks"
 	@printf "    %-40s %s\n" "TENANT_NODE_SELECTOR" "Optional label key=value that selects the nodes of the tenant (default: all nodes)"
 	@printf "\n  $(BOLD)$(GREEN)[Storage Class Settings]$(RESET)\n"
 	@printf "    %-40s %s\n" "STORAGE_CLASS_NAME" "Name of the StorageClass (default: csi-panfs-storage-class)"
@@ -64,7 +64,7 @@ help:
 # Defaults:
 USE_HELM ?= false
 
-# The tenant: its namespace, its PanfsNetwork and its Helm release all have this name.
+# The tenant: its namespace, its PanfsTenant and its Helm release all have this name.
 # Leave it empty for a realm that is reachable without a tenant network.
 TENANT_NAMESPACE ?=
 # Optional label key=value that selects the nodes of the tenant, for example panfs.vdura.com/tenant=<TENANT_NAMESPACE>.
@@ -231,7 +231,7 @@ deploy-csi-driver: ##> Deploy the PanFS CSI Driver (includes DFC, the Tenant Ope
 	@scripts/driver.sh deploy
 
 .PHONY: deploy-tenant
-deploy-tenant: ##> Deploy the tenant of TENANT_NAMESPACE: a namespace, a realm Secret and a PanfsNetwork
+deploy-tenant: ##> Deploy the tenant of TENANT_NAMESPACE: a namespace, a realm Secret and a PanfsTenant
 	@scripts/tenant.sh deploy
 
 .PHONY: deploy-storageclass
@@ -269,7 +269,7 @@ uninstall-storageclass: ##> Uninstall the PanfsStorageClass (and its own namespa
 	@scripts/storageclass.sh uninstall
 
 .PHONY: uninstall-tenant
-uninstall-tenant: ##> Uninstall the tenant of TENANT_NAMESPACE: its PanfsNetwork, then its namespace
+uninstall-tenant: ##> Uninstall the tenant of TENANT_NAMESPACE: its PanfsTenant, then its namespace
 	@scripts/tenant.sh uninstall
 
 .PHONY: uninstall-csi-driver

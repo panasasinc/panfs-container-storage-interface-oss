@@ -19,7 +19,7 @@ flowchart LR
     pvc --> sc["StorageClass"]
     sc --> drv["PanFS CSI driver"]
     op["PanFS Tenant operator"] -. "creates" .-> sc
-    op -. "tenant network" .-> node["Kubernetes node<br/>(PanFS client)"]
+    op -. "tenant network (optional)" .-> node["Kubernetes node<br/>(PanFS client)"]
     drv -- "PanAPI: create, expand, delete" --> realm[("PanFS realm")]
     node -- "data: mount" --> realm
 ```
@@ -45,10 +45,9 @@ New to the driver? Read the [Overview](./docs/Overview.md), then follow [Install
 
 ### Operate and fix
 
-- **[Tenant](./docs/Tenant.md)** covers the PanFS Tenant operator and the `PanfsNetwork`, which puts the nodes of a
-  tenant on its network: the requirements, the Secret, the fields, the status, the events and the usual failures.
-- **[Single-tenant mode](./docs/SingleTenantMode.md)** sets up the driver on a realm without multi-tenancy: the realm
-  setting for its mounts, the service account, its role, and a StorageClass without a tenant network.
+- **[Tenant](./docs/Tenant.md)** covers the PanFS Tenant operator and the `PanfsTenant`, which describes a tenant and,
+  with `network.enabled`, puts its nodes on the tenant network: the requirements, the Secret, the topology, the fields,
+  the status, the events and the usual failures.
 - **[StorageClass](./docs/StorageClass.md)** covers the `PanfsStorageClass`, from which the operator creates a
   StorageClass: the fields, the checks, changes and the usual failures.
 - **[KMM](./docs/KMM.md)** explains how Kernel Module Management loads the PanFS kernel module (DFC) on the nodes,
@@ -73,7 +72,7 @@ New to the driver? Read the [Overview](./docs/Overview.md), then follow [Install
 | Volume expansion        | Grows a volume while a pod uses it                                                       |
 | Quotas and layouts      | Soft and hard quotas; PanFS layouts such as `raid6+`, `raid5+`, `raid10+`                |
 | Static provisioning     | A PersistentVolume can name an existing PanFS volume, or a directory inside it           |
-| Topology                | The pods of a tenant volume run only on nodes of the tenant network                      |
+| Topology                | The pods of a tenant volume run only on nodes of the tenant (its labels, its network)    |
 | Mount options           | Custom PanFS mount options in the `mountOptions` of a PersistentVolume                   |
 | StorageClass parameters | Storage set, layout and more: see [PanFS Specific Volume Parameters][volume-parameters]  |
 

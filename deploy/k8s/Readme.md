@@ -13,15 +13,15 @@ You replace the placeholders (`<UPPER_SNAKE>`) in a copy of each template, then 
 | `csi-driver/template-csi-panfs-without-kmm.yaml`     | Driver without the KMM `Module`; you load the PanFS module |
 | `csi-driver/template-csi-panfs-without-selinux.yaml` | Driver for nodes with SELinux off                          |
 | `csi-driver/example-csi-panfs.yaml`                  | A filled-in example of the default template                |
-| `tenant/template-panfsnetwork.yaml`                  | `PanfsNetwork`: the network of one tenant                  |
+| `tenant/template-panfstenant.yaml`                   | `PanfsTenant`: one tenant, with or without a network       |
 | `storage-class/template-panfsstorageclass.yaml`      | `PanfsStorageClass`: one StorageClass                      |
 
 Every manifest in `csi-driver/` also installs the PanFS Tenant operator and its two resource definitions.
 
 [Installation](../../docs/Installation.md) has the commands that fill in and apply each template:
-[2.2.3](../../docs/Installation.md#22-install-the-driver-and-the-operator) for the driver and the operator,
-[3.1.3](../../docs/Installation.md#31-install-the-tenant) for each tenant,
-[3.2.3](../../docs/Installation.md#32-install-a-storageclass-of-the-tenant) for each StorageClass, and the
+[4.2.3](../../docs/Installation.md#42-install-the-driver-and-the-operator) for the driver and the operator,
+[5.1.3](../../docs/Installation.md#51-install-the-tenant) for each tenant,
+[5.2.3](../../docs/Installation.md#52-install-a-storageclass-of-the-tenant) for each StorageClass, and the
 [uninstall](../../docs/Installation.md#uninstall) with the same files.
 
 ## Placeholders of the driver manifests
@@ -35,7 +35,7 @@ The default and the SELinux-off manifests need cert-manager and KMM in the clust
 | `<IMAGE_PULL_SECRET_NAME>`         | Name of the Secret that pulls the DFC images |
 
 The other placeholders are in comments. Also review `replicas`, `tolerations` and `nodeSelector` for your cluster.
-The comments in `template-panfsnetwork.yaml` and `template-panfsstorageclass.yaml` describe their fields; the
+The comments in `template-panfstenant.yaml` and `template-panfsstorageclass.yaml` describe their fields; the
 [Tenant guide](../../docs/Tenant.md) and the [StorageClass guide](../../docs/StorageClass.md) explain them.
 
 `make manifests` generates the files under `csi-driver/` from the Helm charts.
