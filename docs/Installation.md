@@ -423,9 +423,14 @@ Install it in one of three ways. Each waits until the phase of the `PanfsStorage
 ```bash
 # The name of the release is the name of the StorageClass
 helm upgrade --install "${STORAGE_CLASS_NAME}" charts/panfs-storageclass \
-  --namespace "${TENANT_NAMESPACE}" --set default=false --wait
+  --namespace "${TENANT_NAMESPACE}" \
+  --set default=false \
+  --wait
+
+# Wait until the operator reports the PanfsStorageClass as Ready: the StorageClass then exists
 kubectl -n "${TENANT_NAMESPACE}" wait panfsstorageclass/"${STORAGE_CLASS_NAME}" \
-  --for=jsonpath='{.status.phase}'=Ready --timeout=5m
+  --for=jsonpath='{.status.phase}'=Ready \
+  --timeout=5m
 ```
 
 The [StorageClass chart readme](../charts/panfs-storageclass/Readme.md) lists all its values.
