@@ -84,27 +84,13 @@ The realm configuration has three steps:
 2. [Network](#network): the realm lets the nodes of the tenant mount.
 3. [Service account and token](#service-account-and-token): the credential of the driver.
 
-Set the variables of the steps below:
-
-```bash
-TENANT=platform        # single-tenant mode; for a tenant with a tenant network, its name, for example acmecsi
-SS_ID=1                # storage set of the volumes
-QUOTA=1TiB             # space that the volumes of the cluster may use in that storage set
-
-# Tenant with a tenant network only
-CIDR=192.168.0.0/16    # address range of the tenant network
-GATEWAY=192.168.0.1    # its gateway
-SEGMENT_ID=<SEGMENT_ID>  # VLAN id or VXLAN VNI of the tenant network
-```
-
 ### Storage set
 
-The volumes of the cluster are created in a storage set of the tenant. Check that the tenant has one, with enough
-quota for the volumes; if not, assign it:
+The volumes of the cluster are created in a storage set of the tenant. Make sure the tenant has one, with enough
+quota for the volumes. `<TENANT>` is `platform` in single-tenant mode:
 
 ```bash
-panctl tenants list-storagesets --tenant "${TENANT}"
-panctl tenants assign-storagesets --tenant "${TENANT}" --storageset-id "${SS_ID}" --quota "${QUOTA}"
+panctl tenants assign-storagesets --tenant <TENANT> --storageset-id <STORAGESET_ID> --quota <QUOTA>  # quota: e.g. 1TiB
 ```
 
 ### Network
@@ -121,13 +107,12 @@ pan_rm_configdb_util -s uint32:tenant.platform.mount:1
 tenant has a subnet; if not, create it:
 
 ```bash
-panctl subnets list --tenant "${TENANT}"
 panctl subnets create \
-  --tenant "${TENANT}" \
-  --name "${TENANT}-net" \
-  --cidr "${CIDR}" \
-  --gateway "${GATEWAY}" \
-  --segment-id "${SEGMENT_ID}"
+  --tenant <TENANT> \
+  --name <TENANT>-net \
+  --cidr <CIDR> \
+  --gateway <GATEWAY> \
+  --segment-id <SEGMENT_ID>  # VLAN id or VXLAN VNI
 ```
 
 The operator reads the subnet and builds the tenant network on the nodes; see the [Tenant guide](./Tenant.md).
@@ -138,14 +123,14 @@ Create the service account, give it its role, and issue its token. The commands 
 the realm has no `csi-driver` role outside a tenant, so the account gets `storage-admin`, the smallest realm role
 that grants every request of the driver (see [Permissions per operation](./Overview.md#permissions-per-operation)).
 
-For a tenant with a tenant network, run the same commands with `--as-tenant-admin "${TENANT}"` and the tenant role
+For a tenant with a tenant network, run the same commands with `--as-tenant-admin <TENANT>` and the tenant role
 `csi-driver`, as the comments show. This is the recommended setup whenever the realm has tenants: the account then
 lives in the tenant, and `csi-driver` grants only the requests of the driver, while `storage-admin` applies to the
 whole realm.
 
 ```bash
 # Single-tenant mode: run the commands as they are.
-# Tenant with a tenant network: add --as-tenant-admin "${TENANT}" after "panctl" in each command,
+# Tenant with a tenant network: add --as-tenant-admin <TENANT> after "panctl" in each command,
 # and use --roles csi-driver.
 
 # Create the service account
@@ -165,7 +150,7 @@ panctl service-accounts tokens create \
   --service-account csi-driver \
   --name csi-driver-1y \
   --expires-in-days 365 \
-  -o 'jsonpath={.token}' > "${TENANT}.token"
+  -o 'jsonpath={.token}' > <TENANT>.token
 ```
 
 ### Check the token
@@ -175,7 +160,7 @@ Keep the token file private; it is the credential of the driver. To renew the to
 the token:
 
 ```bash
-PANCTL_API_SERVER="<REALM_API>" PANCTL_API_TOKEN="$(cat "${TENANT}.token")" panctl api GET /api/v1/auth/me
+PANCTL_API_SERVER="<REALM_API>" PANCTL_API_TOKEN="$(cat <TENANT>.token)" panctl api GET /api/v1/auth/me
 ```
 
 ## 1. Prepare the cluster
