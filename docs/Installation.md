@@ -74,6 +74,8 @@ The driver talks to the realm through PanAPI over HTTPS (or HTTP, when the addre
 
 The realm administrator creates these with `panctl` or in the realm UI, as the PanFS realm documentation describes.
 
+A realm that does not use multi-tenancy needs no tenant: follow the [Single-Tenant Mode Guide](./SingleTenantMode.md) instead.
+
 ## 1. Prepare the cluster
 
 Once per cluster. The PanFS kernel module of the DFC is loaded through KMM (Kernel Module Management), and KMM
