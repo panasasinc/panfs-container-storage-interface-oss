@@ -78,6 +78,14 @@ There are two kinds of tenant:
 - **Tenant with a tenant network:** a tenant of the realm with a subnet (VLAN or VXLAN). A volume of the tenant is
   reachable only from that network; the [PanFS Tenant operator](./Tenant.md) attaches the labelled nodes to it.
 
+Set the variables of the steps below:
+
+```bash
+TENANT=platform        # single-tenant mode; for a tenant with a tenant network, its name, for example acmecsi
+SS_ID=1                # storage set of the volumes; panctl storagesets list shows the ids
+QUOTA=1TiB             # quota of the tenant in that storage set; GB is 10^9 bytes, GiB is 2^30
+```
+
 ### Single-tenant mode
 
 Allow mounts from the `platform` tenant. A realm that holds no other tenant does so by default. Otherwise, check the
@@ -88,46 +96,21 @@ pan_rm_configdb_util -g uint32:tenant.platform.mount
 pan_rm_configdb_util -s uint32:tenant.platform.mount:1
 ```
 
-Assign a storage set to the `platform` tenant, with the quota that the volumes of the cluster may use in it (here
-1 TiB in storage set 1). The command also changes the quota of a storage set that is already assigned. `GB` is
-10^9 bytes and `GiB` is 2^30:
-
-```bash
-panctl storagesets list
-panctl tenants assign-storagesets --tenant platform --storageset-id 1 --quota 1TiB
-panctl tenants list-storagesets --tenant platform
-```
-
 ### Tenant with a tenant network
 
-Create the tenant, give it a storage set with a quota, and give it a subnet: the tenant network that its nodes join.
-The tenant becomes `active` once it has the subnet.
+Give the tenant a subnet: the tenant network that its nodes join. The tenant becomes `active` once it has the subnet.
 
 ```bash
-TENANT=<TENANT_NAME>                       # short name of the tenant, for example acmecsi; fixed after creation
+CIDR=192.168.0.0/16    # address range of the tenant network
+GATEWAY=192.168.0.1    # its gateway
+SEGMENT_ID=<SEGMENT_ID>  # VLAN id or VXLAN VNI, as panctl subnets segment-type get says; unique in the realm
 
-# Create the tenant
-panctl tenants create \
-  --name "${TENANT}" \
-  --display-name "<DISPLAY_NAME>" \
-  --email <CONTACT_EMAIL>
-
-# Give it a storage set, with the quota its volumes may use there
-panctl tenants assign-storagesets --tenant "${TENANT}" --storageset-id 1 --quota 1TiB
-
-# The segment type of the realm, vlan or vxlan, says what the segment id below is: a VLAN id or a VXLAN VNI
-panctl subnets segment-type get
-
-# Create the subnet of the tenant
 panctl subnets create \
   --tenant "${TENANT}" \
   --name "${TENANT}-net" \
-  --cidr 192.168.0.0/16 \
-  --gateway 192.168.0.1 \
-  --segment-id <SEGMENT_ID>
-
-# Wait until the tenant is active
-panctl tenants get "${TENANT}" -o jsonpath='{.tenant.status}' --wait-for=active --wait-timeout=1500
+  --cidr "${CIDR}" \
+  --gateway "${GATEWAY}" \
+  --segment-id "${SEGMENT_ID}"
 ```
 
 The segment id must not be in use by another subnet of the realm, and it cannot change after creation. Subnets take
@@ -135,6 +118,14 @@ The segment id must not be in use by another subnet of the realm, and it cannot 
 is refused. The operator reads the subnet and the segment type of the realm and builds the tenant network on the
 nodes; see the [Tenant guide](./Tenant.md).
 
+### Storage set
+
+Both kinds of tenant need a storage set with a quota: the space that the volumes of the cluster may use in it. The
+command assigns the storage set, or changes its quota when it is already assigned:
+
+```bash
+panctl tenants assign-storagesets --tenant "${TENANT}" --storageset-id "${SS_ID}" --quota "${QUOTA}"
+```
 
 ### Service account and token
 
@@ -148,9 +139,9 @@ lives in the tenant, and `csi-driver` grants only the requests of the driver, wh
 whole realm.
 
 ```bash
-# Tenant with a tenant network: set TENANT, add --as-tenant-admin "${TENANT}" after "panctl" in each command,
-# use --roles csi-driver, and write the token to "${TENANT}.token".
-# TENANT is set in the step above; single-tenant mode does not need it.
+# Single-tenant mode: run the commands as they are.
+# Tenant with a tenant network: add --as-tenant-admin "${TENANT}" after "panctl" in each command,
+# and use --roles csi-driver.
 
 # Create the service account
 panctl service-accounts create \
@@ -169,7 +160,7 @@ panctl service-accounts tokens create \
   --service-account csi-driver \
   --name csi-driver-1y \
   --expires-in-days 365 \
-  -o 'jsonpath={.token}' > platform.token
+  -o 'jsonpath={.token}' > "${TENANT}.token"
 ```
 
 ### Check the token
