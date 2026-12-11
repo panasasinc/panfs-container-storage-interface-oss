@@ -53,9 +53,7 @@ later commands use the variables of earlier ones. Replace each `<PLACEHOLDER>`; 
 
 ## 2. Prepare the realm
 
-The driver talks to the realm through PanAPI over HTTPS (or HTTP, when the address starts with `http://`). Each
-tenant of the cluster needs a token of a PanAPI service account; the driver works inside the tenant of the token.
-The commands below use `panctl`, signed in as the realm administrator (role `platform-admin`); see the PanFS
+The driver talks to the realm through **PanAPI** over HTTP/HTTPS. Each tenant of the cluster needs **a token** of a PanAPI service account; the driver works inside the tenant of the token. The commands below use `panctl`, signed in as the realm administrator (role `platform-admin`); see the PanFS
 documentation for `panctl` itself.
 
 ```bash
@@ -188,6 +186,7 @@ kubectl create namespace csi-panfs --dry-run=client -o yaml | kubectl apply -f -
 # elsewhere it changes nothing, so set it on every cluster.
 kubectl label namespace csi-panfs pod-security.kubernetes.io/enforce=privileged --overwrite
 
+# The pull Secret for the DFC images; --dry-run with apply creates it, or updates it on a second run
 kubectl create secret docker-registry "${IMAGE_PULL_SECRET_NAME}" \
   --namespace=csi-panfs \
   --docker-server="${REGISTRY}" \
