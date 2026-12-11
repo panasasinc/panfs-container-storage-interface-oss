@@ -100,7 +100,41 @@ panctl tenants list-storagesets --tenant platform
 
 ### Tenant with a tenant network
 
-The tenant needs at least one storage set and a subnet; the PanFS realm documentation describes how to create them.
+Create the tenant, give it a storage set with a quota, and give it a subnet: the tenant network that its nodes join.
+The tenant becomes `active` once it has the subnet.
+
+```bash
+TENANT=<TENANT_NAME>                       # short name of the tenant, for example acmecsi; fixed after creation
+
+# Create the tenant
+panctl tenants create \
+  --name "${TENANT}" \
+  --display-name "<DISPLAY_NAME>" \
+  --email <CONTACT_EMAIL>
+
+# Give it a storage set, with the quota its volumes may use there
+panctl tenants assign-storagesets --tenant "${TENANT}" --storageset-id 1 --quota 1TiB
+
+# The segment type of the realm, vlan or vxlan, says what the segment id below is: a VLAN id or a VXLAN VNI
+panctl subnets segment-type get
+
+# Create the subnet of the tenant
+panctl subnets create \
+  --tenant "${TENANT}" \
+  --name "${TENANT}-net" \
+  --cidr 192.168.0.0/16 \
+  --gateway 192.168.0.1 \
+  --segment-id <SEGMENT_ID>
+
+# Wait until the tenant is active
+panctl tenants get "${TENANT}" -o jsonpath='{.tenant.status}' --wait-for=active --wait-timeout=1500
+```
+
+The segment id must not be in use by another subnet of the realm, and it cannot change after creation. Subnets take
+`--tenant`, not `--as-tenant-admin`: no tenant role may manage subnets, so a command run as the tenant administrator
+is refused. The operator reads the subnet and the segment type of the realm and builds the tenant network on the
+nodes; see the [Tenant guide](./Tenant.md).
+
 
 ### Service account and token
 
@@ -116,7 +150,7 @@ whole realm.
 ```bash
 # Tenant with a tenant network: set TENANT, add --as-tenant-admin "${TENANT}" after "panctl" in each command,
 # use --roles csi-driver, and write the token to "${TENANT}.token".
-TENANT=<TENANT_NAME>                       # name of the realm tenant; not needed in single-tenant mode
+# TENANT is set in the step above; single-tenant mode does not need it.
 
 # Create the service account
 panctl service-accounts create \
