@@ -87,7 +87,7 @@ type PanfsTenantSpec struct {
 	// The tenant is the one the token belongs to.
 	RealmSecretName string `json:"realmSecretName"`
 	// Network puts the nodes of the tenant on the network of the tenant. Without it, the nodes reach the realm
-	// over their own network, as in single-tenant mode: the operator starts no pods on them.
+	// over their own network, as with the platform tenant: the operator starts no pods on them.
 	Network NetworkSpec `json:"network,omitempty"`
 	// NodeSelector selects the nodes of the tenant. Without it, they are all nodes of the cluster.
 	// Its labels are part of the topology of the tenant, with or without a tenant network.

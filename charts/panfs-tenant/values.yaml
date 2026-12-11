@@ -34,7 +34,7 @@ existingSecret: ""
 network:
   # -- Put the nodes of the tenant on the tenant network (VLAN or VXLAN): the operator runs a pod on every node of
   # the tenant, and the volumes of the tenant are bound to the nodes where the network works. Leave it `false` for a
-  # realm that the nodes reach over their own network, for example the platform tenant in single-tenant mode: the
+  # realm that the nodes reach over their own network, for example the platform tenant: the
   # operator then starts no pods, and the values `vlanParentInterface`, `interval`, `firewalldZone` and
   # `detachOnRemoval` are not used.
   enabled: false

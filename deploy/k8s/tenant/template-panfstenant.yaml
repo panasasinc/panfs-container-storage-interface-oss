@@ -14,7 +14,7 @@ spec:
   realmSecretName: <SECRET_NAME>
 
   # The tenant network. Set enabled to false for a realm that the nodes reach over their own network
-  # (single-tenant mode): the operator then starts no pods.
+  # (the platform tenant): the operator then starts no pods.
   network:
     enabled: true
 

@@ -96,7 +96,7 @@ func SplitRMList(rmlist string) []string {
 }
 
 // GetTenantName returns the name of the tenant that the token belongs to. It works for every tenant,
-// the platform tenant of single-tenant mode included, and needs no tenant network.
+// the platform tenant included, and needs no tenant network.
 func (c *Client) GetTenantName(ctx context.Context, secrets map[string]string) (string, error) {
 	var me authMeResponse
 	if err := c.do(ctx, secrets, http.MethodGet, authMePath, nil, &me); err != nil {

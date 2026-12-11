@@ -81,7 +81,7 @@ the [compatibility matrix](README.md#compatibility) lists them, but this reposit
     A ready label that the pods could not remove, for example because the whole namespace was deleted, is removed
     by the operator. The pod builds a VXLAN or a VLAN interface, as the realm reports the segment type of the subnet.
     Without the network, the operator starts no pods, and the nodes reach the realm over their own network
-    (single-tenant mode). With a node selector, the status then lists the selected nodes, and with no matching node
+    (the platform tenant). With a node selector, the status then lists the selected nodes, and with no matching node
     the phase is `Pending`. Turning the network off on an existing `PanfsTenant` stops it: the operator deletes
     the DaemonSet, removes the labels that are left, and serves the tenant without a network.
     The status lists the nodes and the topology, and the operator and the pods report changes as events on it.
@@ -118,8 +118,8 @@ the [compatibility matrix](README.md#compatibility) lists them, but this reposit
 - PersistentVolume node affinity: the controller returns the `allowedTopologies` of the StorageClass as the
   topology of a new volume. Every pod of a volume of a tenant is placed on a node with the labels of the topology of
   the tenant, without a node selector in the workload.
-- Single-tenant mode: the driver works on a realm without multi-tenancy, with no tenant network; see the
-  [Single-tenant mode](./docs/Overview.md#single-tenant-mode).
+- Platform tenant: the driver works on a realm without multi-tenancy, with no tenant network; see the
+  [Platform tenant](./docs/Overview.md#platform-tenant).
 - PanFS Tenant chart (`charts/panfs-tenant`): one Helm release per tenant with the Secret of the realm connection
   (named after the release, unless `existingSecret`) and the `PanfsTenant`.
   It checks that the PanFS Tenant operator is installed before it creates anything.

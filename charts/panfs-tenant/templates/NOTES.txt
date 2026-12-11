@@ -13,7 +13,7 @@ The PanFS Tenant operator now puts {{ if $labels }}the nodes with the label {{ j
 on the network of the tenant. A node where the network works gets the label panfs.vdura.com/tenant-network={{ .Release.Namespace }}.
 {{- else }}
 
-No tenant network (network.enabled=false): the nodes reach the realm over their own network, as in single-tenant
+No tenant network (network.enabled=false): the nodes reach the realm over their own network, as with the platform
 mode, and the operator starts no pods. The nodes of the tenant: {{ if $labels }}those with the label {{ join "," $labels }}{{ else }}all nodes of the cluster{{ end }}.
 {{- end }}
 

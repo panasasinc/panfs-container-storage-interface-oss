@@ -29,7 +29,7 @@ To install, see [Installation](./Installation.md).
 
 - [Components](#components)
 - [Deployment](#deployment)
-- [Single-tenant mode](#single-tenant-mode)
+- [Platform tenant](#platform-tenant)
 - [Volume flows](#volume-flows)
 - [Network](#network)
 - [Authentication and permissions](#authentication-and-permissions)
@@ -102,17 +102,17 @@ it starts no pods. For a `PanfsStorageClass`, it creates the StorageClass and th
 read the realm Secret, and the StorageClass needs no credentials in a namespace that has a `PanfsTenant`.
 The [charts readme](../charts/Readme.md) lists what each chart creates and checks.
 A realm without a tenant network uses the same `panfs-tenant` chart with the default `network.enabled=false`:
-[single-tenant mode](#single-tenant-mode).
+the [platform tenant](#platform-tenant).
 Plain manifests are in [deploy/k8s](../deploy/k8s/Readme.md).
 
-## Single-tenant mode
+## Platform tenant
 
-In single-tenant mode the driver uses the realm as it is, without multi-tenancy: it creates its volumes next to the
+With the platform tenant, the driver uses the realm as it is, without multi-tenancy: it creates its volumes next to the
 other volumes of the realm, and the nodes mount them over their own network. This suits a realm that does not use
-tenants, and it needs less setup than a tenant with a tenant network. The setup is in
+tenants, and it needs less setup than multi-tenant mode. The setup is in
 [Prepare the realm](./Installation.md#2-prepare-the-realm) and [Install the tenant](./Installation.md#51-install-the-tenant).
 
-| With a tenant network                               | In single-tenant mode                              |
+| Multi-tenant mode                                   | Platform tenant                                    |
 |:----------------------------------------------------|:---------------------------------------------------|
 | The nodes join the tenant network (VXLAN or VLAN)   | The nodes mount over their own network             |
 | The `panfs-tenant` chart with `network.enabled`     | The `panfs-tenant` chart without it: no pods       |
@@ -121,7 +121,7 @@ tenants, and it needs less setup than a tenant with a tenant network. The setup 
 
 Inside the realm, the volumes belong to the built-in tenant `platform`, with the id
 `00000000-0000-0000-0000-000000000000`. A realm that also holds tenants refuses, by default, every mount that arrives
-on its own network; allow single-tenant mounts first, as [Network](./Installation.md#22-network)
+on its own network; allow mounts from the platform tenant first, as [Network](./Installation.md#22-network)
 shows.
 
 - **Volumes.** The driver creates, expands and deletes volumes as it does in a tenant. A volume lives at the top of
@@ -278,8 +278,8 @@ PanFS parts and the pods of PanFS volumes run are listed in [Node labels](./Trou
 
 The driver authenticates to PanAPI with the token of a realm service account. The token belongs to one tenant,
 and all volumes of a StorageClass live in that tenant. The [installation](./Installation.md) creates the service
-account `csi-driver` in the tenant and gives it the realm role `csi-driver`. Single-tenant mode has no such role;
-see [Single-tenant mode](#single-tenant-mode).
+account `csi-driver` in the tenant and gives it the realm role `csi-driver`. The platform tenant has no such role;
+see [Platform tenant](#platform-tenant).
 
 The token lives in a Kubernetes Secret, in the tenant namespace:
 

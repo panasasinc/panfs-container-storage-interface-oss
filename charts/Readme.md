@@ -32,7 +32,7 @@ flowchart LR
 - **panfs-tenant** holds what one tenant needs: a Secret with the PanAPI address and the service account token,
   named after the release, and a `PanfsTenant`. With `network.enabled=true`, the operator also puts the nodes of the
   tenant on the tenant network. Without it (the default), the operator starts no pods, and the nodes reach the realm
-  over their own network (single-tenant mode). Install one release in the namespace of each tenant.
+  over their own network (the platform tenant). Install one release in the namespace of each tenant.
 - **panfs-storageclass** describes a StorageClass of the tenant: the volume parameters. The nodes that can use it
   come from the `PanfsTenant` of the namespace, and no credentials are needed there.
   Install one release for each StorageClass that you need.

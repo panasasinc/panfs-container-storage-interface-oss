@@ -211,8 +211,8 @@ spec:
                   minLength: 1
                 network:
                   description: >-
-                    Optional. The tenant network. Without it, the nodes reach the realm over their own network, as in
-                    single-tenant mode, and the operator starts no pods.
+                    Optional. The tenant network. Without it, the nodes reach the realm over their own network, as with
+                    the platform tenant, and the operator starts no pods.
                   type: object
                   properties:
                     enabled:

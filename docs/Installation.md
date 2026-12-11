@@ -54,7 +54,7 @@ flowchart LR
 5. [Add a tenant and its StorageClasses](#5-add-a-tenant-and-its-storageclasses)
 6. [If a step fails](#6-if-a-step-fails)
 
-- [Options](#options): Pod Security, TLS, the token out of the Helm values, single-tenant mode
+- [Options](#options): Pod Security, TLS, the token out of the Helm values, the platform tenant
 - [Uninstall](#uninstall)
 
 ## 1. Prerequisites
@@ -80,15 +80,15 @@ panctl auth login <DIRECTOR>
 
 There are two kinds of tenant:
 
-- **Single-tenant mode:** the built-in `platform` tenant, for a realm without multi-tenancy. The nodes reach the realm
-  over their own network; [Single-tenant mode](./Overview.md#single-tenant-mode) describes how it works.
-- **Tenant with a tenant network:** a tenant of the realm with a subnet (VLAN or VXLAN). A volume of the tenant is
+- **Platform tenant:** the built-in `platform` tenant, for a realm without multi-tenancy. The nodes reach the realm
+  over their own network; [Platform tenant](./Overview.md#platform-tenant) describes how it works.
+- **Multi-tenant mode:** a tenant of the realm with a subnet (VLAN or VXLAN). A volume of the tenant is
   reachable only from that network; the [PanFS Tenant operator](./Tenant.md) attaches the labelled nodes to it.
 
 ### 2.1 Storage set
 
 The volumes of the cluster are created in a storage set of the tenant. Make sure the tenant has one, with enough
-quota for the volumes. `<TENANT>` is `platform` in single-tenant mode:
+quota for the volumes. `<TENANT>` is `platform` for the platform tenant:
 
 ```bash
 panctl tenants assign-storagesets --tenant <TENANT> --storageset-id <STORAGESET_ID> --quota <QUOTA>  # quota: e.g. 1TiB
@@ -104,7 +104,7 @@ pan_rm_configdb_util -g uint32:tenant.platform.mount
 pan_rm_configdb_util -s uint32:tenant.platform.mount:1
 ```
 
-**Other tenants.** The nodes mount over the tenant network, which the subnet of the tenant defines. Check that the
+**Multi-tenant mode.** The nodes mount over the tenant network, which the subnet of the tenant defines. Check that the
 tenant has a subnet; if not, create it:
 
 ```bash
@@ -120,18 +120,18 @@ The operator reads the subnet and builds the tenant network on the nodes; see th
 
 ### 2.3 Service account and token
 
-Create the service account, give it its role, and issue its token. The commands below are for single-tenant mode:
+Create the service account, give it its role, and issue its token. The commands below are for the platform tenant:
 the realm has no `csi-driver` role outside a tenant, so the account gets `storage-admin`, the smallest realm role
 that grants every request of the driver (see [Permissions per operation](./Overview.md#permissions-per-operation)).
 
-For a tenant with a tenant network, run the same commands with `--as-tenant-admin <TENANT>` and the tenant role
+In multi-tenant mode, run the same commands with `--as-tenant-admin <TENANT>` and the tenant role
 `csi-driver`, as the comments show. This is the recommended setup whenever the realm has tenants: the account then
 lives in the tenant, and `csi-driver` grants only the requests of the driver, while `storage-admin` applies to the
 whole realm.
 
 ```bash
-# Single-tenant mode: run the commands as they are.
-# Tenant with a tenant network: add --as-tenant-admin <TENANT> after "panctl" in each command,
+# Platform tenant: run the commands as they are.
+# Multi-tenant mode: add --as-tenant-admin <TENANT> after "panctl" in each command,
 # and use --roles csi-driver.
 
 # Create the service account
@@ -140,7 +140,7 @@ panctl service-accounts create \
   --display-name "CSI Driver" \
   --description "Kubernetes CSI driver"
 
-# Give it its role: storage-admin in single-tenant mode, csi-driver in a tenant
+# Give it its role: storage-admin for the platform tenant, csi-driver in multi-tenant mode
 panctl service-accounts set-roles \
   --service-account csi-driver \
   --roles storage-admin \
@@ -301,7 +301,7 @@ it one or more StorageClasses (5.2). Repeat this section for each further tenant
 Once per tenant. The tenant gets a namespace of its name, a realm Secret with its token, and a `PanfsTenant` that
 attaches its nodes to the tenant network. The chart always creates the Secret and the `PanfsTenant`;
 `network.enabled=true` turns the tenant network on. Without it, the operator starts no pods, and the nodes reach the
-realm over their own network (single-tenant mode).
+realm over their own network (the platform tenant).
 
 The realm must provide what [Prepare the realm](#2-prepare-the-realm) lists: the tenant with a storage
 set and a subnet, and a token of a service account with the role `csi-driver` in that tenant.
@@ -343,7 +343,7 @@ kubectl -n "${TENANT_NAMESPACE}" wait panfstenant/"${TENANT_NAMESPACE}" \
   --for=jsonpath='{.status.phase}'=Ready --timeout=5m
 ```
 
-In single-tenant mode, install the tenant without `network.enabled`. Without `tenant`, the volumes mount on every
+For the platform tenant, install the tenant without `network.enabled`. Without `tenant`, the volumes mount on every
 node with the CSI node plugin; with `tenant=platform`, only on the nodes labelled `panfs.vdura.com/tenant=platform`:
 
 ```bash
@@ -503,8 +503,8 @@ are deployed and ready.
 - **Token out of the Helm values:** Helm stores the values of a release in the cluster. To keep the token out of
   them, create a Secret such as `<TENANT_NAMESPACE>-realm` and name it with `existingSecret`;
   see [Deploy a tenant](./Tenant.md#2-install-the-tenant-chart).
-- **Single-tenant mode:** install the tenant chart without `network.enabled`: the nodes reach the realm over their
-  own network, and the operator starts no pods; see [Single-tenant mode](./Overview.md#single-tenant-mode).
+- **Platform tenant:** install the tenant chart without `network.enabled`: the nodes reach the realm over their
+  own network, and the operator starts no pods; see [Platform tenant](./Overview.md#platform-tenant).
   A StorageClass chart in the same namespace needs no credentials, as with a tenant network.
 
 ## Uninstall

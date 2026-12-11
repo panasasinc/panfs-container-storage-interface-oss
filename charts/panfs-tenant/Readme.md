@@ -28,7 +28,7 @@ PanFS Tenant operator. Install one release per tenant, each in its own namespace
 
 With `network.enabled=true`, the operator puts the nodes of the tenant on the network of the tenant.
 Without it (the default), the operator starts no pods, and the nodes reach the realm over their own network,
-as in [single-tenant mode](../../docs/Overview.md#single-tenant-mode).
+as with the [platform tenant](../../docs/Overview.md#platform-tenant).
 
 The concepts, the requirements of the tenant network and troubleshooting are in the
 [Tenant Guide](../../docs/Tenant.md). The fields and the status of `PanfsTenant` are in the
@@ -87,7 +87,7 @@ helm install <TENANT> ./ \
     --set tenant=<TENANT>
 ```
 
-For single-tenant mode, where the nodes reach the realm over their own network, leave out the network and the
+For the platform tenant, where the nodes reach the realm over their own network, leave out the network and the
 node selection. All nodes are nodes of the tenant:
 
 ```bash
@@ -147,7 +147,7 @@ With the tenant network, the operator then takes the nodes off it; see
 | existingSecret | string | `""` | Name of an existing Secret in the release namespace with the keys `api` and `token`, and optionally `ca_cert` and `insecure_skip_tls_verify`. When it is set, the chart creates no Secret and `realm` is not used. Use it to keep the token out of the Helm values. |
 | firewalldZone | string | `null` | firewalld zone of the tenant interface on nodes that run firewalld; an empty string leaves firewalld alone. Leave it unset (`null`) to use the default of the operator. |
 | interval | string | `""` | Time between two checks of the tenant network on a node, for example `30s`. Leave it empty to use the default of the operator. |
-| network.enabled | bool | `false` | Put the nodes of the tenant on the tenant network (VLAN or VXLAN): the operator runs a pod on every node of the tenant, and the volumes of the tenant are bound to the nodes where the network works. Leave it `false` for a realm that the nodes reach over their own network, for example the platform tenant in single-tenant mode: the operator then starts no pods, and the values `vlanParentInterface`, `interval`, `firewalldZone` and `detachOnRemoval` are not used. |
+| network.enabled | bool | `false` | Put the nodes of the tenant on the tenant network (VLAN or VXLAN): the operator runs a pod on every node of the tenant, and the volumes of the tenant are bound to the nodes where the network works. Leave it `false` for a realm that the nodes reach over their own network, for example the platform tenant: the operator then starts no pods, and the values `vlanParentInterface`, `interval`, `firewalldZone` and `detachOnRemoval` are not used. |
 | nodeSelector | object | `{}` | The nodes of the tenant, by any labels: the long form of `tenant`, for nodes that carry other labels. Set `tenant` or `nodeSelector`, not both. |
 | realm.api | string | `""` | PanAPI address of the PanFS realm: a host name or IP address (HTTPS is used), or a full `https://` or `http://` URL. Required unless `existingSecret` is set. |
 | realm.caCert | string | `""` | Optional PEM certificate of the CA that signed the realm certificate. Leave empty to use the system trust store. |
