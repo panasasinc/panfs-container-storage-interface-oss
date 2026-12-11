@@ -29,6 +29,7 @@
 
 - [What the operator builds](#what-the-operator-builds)
   - [Topology](#topology)
+    - [Keep a tenant off the nodes of another tenant](#keep-a-tenant-off-the-nodes-of-another-tenant)
 - [From a claim to a mounted volume](#from-a-claim-to-a-mounted-volume)
 - [Requirements](#requirements)
 - [Deploy a StorageClass](#deploy-a-storageclass)
@@ -97,6 +98,35 @@ The value of the label `panfs.vdura.com/tenant-network` is always the namespace,
 The ready label of the KMM module and the label `node.kubernetes.io/csi-driver.panfs.ready` are not part of the
 topology on purpose: the node affinity of a PersistentVolume cannot change, and those labels depend on how the
 driver is installed.
+
+#### Keep a tenant off the nodes of another tenant
+
+The topology can only include nodes, never exclude them. A term of `allowedTopologies` has only `key` and `values`,
+which means "the label has one of these values"; there is no `NotIn`, `Exists` or `DoesNotExist`. The node affinity
+of a PersistentVolume comes from the topology that the driver reports, which is key and value pairs too. So a tenant
+without node labels, such as the platform tenant in [single-tenant mode](SingleTenantMode.md), mounts its volumes
+on every node, including the nodes of other tenants.
+
+To keep its pods off those nodes, use one of these:
+
+- **Label the other nodes too.** Give them their own value of the same key, for example
+  `panfs.vdura.com/tenant=platform`, and install that tenant with `--set tenant=platform`. A node has one value per
+  key, so the two sets of nodes cannot overlap. Label each new node, or the volumes of that tenant cannot use it.
+- **Taint the nodes of the tenant.** The scheduler then keeps every pod without a matching toleration off them:
+
+  ```bash
+  kubectl taint node <NODE_NAME> panfs.vdura.com/tenant=acmecsi:NoSchedule
+  ```
+
+  The pods of the tenant need the toleration. The CSI node plugin and the tenant network DaemonSet tolerate every
+  taint, so they keep running. `NoSchedule` affects new pods only; pods already on the node stay.
+
+  ```yaml
+  tolerations:
+  - key: panfs.vdura.com/tenant
+    value: acmecsi
+    effect: NoSchedule
+  ```
 
 ## From a claim to a mounted volume
 
