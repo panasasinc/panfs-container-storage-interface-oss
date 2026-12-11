@@ -18,8 +18,9 @@
 
 ## In short
 
-This guide goes from an empty cluster to a pod that writes to a PanFS volume of a new tenant, in three stages.
-Each stage stands on its own and ends with a check:
+This guide goes from an empty cluster to a pod that writes to a PanFS volume of a new tenant, in three stages,
+after [Prepare the realm](#prepare-the-realm) gave you a token for each tenant. Each stage stands on its own and
+ends with a check:
 
 1. [Prepare the cluster](#1-prepare-the-cluster): cert-manager and the KMM engine. Once per cluster.
 2. [Install the CSI driver and the PanFS Tenant operator](#2-install-the-csi-driver-and-the-panfs-tenant-operator).
@@ -41,7 +42,7 @@ flowchart LR
 ## Contents
 
 - [Prerequisites](#prerequisites)
-- [PanFS realm requirements](#panfs-realm-requirements)
+- [Prepare the realm](#prepare-the-realm)
 - [1. Prepare the cluster](#1-prepare-the-cluster)
 - [2. Install the CSI driver and the PanFS Tenant operator](#2-install-the-csi-driver-and-the-panfs-tenant-operator)
 - [3. Add a tenant and its StorageClasses](#3-add-a-tenant-and-its-storageclasses)
@@ -59,23 +60,80 @@ flowchart LR
 | Network            | The ports that PanFS uses are open between the nodes and the realm (see the PanFS docs)                                                              |
 | Container registry | Access to the registry that holds the PanFS DFC (kernel client) images                                                                               |
 
-## PanFS realm requirements
+## Prepare the realm
 
-The driver talks to the realm through PanAPI over HTTPS (or HTTP, when the address starts with `http://`).
+The driver talks to the realm through PanAPI over HTTPS (or HTTP, when the address starts with `http://`). Each
+tenant of the cluster needs a token of a PanAPI service account; the driver works inside the tenant of the token.
+Prepare the realm with `panctl`, signed in as the realm administrator (role `platform-admin`). Sign in with a
+password: a session that uses an API token cannot issue tokens.
 
-- **Tenant:** a tenant of the realm, with at least one storage set assigned to it. The volumes of the tenant live on
-  its storage sets.
-- **Tenant network:** a subnet of the tenant. A volume of a tenant is reachable only from the network of that tenant;
-  the [PanFS Tenant operator](./Tenant.md) attaches the nodes that you label to that network.
-- **Service account and token:** a PanAPI service account in the tenant, with the realm role `csi-driver`, and a
-  token of that service account. The driver works inside the tenant of the token. The role grants the permissions
-  that [Permissions per operation](./Overview.md#permissions-per-operation) lists. The token expires on the date
-  chosen when it is issued; see [Token lifetime and rotation](./Overview.md#token-lifetime-and-rotation).
+```bash
+panctl auth login <DIRECTOR>
+```
 
-The realm administrator creates these with `panctl` or in the realm UI, as the PanFS realm documentation describes.
+There are two kinds of tenant:
 
-A realm that does not use multi-tenancy needs no tenant network: follow the [Single-Tenant Mode Guide](./SingleTenantMode.md) instead.
-The steps below build a tenant with a tenant network.
+- **Single-tenant mode:** the built-in `platform` tenant, for a realm without multi-tenancy. The nodes reach the realm
+  over their own network; the [Single-Tenant Mode Guide](./SingleTenantMode.md) describes it in detail.
+- **Tenant with a tenant network:** a tenant of the realm with a subnet (VLAN or VXLAN). A volume of the tenant is
+  reachable only from that network; the [PanFS Tenant operator](./Tenant.md) attaches the labelled nodes to it.
+
+### Single-tenant mode
+
+Allow mounts from the `platform` tenant. A realm that holds no other tenant does so by default. Otherwise, check the
+realm setting as root on a director node, and set it to 1 if it is 0:
+
+```bash
+pan_rm_configdb_util -g uint32:tenant.platform.mount
+pan_rm_configdb_util -s uint32:tenant.platform.mount:1
+```
+
+Assign a storage set to the `platform` tenant, with the quota that the volumes of the cluster may use in it (here
+1 TB in storage set 1). The id in the path is the `platform` tenant:
+
+```bash
+panctl storagesets list
+echo '{"quota_bytes": 1000000000000}' | \
+  panctl api PUT /api/v1/tenants/00000000-0000-0000-0000-000000000000/storagesets/1 -f -
+```
+
+Create the service account, give it its role, and issue its token. The realm has no `csi-driver` role outside a
+tenant; `storage-admin` is the smallest realm role that grants every request of the driver (see
+[Permissions per operation](./Overview.md#permissions-per-operation)):
+
+```bash
+panctl service-accounts create --name csi-driver --display-name "CSI Driver" \
+  --description "Kubernetes CSI driver"
+panctl service-accounts set-roles --service-account csi-driver --roles storage-admin --yes
+panctl service-accounts tokens create --service-account csi-driver --name csi-driver \
+  --expires-in-days 365 -o 'jsonpath={.token}' > platform.token
+```
+
+### Tenant with a tenant network
+
+The tenant needs at least one storage set and a subnet; the PanFS realm documentation describes how to create them.
+Create the service account in the tenant, with the tenant role `csi-driver`, and issue its token:
+
+```bash
+TENANT=<TENANT_NAME>                       # name of the realm tenant
+
+panctl --as-tenant-admin "${TENANT}" service-accounts create --name csi-driver --display-name "CSI Driver" \
+  --description "Kubernetes CSI driver"
+panctl --as-tenant-admin "${TENANT}" service-accounts set-roles --service-account csi-driver \
+  --roles csi-driver --yes
+panctl --as-tenant-admin "${TENANT}" service-accounts tokens create --service-account csi-driver \
+  --name csi-driver --expires-in-days 365 -o 'jsonpath={.token}' > "${TENANT}.token"
+```
+
+### Check the token
+
+`tokens create` prints the token once; keep the file private. A token lives 30, 90, 180 or 365 days; see
+[Token lifetime and rotation](./Overview.md#token-lifetime-and-rotation). `set-roles` replaces the roles of the
+account, so check the name before you run it. The answer of this call names the tenant and the role of the token:
+
+```bash
+PANCTL_API_SERVER="<REALM_API>" PANCTL_API_TOKEN="$(cat <TOKEN_FILE>)" panctl api GET /api/v1/auth/me
+```
 
 ## 1. Prepare the cluster
 
@@ -218,7 +276,7 @@ attaches its nodes to the tenant network. The chart always creates the Secret an
 `network.enabled=true` turns the tenant network on. Without it, the operator starts no pods, and the nodes reach the
 realm over their own network (single-tenant mode).
 
-The realm must provide what [PanFS realm requirements](#panfs-realm-requirements) lists: the tenant with a storage
+The realm must provide what [Prepare the realm](#prepare-the-realm) lists: the tenant with a storage
 set and a subnet, and a token of a service account with the role `csi-driver` in that tenant.
 Get the PanAPI address, the name of the tenant and the token from the realm administrator.
 
@@ -256,6 +314,16 @@ helm upgrade --install "${TENANT_NAMESPACE}" charts/panfs-tenant \
   --set tenant="${TENANT_NAMESPACE}" --wait
 kubectl -n "${TENANT_NAMESPACE}" wait panfstenant/"${TENANT_NAMESPACE}" \
   --for=jsonpath='{.status.phase}'=Ready --timeout=5m
+```
+
+In single-tenant mode, install the tenant without `network.enabled`. Without `tenant`, the volumes mount on every
+node with the CSI node plugin; with `tenant=platform`, only on the nodes labelled `panfs.vdura.com/tenant=platform`:
+
+```bash
+helm upgrade --install platform charts/panfs-tenant \
+  --namespace csi-platform --create-namespace \
+  --set realm.api="${REALM_API}" \
+  --set realm.token="$(cat platform.token)" --wait
 ```
 
 Before you use this on a production realm, read [Options](#options): `realm.insecureSkipTLSVerify=true` is for
@@ -308,6 +376,8 @@ optional fields.
 Once per StorageClass, after 3.1. A tenant can have several StorageClasses, for example with different volume
 settings; the [StorageClass guide](./StorageClass.md) describes the settings. Each one is a `PanfsStorageClass` in
 the namespace of the tenant, from which the operator creates the StorageClass.
+A tenant without node labels mounts its volumes on every node, including the nodes of other tenants; see
+[Keep a tenant off the nodes of another tenant](./StorageClass.md#keep-a-tenant-off-the-nodes-of-another-tenant).
 
 ```bash
 STORAGE_CLASS_NAME=csi-panfs-storage-class  # one name per StorageClass: StorageClass names are cluster-wide
