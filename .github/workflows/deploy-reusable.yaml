@@ -133,6 +133,7 @@ jobs:
           deployment-target: driver
           driver-installation-type: "${{ inputs.driver-installation-type }}"
           driver-image-url: "${{ inputs.driver-image-url }}"
+          tenant-operator-image-url: "${{ inputs.tenant-operator-image-url }}"
           dfc-image-registry: "${{ inputs.dfc-image-registry }}"
           dfc-version: "${{ inputs.dfc-version }}"
           ref: "${{ github.ref }}"
@@ -142,7 +143,6 @@ jobs:
         with:
           deployment-target: storageclass
           driver-installation-type: "${{ inputs.driver-installation-type }}"
-          tenant-operator-image-url: "${{ inputs.tenant-operator-image-url }}"
           realm_api: "${{ inputs.realm_api }}"
           realm_token: "${{ inputs.realm_token }}"
           storageset: "${{ inputs.storageset }}"

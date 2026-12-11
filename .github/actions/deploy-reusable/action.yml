@@ -116,6 +116,7 @@ runs:
       if: ${{ inputs.deployment-target == 'all' || inputs.deployment-target == 'driver' }}
       env:
         CSI_IMAGE: "${{ inputs.driver-image-url }}"
+        TENANT_OPERATOR_IMAGE: "${{ inputs.tenant-operator-image-url }}"
         DFC_REGISTRY: "${{ inputs.dfc-image-registry }}"
         DFC_VERSION: "${{ inputs.dfc-version }}"
       shell: bash
