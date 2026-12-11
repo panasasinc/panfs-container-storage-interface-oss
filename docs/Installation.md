@@ -78,6 +78,12 @@ There are two kinds of tenant:
 - **Tenant with a tenant network:** a tenant of the realm with a subnet (VLAN or VXLAN). A volume of the tenant is
   reachable only from that network; the [PanFS Tenant operator](./Tenant.md) attaches the labelled nodes to it.
 
+The realm configuration has three steps:
+
+1. [Storage set](#storage-set): the tenant has a storage set with enough quota.
+2. [Network](#network): the realm lets the nodes of the tenant mount.
+3. [Service account and token](#service-account-and-token): the credential of the driver.
+
 Set the variables of the steps below:
 
 ```bash
@@ -91,21 +97,31 @@ GATEWAY=192.168.0.1    # its gateway
 SEGMENT_ID=<SEGMENT_ID>  # VLAN id or VXLAN VNI of the tenant network
 ```
 
-### Single-tenant mode
+### Storage set
 
-Allow mounts from the `platform` tenant. A realm that holds no other tenant does so by default. Otherwise, check the
-realm setting as root on a director node, and set it to 1 if it is 0:
+The volumes of the cluster are created in a storage set of the tenant. Check that the tenant has one, with enough
+quota for the volumes; if not, assign it:
+
+```bash
+panctl tenants list-storagesets --tenant "${TENANT}"
+panctl tenants assign-storagesets --tenant "${TENANT}" --storageset-id "${SS_ID}" --quota "${QUOTA}"
+```
+
+### Network
+
+**Platform tenant.** The nodes mount over their own network. A realm that holds no other tenant allows this by
+default. Otherwise, check the realm setting as root on a director node, and set it to 1 if it is 0:
 
 ```bash
 pan_rm_configdb_util -g uint32:tenant.platform.mount
 pan_rm_configdb_util -s uint32:tenant.platform.mount:1
 ```
 
-### Tenant with a tenant network
-
-Give the tenant a subnet: the tenant network that its nodes join.
+**Other tenants.** The nodes mount over the tenant network, which the subnet of the tenant defines. Check that the
+tenant has a subnet; if not, create it:
 
 ```bash
+panctl subnets list --tenant "${TENANT}"
 panctl subnets create \
   --tenant "${TENANT}" \
   --name "${TENANT}-net" \
@@ -115,14 +131,6 @@ panctl subnets create \
 ```
 
 The operator reads the subnet and builds the tenant network on the nodes; see the [Tenant guide](./Tenant.md).
-
-### Storage set
-
-Both kinds of tenant need a storage set with a quota; the volumes of the cluster are created in it:
-
-```bash
-panctl tenants assign-storagesets --tenant "${TENANT}" --storageset-id "${SS_ID}" --quota "${QUOTA}"
-```
 
 ### Service account and token
 
