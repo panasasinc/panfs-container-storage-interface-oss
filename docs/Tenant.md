@@ -56,7 +56,7 @@ the Secret, selects the nodes and says whether the tenant has a network. The cha
 With `network.enabled=true`, the operator creates a DaemonSet for the `PanfsTenant`. Its **node pods** attach their
 node to the tenant subnet in the realm, build the tenant interface, and mark the node as ready.
 Without `network.enabled` (the default), the operator starts no pods: the nodes reach the realm over their own
-network, as in [single-tenant mode](SingleTenantMode.md), and the `PanfsTenant` only reports the tenant and its
+network, as in [single-tenant mode](./Overview.md#single-tenant-mode), and the `PanfsTenant` only reports the tenant and its
 topology. The rest of this section describes the tenant network.
 
 ```mermaid
@@ -375,7 +375,7 @@ one node at a time, and mounted volumes keep working.
 
 Replace `<TENANT_NAMESPACE>` with the name of your tenant. The examples use the same name for the namespace.
 The chart creates the Secret and the `PanfsTenant` in every case; `network.enabled=true` adds the tenant network.
-For single-tenant mode, which has no network, see the [Single-Tenant Mode Guide](SingleTenantMode.md).
+For single-tenant mode, which has no network, see [Single-tenant mode](./Overview.md#single-tenant-mode).
 
 ### 1. Label the nodes of the tenant
 

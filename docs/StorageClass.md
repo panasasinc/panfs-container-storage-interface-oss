@@ -104,7 +104,7 @@ driver is installed.
 The topology can only include nodes, never exclude them. A term of `allowedTopologies` has only `key` and `values`,
 which means "the label has one of these values"; there is no `NotIn`, `Exists` or `DoesNotExist`. The node affinity
 of a PersistentVolume comes from the topology that the driver reports, which is key and value pairs too. So a tenant
-without node labels, such as the platform tenant in [single-tenant mode](SingleTenantMode.md), mounts its volumes
+without node labels, such as the platform tenant in [single-tenant mode](./Overview.md#single-tenant-mode), mounts its volumes
 on every node, including the nodes of other tenants.
 
 To keep its pods off those nodes, use one of these:
@@ -189,7 +189,7 @@ helm upgrade --install <STORAGE_CLASS_NAME> charts/panfs-storageclass \
 The volumes are not bound to any node. The default binding mode is `WaitForFirstConsumer`.
 The PanFS Tenant operator is needed in this case too.
 
-For a realm that the nodes reach over their own network, [single-tenant mode](SingleTenantMode.md)
+For a realm that the nodes reach over their own network, [single-tenant mode](./Overview.md#single-tenant-mode)
 uses a `PanfsTenant` without a tenant network instead, so that no Secret name is needed here:
 
 ```bash

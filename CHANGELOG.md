@@ -119,7 +119,7 @@ the [compatibility matrix](README.md#compatibility) lists them, but this reposit
   topology of a new volume. Every pod of a volume of a tenant is placed on a node with the labels of the topology of
   the tenant, without a node selector in the workload.
 - Single-tenant mode: the driver works on a realm without multi-tenancy, with no tenant network; see the
-  [Single-Tenant Mode Guide](./docs/SingleTenantMode.md).
+  [Single-tenant mode](./docs/Overview.md#single-tenant-mode).
 - PanFS Tenant chart (`charts/panfs-tenant`): one Helm release per tenant with the Secret of the realm connection
   (named after the release, unless `existingSecret`) and the `PanfsTenant`.
   It checks that the PanFS Tenant operator is installed before it creates anything.

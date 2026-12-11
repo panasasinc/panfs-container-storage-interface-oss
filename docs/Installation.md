@@ -74,7 +74,7 @@ panctl auth login <DIRECTOR>
 There are two kinds of tenant:
 
 - **Single-tenant mode:** the built-in `platform` tenant, for a realm without multi-tenancy. The nodes reach the realm
-  over their own network; the [Single-Tenant Mode Guide](./SingleTenantMode.md) describes it in detail.
+  over their own network; [Single-tenant mode](./Overview.md#single-tenant-mode) describes how it works.
 - **Tenant with a tenant network:** a tenant of the realm with a subnet (VLAN or VXLAN). A volume of the tenant is
   reachable only from that network; the [PanFS Tenant operator](./Tenant.md) attaches the labelled nodes to it.
 
@@ -477,7 +477,7 @@ are deployed and ready.
   them, create a Secret such as `<TENANT_NAMESPACE>-realm` and name it with `existingSecret`;
   see [Deploy a tenant](./Tenant.md#2-install-the-tenant-chart).
 - **Single-tenant mode:** install the tenant chart without `network.enabled`: the nodes reach the realm over their
-  own network, and the operator starts no pods; see the [Single-Tenant Mode Guide](./SingleTenantMode.md).
+  own network, and the operator starts no pods; see [Single-tenant mode](./Overview.md#single-tenant-mode).
   A StorageClass chart in the same namespace needs no credentials, as with a tenant network.
 
 ## Uninstall

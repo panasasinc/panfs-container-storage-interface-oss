@@ -28,7 +28,7 @@ PanFS Tenant operator. Install one release per tenant, each in its own namespace
 
 With `network.enabled=true`, the operator puts the nodes of the tenant on the network of the tenant.
 Without it (the default), the operator starts no pods, and the nodes reach the realm over their own network,
-as in [single-tenant mode](../../docs/SingleTenantMode.md).
+as in [single-tenant mode](../../docs/Overview.md#single-tenant-mode).
 
 The concepts, the requirements of the tenant network and troubleshooting are in the
 [Tenant Guide](../../docs/Tenant.md). The fields and the status of `PanfsTenant` are in the

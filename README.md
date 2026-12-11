@@ -48,8 +48,6 @@ New to the driver? Read the [Overview](./docs/Overview.md), then follow [Install
 - **[Tenant](./docs/Tenant.md)** covers the PanFS Tenant operator and the `PanfsTenant`, which describes a tenant and,
   with `network.enabled`, puts its nodes on the tenant network: the requirements, the Secret, the topology, the fields,
   the status, the events and the usual failures.
-- **[Single-tenant mode](./docs/SingleTenantMode.md)** sets up the driver on a realm without multi-tenancy: the realm
-  setting for its mounts, the service account, its role, and a `PanfsTenant` and a StorageClass without a tenant network.
 - **[StorageClass](./docs/StorageClass.md)** covers the `PanfsStorageClass`, from which the operator creates a
   StorageClass: the fields, the checks, changes and the usual failures.
 - **[KMM](./docs/KMM.md)** explains how Kernel Module Management loads the PanFS kernel module (DFC) on the nodes,

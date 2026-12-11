@@ -29,6 +29,7 @@ To install, see [Installation](./Installation.md).
 
 - [Components](#components)
 - [Deployment](#deployment)
+- [Single-tenant mode](#single-tenant-mode)
 - [Volume flows](#volume-flows)
 - [Network](#network)
 - [Authentication and permissions](#authentication-and-permissions)
@@ -101,8 +102,41 @@ it starts no pods. For a `PanfsStorageClass`, it creates the StorageClass and th
 read the realm Secret, and the StorageClass needs no credentials in a namespace that has a `PanfsTenant`.
 The [charts readme](../charts/Readme.md) lists what each chart creates and checks.
 A realm without a tenant network uses the same `panfs-tenant` chart with the default `network.enabled=false`:
-single-tenant mode; see the [Single-Tenant Mode Guide](./SingleTenantMode.md).
+[single-tenant mode](#single-tenant-mode).
 Plain manifests are in [deploy/k8s](../deploy/k8s/Readme.md).
+
+## Single-tenant mode
+
+In single-tenant mode the driver uses the realm as it is, without multi-tenancy: it creates its volumes next to the
+other volumes of the realm, and the nodes mount them over their own network. This suits a realm that does not use
+tenants, and it needs less setup than a tenant with a tenant network. The setup is in
+[Prepare the realm](./Installation.md#single-tenant-mode) and [Install the tenant](./Installation.md#31-install-the-tenant).
+
+| With a tenant network                               | In single-tenant mode                              |
+|:----------------------------------------------------|:---------------------------------------------------|
+| The nodes join the tenant network (VXLAN or VLAN)   | The nodes mount over their own network             |
+| The `panfs-tenant` chart with `network.enabled`     | The `panfs-tenant` chart without it: no pods       |
+| The tenant defines the role `csi-driver`            | The service account gets the role `storage-admin`  |
+| The tenant gets its storage sets when it is created | The realm administrator assigns a storage set once |
+
+Inside the realm, the volumes belong to the built-in tenant `platform`, with the id
+`00000000-0000-0000-0000-000000000000`. A realm that also holds tenants refuses, by default, every mount that arrives
+on its own network; allow single-tenant mounts first, as [Prepare the realm](./Installation.md#single-tenant-mode)
+shows.
+
+- **Volumes.** The driver creates, expands and deletes volumes as it does in a tenant. A volume lives at the top of
+  the realm namespace, for example `/pvc-<uid>`.
+- **Storage set.** PanAPI creates a volume only in a storage set that is assigned, with a quota, to the owner of the
+  volume. The driver picks the storage set from the `panfs.csi.vdura.com/storageset` parameter, or takes the first
+  assigned one.
+- **Mount.** The driver gives the nodes no `rmlist`: a node mounts from the host of the PanAPI address, over its own
+  network; see [Without a tenant subnet](#without-a-tenant-subnet).
+- **Nodes.** No tenant network pod runs, and no node is attached to a subnet. Without node labels, every node with
+  the CSI node plugin can mount the volumes; with `tenant=<VALUE>` or a `nodeSelector`, only the labelled nodes can.
+  See [Topology](./StorageClass.md#topology).
+- **Tenant resource.** The `panfs-tenant` chart still creates the Secret and a `PanfsTenant`, with
+  `network.enabled=false`. The operator reads the name of the tenant from the token (`platform`), and the
+  StorageClass takes the Secret from the `PanfsTenant`, so it needs no credentials.
 
 ## Volume flows
 
@@ -245,7 +279,7 @@ PanFS parts and the pods of PanFS volumes run are listed in [Node labels](./Trou
 The driver authenticates to PanAPI with the token of a realm service account. The token belongs to one tenant,
 and all volumes of a StorageClass live in that tenant. The [installation](./Installation.md) creates the service
 account `csi-driver` in the tenant and gives it the realm role `csi-driver`. Single-tenant mode has no such role;
-see the [Single-Tenant Mode Guide](./SingleTenantMode.md).
+see [Single-tenant mode](#single-tenant-mode).
 
 The token lives in a Kubernetes Secret, in the tenant namespace:
 
