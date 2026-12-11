@@ -89,12 +89,13 @@ pan_rm_configdb_util -s uint32:tenant.platform.mount:1
 ```
 
 Assign a storage set to the `platform` tenant, with the quota that the volumes of the cluster may use in it (here
-1 TB in storage set 1). The id in the path is the `platform` tenant:
+1 TiB in storage set 1). The command also changes the quota of a storage set that is already assigned. `GB` is
+10^9 bytes and `GiB` is 2^30:
 
 ```bash
 panctl storagesets list
-echo '{"quota_bytes": 1000000000000}' | \
-  panctl api PUT /api/v1/tenants/00000000-0000-0000-0000-000000000000/storagesets/1 -f -
+panctl tenants assign-storagesets --tenant platform --storageset-id 1 --quota 1TiB
+panctl tenants list-storagesets --tenant platform
 ```
 
 Create the service account, give it its role, and issue its token. The realm has no `csi-driver` role outside a
