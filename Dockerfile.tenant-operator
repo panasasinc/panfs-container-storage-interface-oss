@@ -42,7 +42,7 @@ RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags "-X main.version=${A
     -o /bin/panfs-tenant-operator ./cmd/tenant-operator
 
 # MARK: Stage 3: Create the final image
-FROM alpine:3.24 AS tenant-operator
+FROM alpine:3.25 AS tenant-operator
 
 ARG BUILD_DATE
 ARG VERSION
